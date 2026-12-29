@@ -1,6 +1,6 @@
 # Changelog
 
-**🇬🇧 English** | [🇷🇺 Русский](docs/ru/changelog.md)
+**<img src="docs/assets/flag-gb.png" width="20" height="20" alt="English" align="absmiddle"> English** | [<img src="docs/assets/flag-ru.png" width="20" height="20" alt="Русский" align="absmiddle"> Русский](docs/ru/changelog.md)
 
 Key DeckDeck changes by version. The full list of commits and files for each release is on the **[Releases](https://github.com/FunnyRain/DeckDeck/releases)** page.
 

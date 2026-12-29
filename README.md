@@ -1,4 +1,4 @@
-**🇷🇺 Русский** | [🇬🇧 English](README_EN.md)
+**<img src="docs/assets/flag-ru.png" width="20" height="20" alt="Русский" align="absmiddle"> Русский** | [<img src="docs/assets/flag-gb.png" width="20" height="20" alt="English" align="absmiddle"> English](README_EN.md)
 
 <div align="center">
   <img src="docs/assets/banner.png" alt="DeckDeck — Steam Deck Manager" width="100%">
@@ -162,7 +162,7 @@ DeckDeck написан на **Python 3.11** (+ Paramiko, PySide6-Essentials): �
 
 **DeckDeck** — Steam Deck Manager · © [FunnyRain](https://github.com/FunnyRain) · лицензия [MIT](LICENSE)
 
-[Репозиторий](https://github.com/FunnyRain/DeckDeck) · [Releases](https://github.com/FunnyRain/DeckDeck/releases/latest) · [Issues](https://github.com/FunnyRain/DeckDeck/issues) · [🇬🇧 English](README_EN.md)
+[Репозиторий](https://github.com/FunnyRain/DeckDeck) · [Releases](https://github.com/FunnyRain/DeckDeck/releases/latest) · [Issues](https://github.com/FunnyRain/DeckDeck/issues) · [<img src="docs/assets/flag-gb.png" width="20" height="20" alt="English" align="absmiddle"> English](README_EN.md)
 
 Если проект полезен — поставьте ⭐ репозиторию!
 

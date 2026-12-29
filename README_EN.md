@@ -1,4 +1,4 @@
-[🇷🇺 Русский](README.md) | **🇬🇧 English**
+[<img src="docs/assets/flag-ru.png" width="20" height="20" alt="Русский" align="absmiddle"> Русский](README.md) | **<img src="docs/assets/flag-gb.png" width="20" height="20" alt="English" align="absmiddle"> English**
 
 <div align="center">
   <img src="docs/assets/banner.png" alt="DeckDeck — Steam Deck Manager" width="100%">
@@ -162,7 +162,7 @@ See [CONTRIBUTORS.md](CONTRIBUTORS.md) for the full list.
 
 **DeckDeck** — Steam Deck Manager · © [FunnyRain](https://github.com/FunnyRain) · [MIT](LICENSE) license
 
-[Repository](https://github.com/FunnyRain/DeckDeck) · [Releases](https://github.com/FunnyRain/DeckDeck/releases/latest) · [Issues](https://github.com/FunnyRain/DeckDeck/issues) · [🇷🇺 Русский](README.md)
+[Repository](https://github.com/FunnyRain/DeckDeck) · [Releases](https://github.com/FunnyRain/DeckDeck/releases/latest) · [Issues](https://github.com/FunnyRain/DeckDeck/issues) · [<img src="docs/assets/flag-ru.png" width="20" height="20" alt="Русский" align="absmiddle"> Русский](README.md)
 
 If you find the project useful, give it a ⭐!
 
