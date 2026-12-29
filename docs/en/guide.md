@@ -198,7 +198,7 @@ Available for Unreal Engine games with a `GameUserSettings.ini` file in the pref
 - **"DeckDeck base templates"** — built-in options when there are no reports: "Performance" (low, 50%, 40 FPS), "Balanced" (medium, 66%, 60 FPS), "Quality" (high, 100%, no limit).
 - **"Rescan"** — rescan the game's settings file on the Deck.
 
-**Before applying**, the **"What Will Change"** window opens: parameter labels in Russian ("Тени", "Текстуры", "Масштаб разрешения", "Лимит кадров"…) grouped under "Graphics" and "Engine", each showing **before → after** (the new value is highlighted as a pill), with a counter "N will change · M unchanged". If the game is running, a banner is shown and the apply button is disabled; if everything already matches — "nothing to change".
+**Before applying**, the **"What Will Change"** window opens: parameter labels (Shadows, Textures, Resolution Scale, Frame Limit…) are shown in Russian and grouped under "Graphics" and "Engine", each showing **before → after** (the new value is highlighted as a pill), with a counter "N will change · M unchanged". If the game is running, a banner is shown and the apply button is disabled; if everything already matches — "nothing to change".
 
 **Applying and reverting:** the original file is saved once to `<file>.deckdeck.bak`, and writes are atomic. The **"Revert"** button restores the original. The selected preset is remembered so your FPS sessions can be associated with it.
 
