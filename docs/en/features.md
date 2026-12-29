@@ -1,0 +1,229 @@
+# ✨ DeckDeck Features
+
+DeckDeck (Steam Deck Manager) is a dark Windows app for managing a **Steam Deck over SSH**: from connection and files to a live screen, mods, saves, an FPS meter, and settings presets. Below is a detailed overview of every module. UI screenshots are in the [gallery](screenshots.md), and step-by-step walkthroughs are in the [user guide](guide.md).
+
+> [!NOTE]
+> **New in 4.3.0:** a **GitHub** button has been added to the window footer — it opens the [FunnyRain/DeckDeck](https://github.com/FunnyRain/DeckDeck) repository in your browser; Windows now also ships with the `DeckDeck-Setup-4.3.0.exe` installer (see [installation](installation.md) for details).
+
+---
+
+## Connection and Profiles
+
+- **Connection profiles** (host, port, user, authentication method): save, switch, and delete; if no profiles file exists yet, a "Steam Deck" profile is created (`steamdeck.local`, `deck`, port `22`).
+- **Password authentication** (masked, with a "show" button) or **private SSH key** authentication with OpenSSH/PEM keys (no passphrase).
+- **"Save password" checkbox** — the password is encrypted with Windows DPAPI and never hits the disk in plain text.
+- **Everything runs in the background** — the UI never freezes; a connection can be cancelled or disconnected, and there is automatic reconnection.
+- **Device card on the right** — name, OS, IP, mode, battery level, and free space right after connecting.
+- **Automatic Deck discovery on the network** (button next to the "Host" field), **Wake-on-LAN** (magic packet to wake the Deck over the network).
+- **One-click SSH keys**: generate an Ed25519 key and install its public part into `authorized_keys` on the Deck.
+- **GitHub button in the footer** (4.3.0) — quick access to the project repository and documentation.
+
+![Connecting to Steam Deck](../screenshots/01-connect.png)
+
+## Screen and Remote Control
+
+- **Live Deck screen on your PC**: a stream of frames from the Deck right in the app window — in Gaming Mode via `gamescopectl`, in Desktop Mode via `spectacle`. The stream runs over a separate SSH connection and does not interfere with other operations.
+- **Stream controls**: refresh interval `0.5 / 1 / 2 / 5` s, pause, "Refresh Now", "Save Frame…", fullscreen mode, and a Deck mode indicator (Gaming / Desktop).
+- **Control in Desktop Mode**: the "Control" toggle enables mouse and keyboard directly over the preview — click, right-click, double-click, drag, scroll wheel, typing text, and special keys (via `xdotool`).
+- **Virtual gamepad in Gaming Mode**: a uinput panel with an Xbox-compatible controller — A/B/X/Y, D-pad, sticks (including stick clicks — L3/R3), LT/RT triggers, LB/RB, Select/Start/Guide. You can play games and confirm Steam dialogs without getting off the couch.
+- **Frame capture** — "Save Frame…" and "Open Folder" for quick access to snapshots.
+
+![Live Deck screen](../screenshots/14-screen-live.png)
+
+![Mouse and keyboard control in Desktop Mode](../screenshots/23-screen-control-desktop.png)
+
+![Virtual gamepad in Gaming Mode](../screenshots/22-screen-gamepad.png)
+
+## Files
+
+- **Two panels**: "This PC" and "Steam Deck" (home folder, quick navigation, "Up", "Refresh").
+- **Multi-select** of files and folders; upload to and download from the Deck (folders recursively, preserving structure), create folders, delete with confirmation.
+- **Transfer queue with progress**: file name, progress bar, `transferred / total · % · speed`, "Cancel" button; Windows notifications when a transfer completes.
+- **Chunked streaming and resume**: when re-sending or re-downloading, the file resumes where it left off (if the size on the receiver is smaller than the source).
+- **Drag & drop between panels**, **folder sync and mirroring**, **archive extraction and packing** for `zip`/`tar.*`.
+- **Hash checks** MD5 / SHA1 / SHA256, a **text file editor**, and "open locally".
+
+![File manager](../screenshots/02-files.png)
+
+![Transfer queue](../screenshots/03-files-transfer.png)
+
+## Commands and Terminal
+
+- **Built-in terminal**: command output with highlighting (`$ command`, stdout, stderr, exit code), command history with Up/Down arrows, run with Enter.
+- **Quick command chips**: `uname -a`, `df -h`, `free -h`, `systemctl status sshd --no-pager`, `ip -4 addr`, `ls -la ~`.
+- **Interactive PTY terminal**: a full Deck shell (`htop`, `nano`, `sudo`, `ls --color`…), connect/disconnect session, clear screen, paste with `Ctrl+Shift+V`, special keys (`Tab`, `Ctrl+C`, arrow keys, `PgUp/PgDn`).
+- **Automatic sudo password entry** at the `[sudo] password` prompt (the password is taken from the profile or requested on demand) and an "Enter sudo password" button.
+- **Snippets** — custom named commands: add, edit, and delete (stored in `snippets.json`).
+
+![Commands and quick terminal](../screenshots/04-commands.png)
+
+![Interactive PTY terminal](../screenshots/11-pty-terminal.png)
+
+## Games, Installing on Deck, and Non-Steam Covers
+
+- **Installed Steam games**: list with size, update date, AppID, and path; search, a "Show service entries (Proton, etc.)" toggle, launch the game, and jump to its folder.
+- **Real covers** from the Steam CDN in the list, details panel, and search results; for Non-Steam games — local art from the Deck's grid folder; on-disk cover cache and fallback to letter tiles.
+- **Non-Steam Steam shortcuts** (`shortcuts.vdf` of the active profile: Minecraft, emulators, etc.) — with covers, launching, and opening the folder.
+- **Automatic Non-Steam covers (SteamGridDB)**: the "Cover (SteamGridDB)…" button in game details opens a dialog — paste a free API key ([steamgriddb.com/profile/preferences/api](https://www.steamgriddb.com/profile/preferences/api)), search for the game, and click "Upload Covers to Deck". Landscape, portrait, hero, logo, and icon are saved to `userdata/<profile>/config/grid/` (`<appid>.png`, `<appid>p.png`, `<appid>_hero.png`, `<appid>_logo.png`, `<appid>_icon.png`).
+- **Previews in the SteamGridDB dialog**: search results show game thumbnails (88×44, loaded in the background), and a "Cover Preview" panel opens on the right — the actual landscape, hero, portrait, logo, and icon that will be uploaded. The preview set is immediately reused by the upload button without downloading again; missing art types are simply not shown.
+- **Auto mode**: if a key is saved, the app automatically finds Non-Steam games without a cover on SteamGridDB and uploads covers in the background (one attempt per game per session, errors are shown as a single status line). The key is stored locally in `%APPDATA%\SteamDeckManager\settings.json`.
+- **"Install to Deck" (Steam Remote Install)**: Steam store search with prices and covers, installation by AppID or link, a queue with progress bars and notifications, free space check, "Waiting for confirmation on Deck" status, a "Buy on Steam" button for paid games (payment happens in Steam itself), and a shortcut to "Screen" to confirm dialogs with the virtual gamepad.
+
+> If Steam does not show the new cover right away, restart Steam or Gaming Mode.
+
+![Games with covers](../screenshots/19-games-covers.png)
+
+![Installing a game to Deck: store search](../screenshots/20-games-install-search.png)
+
+![Installing a game to Deck: queue](../screenshots/21-games-install-queue.png)
+
+![Non-Steam shortcuts and covers](../screenshots/24-games-nonsteam-covers.png)
+
+## Mods: Nexus Mods and Thunderstore
+
+- **Nexus Mods catalog without an API key**: select an installed game → the app matches its Nexus page ("Nexus Game", can be changed or searched across all games) → search, sorting (downloads / endorsements / new / relevance), cards with thumbnails, author, downloads, and category, full mod description (BBCode/HTML stripped to readable text).
+- **Thunderstore — one-click installation**: a second catalog with direct links; the community is matched automatically by game name (Raft, Lethal Company, R.E.P.O., Risk of Rain 2, Valheim, etc.) or selected manually, with local search and sorting within the catalog. "Install" downloads the archive and its dependencies (for example, `BepInExPack`) and lays them out without a browser: `BepInExPack` → game root (without metadata), `plugins/` and `patchers/` → `BepInEx/plugins` and `BepInEx/patchers`, standalone DLLs → `BepInEx/plugins`.
+- **BepInEx for Unity games**: if BepInEx is not installed yet, the "Install BepInEx (Mono/IL2CPP)" button is available — the type is detected from the presence of `GameAssembly.dll`.
+- **The source is selected automatically per game**: DeckDeck checks where the game is available — on Nexus Mods and/or Thunderstore — and switches the catalog itself (Fields of Mistria, Dead by Daylight, Hogwarts Legacy, GTA V Legacy, PowerWash Simulator 2 → Nexus; Raft, Lethal Company, R.E.P.O. → Thunderstore). The "Nexus Mods | Thunderstore" toggle remains for manual overrides (respected until you change the game). Matching to Nexus only happens when the title match is confident.
+- **Safe installation (preview, backup, rollback)**: before installation, an "Install Mod" window opens listing the files to be created and conflicts ("M game files will be overwritten", with path/size/date). Before overwriting, DeckDeck saves a backup on the Deck (`~/.local/share/deckdeck/mod_backups/*.tar.gz`); when a mod is removed, the files it created are deleted and overwritten files are restored from the backup.
+- **The install folder is detected automatically** ("Install to: Auto: …"): DeckDeck scans the game folder on the Deck and picks a target — `BepInEx/plugins`, `*/Content/Paks/~mods` for Unreal Engine, `archive/pc/mod` and the CET folder for Cyberpunk, `Data` when `.esm` files are present (Skyrim/Fallout/Starfield), `Interface/AddOns` (WoW), `Mods` (Stardew/MelonLoader), `user/mods`, etc.; if nothing typical is found, the default preset is used. The reason for the choice is shown in a tooltip and the status line.
+- **Manual selection overrides auto** and is remembered per game: per-game presets + "Other folder…" with a manually entered relative path (escaping the game folder is not allowed). The combo box always lets you switch back to "Auto: …".
+- **Installation**: "Download" opens the mod page on Nexus (Manual Download), then "Install from File…" (`zip`/`7z`/`rar`/`tar.*`) or "Latest Downloaded" (the newest archive in `Downloads`). The archive is extracted on the PC (`.7z`/`.rar` require 7-Zip to be installed), protected against path traversal, a redundant common root folder is stripped, and files are streamed via tar to the Deck directly into the selected game folder; the result is "Installed files: N → path".
+- **"Installed"** — a list of installed mods per game (archive, folder, file count, date) with a "Delete" button: mod files are removed from the Deck, and empty subfolders are cleaned up. The registry is stored in `%APPDATA%\SteamDeckManager\mods_installed.json`.
+- **Why Nexus does not download by itself**: Nexus Mods does not provide direct file links without a Premium account, so the flow is: download the archive on the mod page in your browser → install from file in one click.
+
+![Mods: Nexus Mods catalog](../screenshots/25-mods-catalog.png)
+
+![Mods: install preview with conflicts](../screenshots/38-mods-preview-conflicts.png)
+
+![Mods: Thunderstore and BepInEx installation](../screenshots/40-mods-thunderstore.png)
+
+## Saves
+
+- **Backup and restore saves**: in game details, the "Saves…" button — DeckDeck finds candidates (Steam Cloud `userdata/<uid>/<appid>/remote` and folders in the Proton prefix: `Documents`, `Saved Games`, `AppData/Local`, `LocalLow`, `Roaming`), shows files, size, and date, and filters out empty folders.
+- **Selection memory** per game: selected folders are saved, so you don't need to find them again next time.
+- **Zip backup on the PC** (`Documents\SteamDeckManager\Saves\<appid>\`) with `manifest.json`, a list of backups with date/size, and deletion.
+- **Restore with a safety backup** of the current state — before overwriting, DeckDeck saves whatever is already on the Deck.
+
+![Saves: dialog](../screenshots/41-saves-dialog.png)
+
+## Storage and Game Transfers
+
+- **microSD and removable drives**: on the "Disk" page, the "Removable Drives" card — model/label, capacity, free space, file system, mount point, how many Steam games are on the card; "Eject" via `udisksctl unmount` without force, and "Open in Files".
+- **"Where: Internal / microSD/USB" filter** in "Games" and a "Location" row in game details.
+- **Game transfer**: "Move…" in game details — choose a registered Steam library on another drive, review the plan (game, `compatdata`, `shadercache`, manifest; sizes, free space), check that "Steam is closed" (transfers do not start in Gaming Mode), confirm, background copy with progress, verify sizes, and only then delete the source.
+
+![Disk: removable drives](../screenshots/42-storage-disk.png)
+
+![Game transfer](../screenshots/43-transfer-dialog.png)
+
+## Proton and GE-Proton
+
+- **Proton list** in "Maintenance" (the "Proton" card): official and custom versions with sizes and an "in use" marker (from `CompatToolMapping`).
+- **Latest GE-Proton check** on GitHub (6-hour cache) and **install/update** with progress and **SHA-512** verification into `compatibilitytools.d` (no root, survives SteamOS updates).
+- **Delete** with protection for the version in use.
+- In game details — a "Proton: …" row (the one selected for the game or the default).
+
+![Maintenance: Proton and GE-Proton](../screenshots/44-proton-section.png)
+
+## FPS Meter and FPS Settings
+
+- **FPS meter (Gaming Mode)**: the "In-Game FPS" card in "Monitoring" — the "FPS Meter" toggle opens a separate SSH connection and reads the gamescope stats stream (`/run/user/1000/gamescope-stats/stats.pipe`: `fps=…`, `focus=<appid>`), with no MangoHud or per-game setup.
+- **What it shows**: a large FPS value (average over ~300 frames, updated every ~3–10 s), the game name (including Non-Steam), a mini chart, "current · average · min · max · samples", and statuses (Gaming Mode / Desktop Mode / Steam overlay / error).
+- **Session history** is saved to `%APPDATA%\SteamDeckManager\fps_history.json`. If `stats.pipe` is already being read by another process (for example, the Steam performance overlay), DeckDeck reports this honestly and does not conflict.
+- **"FPS and Settings…" in game details**: expected FPS and Steam Deck community settings — from the open **Deck Verified** API (target FPS `30–39 FPS` / `60+ FPS`, graphics settings, frame limit, TDP, Proton, note, report link; markdown is stripped), or, if there are no reports for the game there, from **ShareDeck** (preset `high/medium/low`, resolution, limit, TDP, Proton, notes). The report source and your FPS measurements from history are shown (average, sessions, best, latest; breakdown by preset).
+
+![Monitoring: in-game FPS](../screenshots/46-fps-monitor.png)
+
+![Games: FPS and Settings (Deck Verified)](../screenshots/48-game-perf-dialog.png)
+
+![Games: FPS and Settings (GTA V Legacy, ShareDeck)](../screenshots/53-gta-sharedeck.png)
+
+## Settings Presets
+
+- **Settings presets without launching the game** — for Unreal Engine games with a `GameUserSettings.ini` file in the prefix (for example, Hogwarts Legacy).
+- **"From community reports"**: presets are built from real reports for the selected game — ShareDeck (`High · 1280×800 · 40 FPS limit` + report count and FPS) and Deck Verified (options like `SHADOW QUALITY: Low`, `TEXTURE QUALITY: Low`… → "Low Settings · 40 FPS limit"). Identical configurations are grouped, and the most popular ones are taken (up to 4 cards).
+- **"DeckDeck base templates"** (built-in, when there are no reports): "Performance" (low, 50%, 40 FPS), "Balanced" (medium, 66%, 60 FPS), "Quality" (high, 100%, no limit).
+- **"What Will Change" window** before applying: parameter labels in Russian ("Тени", "Текстуры", "Масштаб разрешения", "Лимит кадров"…) grouped under "Graphics" / "Engine", each showing **before → after** (the new value is highlighted as a pill), and "N will change · M unchanged". If the game is running, a banner is shown and the apply button is disabled; if everything already matches — "nothing to change".
+- **Safe apply**: the original is saved to `<file>.deckdeck.bak` (once), writes are atomic, and "Revert" restores the original; the selected preset is remembered to associate with FPS sessions.
+- **For games without `GameUserSettings.ini`** (including GTA V Legacy), only community reports and a hint are shown.
+
+![Presets from community reports and base templates](../screenshots/54-community-presets.png)
+
+![Settings presets: what will change (before → after)](../screenshots/52-preset-diff.png)
+
+![Settings presets applied](../screenshots/47-game-perf-presets.png)
+
+## Disk and Disk Map
+
+- **Disk overview**: used/free space, data categories (games, `compatdata`, `shadercache`, `downloading`, `depotcache`, etc.), safe cache cleanup, largest folders.
+- **Disk map (treemap)** — interactive map of used space ("Overview | Disk Map" toggle): squarified layout, click a folder to drill in, breadcrumbs, "Back / Forward / Up", 6 starting areas, details panel, "Open in Files", top 250 + "other".
+
+![Disk: overview](../screenshots/08-disk.png)
+
+![Disk map](../screenshots/16-treemap.png)
+
+![Disk map: drilling into a folder](../screenshots/17-treemap-deep.png)
+
+## Monitoring
+
+- **Live charts and tiles**: CPU, GPU, temperatures, RAM, fan, battery/consumption, Wi-Fi, network — polled every 1.5 s.
+- **Pause** updates to study values at leisure, and a status bar showing load, uptime, and the last poll time.
+
+![Monitoring](../screenshots/07-monitor.png)
+
+## Processes
+
+- **Deck process table** with sorting, search, and auto-refresh.
+- **Kill processes** via SIGTERM or SIGKILL (with confirmation).
+
+![Processes](../screenshots/09-processes.png)
+
+## Network
+
+- **Wi-Fi**: SSID, signal, speed, channel.
+- **Network interfaces**, gateway, and a **ping test** to check connectivity.
+
+![Network](../screenshots/10-network.png)
+
+## Maintenance (Health Check)
+
+- **Deck health score 0–100** with a verdict and **8 checks**: battery wear, storage, temperatures and cooler, RAM, service failures, journal events, Steam/system, network.
+- **Save and copy the report** to the clipboard.
+- **Quick maintenance actions**: clean Steam logs, clean user cache, vacuum journals, SSD TRIM (`fstab`/`fstrim` with the sudo password).
+
+![Maintenance: health check](../screenshots/18-health.png)
+
+## Device and Power
+
+- **Status cards**: battery (circular gauge), disk (free/total), network (IP, host), system (OS, kernel, uptime, mode).
+- **"Prevent Deck from sleeping"** — a `systemd-inhibit` toggle (blocks sleep and screen off for 8 hours), synchronized with the actual state on the Deck.
+- **Power**: reboot, shut down, sleep, switch "desktop ↔ gaming mode", and choose the "stay awake" duration.
+- **Deck screenshots**: take a screenshot (`gamescopectl` in Gaming Mode / `spectacle` in Desktop Mode), the latest Steam screenshot, open the folder, and preview. Screenshots are saved on the PC in `%USERPROFILE%\Pictures\SteamDeckManager`.
+- **Screenshot gallery**: preview, download, and delete snapshots.
+
+![Device](../screenshots/05-device.png)
+
+![Device: power](../screenshots/12-device-power.png)
+
+![Screenshot gallery](../screenshots/13-gallery.png)
+
+## Message Dialogs
+
+- **Custom frameless dark cards** in DeckDeck style instead of system Windows MessageBox / QInputDialog: a glass card with a shadow and a soft glow matching the event, a custom title with an icon badge, a close button, dragging, centered over the main window.
+- **Messages** (error, warning, info, success): a colored badge, mouse-selectable text (long text scrolls), a gradient "OK" button, close with Enter/Esc.
+- **Confirmations**: "Cancel" + an action button; for dangerous actions (deleting mods, screenshots, etc.) — a red gradient button, with focus on "Cancel" by default.
+- **Input**: text (mod install folder, folder name, snippet) and passwords (sudo, SSH) — with an input field and an "eye" toggle for passwords.
+- The "Find Deck" dialog, sync, hashes, editor, screenshot gallery, and SteamGridDB dialogs have been moved to the same frameless shell.
+
+![Error dialog](../screenshots/33-dialog-error.png)
+
+![Delete confirmation](../screenshots/34-dialog-confirm.png)
+
+![Password prompt](../screenshots/35-dialog-ask-password.png)
+
+![Text input](../screenshots/36-dialog-ask-text.png)
+
+---
+
+**Next:** [Installation](installation.md) · [User Guide](guide.md) · [Screenshot Gallery](screenshots.md) · [FAQ](faq.md) · [Changelog](../../CHANGELOG.md)
