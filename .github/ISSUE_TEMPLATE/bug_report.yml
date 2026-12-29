@@ -1,0 +1,126 @@
+name: "Баг / Bug report"
+description: "Сообщить об ошибке или сбое в DeckDeck / Report a bug or crash"
+title: "[Bug]: "
+labels:
+  - "bug"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо за отчёт! Заполните поля ниже — чем больше деталей, тем быстрее удастся
+        воспроизвести проблему. Пожалуйста, **не прикрепляйте** `profiles.json`,
+        приватные SSH-ключи, пароли и логи с вашими реальными IP-адресами.
+
+        Thanks for reporting! Please fill in the fields below. Do **not** attach
+        `profiles.json`, private SSH keys, passwords or logs with your real IP addresses.
+
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: "Перед отправкой / Pre-flight checks"
+      options:
+        - label: "Я проверил(а), что не использую устаревшую версию (релиз 4.3.x) / I am running a recent release (4.3.x)"
+          required: true
+        - label: "Я поискал(а) похожие issues и не нашёл(ла) дубликат / I searched existing issues for duplicates"
+          required: true
+        - label: "Это не сообщение об уязвимости (для них — Security Advisories) / This is not a security report"
+          required: true
+
+  - type: input
+    id: app_version
+    attributes:
+      label: "Версия DeckDeck / DeckDeck version"
+      description: "Указана в футере приложения, например: DeckDeck 4.3.0"
+      placeholder: "4.3.0"
+    validations:
+      required: true
+
+  - type: input
+    id: steamos_version
+    attributes:
+      label: "Версия SteamOS / SteamOS version"
+      description: "Например: SteamOS 3.6.20 (укажите версию 3.x и, если знаете, дату обновления)"
+      placeholder: "SteamOS 3.x"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: deck_mode
+    attributes:
+      label: "Режим Steam Deck / Steam Deck mode"
+      description: "В каком режиме находился Deck во время проблемы?"
+      options:
+        - "Gaming Mode"
+        - "Desktop Mode"
+        - "Не знаю / Not sure"
+    validations:
+      required: true
+
+  - type: input
+    id: windows_version
+    attributes:
+      label: "Windows / Окружение (необязательно) / Environment (optional)"
+      description: "Например: Windows 11 23H2; подключение по LAN или VPN"
+      placeholder: "Windows 11"
+
+  - type: textarea
+    id: what_did
+    attributes:
+      label: "Что вы делали? / What were you doing?"
+      description: "Опишите, какую функцию использовали и что происходило перед ошибкой"
+      placeholder: "Например: открыл вкладку «Файлы», перешёл в /home/deck/Downloads, нажал «Скачать»…"
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: "Что вы ожидали? / What did you expect to happen?"
+      placeholder: "Опишите ожидаемое поведение"
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: "Что произошло на самом деле? / What actually happened?"
+      description: "Текст ошибки, поведение приложения, зависание/падение и т. п."
+      placeholder: "Опишите фактическое поведение; при наличии вставьте текст ошибки"
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: "Шаги воспроизведения / Steps to reproduce"
+      description: "Пронумерованные шаги, начиная с запуска приложения"
+      placeholder: |
+        1. Запустить DeckDeck 4.3.0
+        2. Подключиться к Deck
+        3. ...
+        4. ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: reproducible
+    attributes:
+      label: "Воспроизводится ли проблема повторно? / Is the issue reproducible?"
+      options:
+        - "Да, каждый раз / Yes, every time"
+        - "Иногда / Intermittently"
+        - "Пока не пробовал(а) повторить / Not tried yet"
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: "Логи, скриншоты, дополнительный контекст / Logs, screenshots, extra context"
+      description: |
+        Прикрепите скриншоты или видео (перетащите файлы сюда). Текст ошибок и логи
+        можно вставить текстом. Перед публикацией удалите пароли, ключи, токены и
+        реальные IP-адреса.
+      placeholder: "Перетащите скриншоты сюда или вставьте текст ошибки / Drag screenshots here or paste error text"
+    validations:
+      required: false

@@ -1,0 +1,69 @@
+name: "Предложение / Feature request"
+description: "Предложить идею или улучшение для DeckDeck / Suggest an idea or improvement"
+title: "[Feature]: "
+labels:
+  - "enhancement"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо за идею! Опишите, какую задачу она решает и как вы себе представляете
+        её реализацию. Небольшие и конкретные предложения обычно обсуждаются быстрее.
+
+        Thanks for your idea! Describe the problem it solves and how you imagine the
+        solution. Small, concrete proposals are usually easier to discuss.
+
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: "Перед отправкой / Pre-flight checks"
+      options:
+        - label: "Я поискал(а) похожие предложения и не нашёл(ла) дубликат / I searched existing requests for duplicates"
+          required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: "Идея / Idea"
+      description: "Кратко опишите предложение одним-двумя абзацами"
+      placeholder: "Что именно вы хотите добавить или изменить?"
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: "Проблема / Problem"
+      description: "С какой сложностью вы столкнулись? Почему текущего поведения недостаточно?"
+      placeholder: "Опишите задачу или неудобство, которое решает идея"
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: "Вариант решения / Proposed solution"
+      description: "Как это могло бы работать в интерфейсе или в коде?"
+      placeholder: "Опишите желаемое поведение, расположение элементов, горячие клавиши и т. п."
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: "Альтернативы / Alternatives considered"
+      description: "Какие ещё варианты вы рассматривали и почему они не подошли?"
+      placeholder: "Например: обходной путь, сторонняя утилита, другое поведение"
+    validations:
+      required: false
+
+  - type: textarea
+    id: context
+    attributes:
+      label: "Дополнительный контекст / Additional context"
+      description: |
+        Скриншоты, ссылки, примеры из других инструментов. Пожалуйста, не прикрепляйте
+        личные данные, ключи и пароли.
+      placeholder: "Скриншоты, ссылки, примеры"
+    validations:
+      required: false

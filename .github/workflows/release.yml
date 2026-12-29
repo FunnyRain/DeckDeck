@@ -1,0 +1,123 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Версия для ручной сборки без префикса v (например, 4.3.0). Если пусто — берётся из имени тега/ветки."
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish release (Windows, Python 3.11)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install pyinstaller
+
+      - name: Run unit tests
+        env:
+          PYTHONIOENCODING: utf-8
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s steamdeck_manager/tests -t .
+
+      - name: Resolve version
+        id: version
+        shell: pwsh
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          $raw = if ($env:INPUT_VERSION) { $env:INPUT_VERSION.Trim() } else { $env:REF_NAME.Trim() }
+          $version = $raw.TrimStart("v")
+          if ($version -notmatch '^\d+\.\d+\.\d+([-.][0-9A-Za-z.-]+)?$') {
+            Write-Error "Некорректная версия '$raw'. Ожидается тег вида v4.3.0 или ручной ввод 4.3.0."
+            exit 1
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Release version: $version"
+
+      - name: Build SteamDeckManager.exe (PyInstaller)
+        run: >
+          python -m PyInstaller --noconfirm --clean --onefile --windowed
+          --name SteamDeckManager
+          --icon "assets\icon.ico"
+          --add-data "assets;assets"
+          --collect-submodules steamdeck_manager
+          --collect-submodules paramiko
+          --hidden-import PySide6.QtSvg
+          run.py
+
+      - name: Install Inno Setup 6
+        run: choco install innosetup -y --no-progress
+
+      - name: Build installer (Inno Setup)
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            Write-Error "ISCC.exe не найден: $iscc"
+            exit 1
+          }
+          & $iscc "/DMyAppVersion=$env:VERSION" "installer\DeckDeck.iss"
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "ISCC завершился с кодом $LASTEXITCODE"
+            exit $LASTEXITCODE
+          }
+
+      - name: Verify build artifacts
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $artifacts = @(
+            "dist\SteamDeckManager.exe",
+            "dist\DeckDeck-Setup-$env:VERSION.exe"
+          )
+          foreach ($file in $artifacts) {
+            if (-not (Test-Path $file)) {
+              Write-Error "Не найден ожидаемый артефакт: $file"
+              exit 1
+            }
+            $sizeMb = [math]::Round((Get-Item $file).Length / 1MB, 1)
+            Write-Host "$file — $sizeMb MB"
+          }
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          name: DeckDeck v${{ steps.version.outputs.version }}
+          generate_release_notes: true
+          draft: false
+          fail_on_unmatched_files: true
+          files: |
+            dist/SteamDeckManager.exe
+            dist/DeckDeck-Setup-${{ steps.version.outputs.version }}.exe

@@ -1,0 +1,66 @@
+# ============================================================================
+# DeckDeck (Steam Deck Manager) — правила игнорирования для Git
+# ============================================================================
+
+# --- Внутренние документы и заметки (не для публичного репозитория) ---------
+SPEC*.md
+docs/IDEAS.md
+
+# --- Python -----------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+*.egg
+.eggs/
+.venv/
+.venv*/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+
+# --- Сборка PyInstaller и установщик Inno Setup -----------------------------
+# ВАЖНО: SteamDeckManager.spec лежит в корне и отслеживается репозиторием,
+# поэтому шаблон *.spec здесь намеренно НЕ используется.
+build/
+dist/
+installer/Output/
+
+# --- Локальные данные приложения (если появятся в рабочей копии) ------------
+# Штатно они хранятся в %APPDATA%\SteamDeckManager\, а не в репозитории.
+profiles.json
+settings.json
+mods_installed.json
+fps_history.json
+snippets.json
+
+# Приватные SSH-ключи и прочие секреты
+keys/
+*.pem
+*.key
+
+# --- Логи, окружение и временные файлы --------------------------------------
+*.log
+logs/
+.env
+.env.*
+*.bak
+*.tmp
+*.temp
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- IDE и редакторы --------------------------------------------------------
+.idea/
+.vscode/
+*.code-workspace
