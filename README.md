@@ -126,7 +126,7 @@ FPS из gamescope, отчёты Deck Verified и ShareDeck, пресеты на
 | **[Разработка](docs/ru/development.md)** | Стек, структура проекта, тесты, сборка exe и установщика, CI/CD, архитектура |
 | **[История версий](docs/ru/changelog.md)** | Что нового в 4.3.0 и предыдущих версиях |
 
-Дополнительно: [CHANGELOG.md](CHANGELOG.md) · [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [LICENSE](LICENSE).
+Дополнительно: [CONTRIBUTORS.md](CONTRIBUTORS.md) · [CHANGELOG.md](CHANGELOG.md) · [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [LICENSE](LICENSE).
 
 ---
 
@@ -146,6 +146,15 @@ DeckDeck написан на **Python 3.11** (+ Paramiko, PySide6-Essentials): �
 - [Разработка](docs/ru/development.md) — структура, тесты, сборка, релизы, архитектура
 - [CONTRIBUTING.md](CONTRIBUTING.md) — правила и стиль кода
 - [Issues](https://github.com/FunnyRain/DeckDeck/issues) — сообщения об ошибках и идеи (шаблоны уже готовы)
+
+---
+
+## Авторы
+
+- **[FunnyRain](https://github.com/FunnyRain)** — автор идеи, разработка, тестирование на реальном Steam Deck, релизы и поддержка.
+- **🤖 DeepSeek V4.1 Flash ([OpenCode](https://opencode.ai))** — ИИ-ассистент и соавтор разработки: код ядра и интерфейса, тесты, установщик, документация RU/EN и релиз-инженерия.
+
+Полный список — в [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
 ---
 

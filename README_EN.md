@@ -126,7 +126,7 @@ Step-by-step walkthroughs are in the **[User Guide](docs/en/guide.md)**.
 | **[Development](docs/en/development.md)** | Stack, project structure, tests, building the exe and installer, CI/CD, architecture |
 | **[Changelog](CHANGELOG.md)** | What's new in 4.3.0 and earlier versions |
 
-Also: [CHANGELOG.md](CHANGELOG.md) · [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [LICENSE](LICENSE).
+Also: [CONTRIBUTORS.md](CONTRIBUTORS.md) · [CHANGELOG.md](CHANGELOG.md) · [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [LICENSE](LICENSE).
 
 ---
 
@@ -146,6 +146,15 @@ DeckDeck is written in **Python 3.11** (+ Paramiko, PySide6-Essentials): the `st
 - [Development](docs/en/development.md) — structure, tests, builds, releases, architecture
 - [CONTRIBUTING.md](CONTRIBUTING.md) — rules and code style
 - [Issues](https://github.com/FunnyRain/DeckDeck/issues) — bug reports and ideas (templates are ready)
+
+---
+
+## Credits
+
+- **[FunnyRain](https://github.com/FunnyRain)** — idea, development, testing on a real Steam Deck, releases and maintenance.
+- **🤖 DeepSeek V4.1 Flash ([OpenCode](https://opencode.ai))** — AI assistant and co-author: core and UI code, tests, installer, RU/EN documentation, and release engineering.
+
+See [CONTRIBUTORS.md](CONTRIBUTORS.md) for the full list.
 
 ---
 
