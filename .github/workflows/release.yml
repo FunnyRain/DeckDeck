@@ -92,6 +92,22 @@ jobs:
             exit $LASTEXITCODE
           }
 
+      - name: Generate SHA256SUMS.txt
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $files = @(
+            "dist\DeckDeck-Setup-$($env:VERSION).exe",
+            "dist\SteamDeckManager.exe"
+          )
+          $lines = foreach ($file in $files) {
+            $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $(Split-Path $file -Leaf)"
+          }
+          Set-Content -Path "dist\SHA256SUMS.txt" -Value $lines -Encoding ascii
+          Get-Content "dist\SHA256SUMS.txt"
+
       - name: Verify build artifacts
         shell: pwsh
         env:
@@ -99,7 +115,8 @@ jobs:
         run: |
           $artifacts = @(
             "dist\SteamDeckManager.exe",
-            "dist\DeckDeck-Setup-$env:VERSION.exe"
+            "dist\DeckDeck-Setup-$env:VERSION.exe",
+            "dist\SHA256SUMS.txt"
           )
           foreach ($file in $artifacts) {
             if (-not (Test-Path $file)) {
@@ -121,3 +138,4 @@ jobs:
           files: |
             dist/SteamDeckManager.exe
             dist/DeckDeck-Setup-${{ steps.version.outputs.version }}.exe
+            dist/SHA256SUMS.txt
