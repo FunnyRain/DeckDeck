@@ -71,6 +71,7 @@ from steamdeck_manager.core import (
     uninstall_mod_record,
 )
 
+from ..i18n import tr
 from .common import format_mtime, format_size, plural_ru, shorten_text, temp_subdir, user_profile_dir
 from .dialogs import ask_text
 from .covers import cover_loader, make_thumb_pixmap
@@ -147,10 +148,10 @@ def format_count(n) -> str:
         return "0"
     if v >= 1_000_000:
         text = f"{v / 1_000_000:.1f}".rstrip("0").rstrip(".")
-        return f"{text} млн"
+        return tr(f"{text} млн")
     if v >= 1_000:
         text = f"{v / 1_000:.1f}".rstrip("0").rstrip(".")
-        return f"{text} тыс."
+        return tr(f"{text} тыс.")
     return str(int(v))
 
 
@@ -2017,7 +2018,7 @@ class ModsPage(QWidget):
         key = self._mod_icon_key(mod)
         pm = self._ensure_mod_icon(key, mod.thumbnail_url or mod.picture_url)
         self._set_details_icon(pm)
-        self.d_desc.setPlainText("Загрузка описания…")
+        self.d_desc.setPlainText(tr("Загрузка описания…"))
         self._update_controls_state()
         game_id = int(mod.game_id)
         mod_id = int(mod.mod_id)
@@ -2052,14 +2053,14 @@ class ModsPage(QWidget):
             if pm is not None:
                 self._set_details_icon(pm)
         text = clean_bbcode_description(full.description or "", 6000)
-        self.d_desc.setPlainText(text or "Описание не указано.")
+        self.d_desc.setPlainText(text or tr("Описание не указано."))
         self._update_controls_state()
 
     def _on_details_error(self, seq: int, message: str) -> None:
         if self._closed or seq != self._details_seq:
             return
         short = shorten_text(str(message or "неизвестная ошибка").replace("\n", " "), 300)
-        self.d_desc.setPlainText("Не удалось загрузить описание мода.\n" + short)
+        self.d_desc.setPlainText(tr("Не удалось загрузить описание мода.\n") + short)
         self.host.set_status(f"Nexus Mods: ошибка загрузки описания — {shorten_text(str(message), 90)}", "error")
 
     # ================================================================== скачивание / установка архива
@@ -2509,7 +2510,7 @@ class ModsPage(QWidget):
         icon = QIcon(make_pixmap("file", CYAN, 16))
         for rec in records:
             subdir = str(rec.target_subdir or "")
-            sub_label = subdir if subdir else "корень игры"
+            sub_label = subdir if subdir else tr("корень игры")
             files_n = len(rec.files or [])
             overwritten = _record_overwritten(rec)
             m_over = len(overwritten)
@@ -2519,17 +2520,17 @@ class ModsPage(QWidget):
             if pkg_id:
                 archive_text = f"Thunderstore · {pkg_id}" + (f" v{ver}" if ver else "")
             elif str(rec.source or "").lower() == "thunderstore" and ver:
-                archive_text = f"Thunderstore · {rec.archive_name or 'пакет'} v{ver}"
+                archive_text = f"Thunderstore · {rec.archive_name or tr('пакет')} v{ver}"
             has_update, latest_ver = self._record_update(rec)
             if m_over:
-                archive_text += f" · перезапись {m_over}"
+                archive_text += tr(f" · перезапись {m_over}")
             if has_update:
-                archive_text += " · есть обновление"
+                archive_text += tr(" · есть обновление")
             item = QTreeWidgetItem(
                 [
-                    str(rec.title or rec.archive_name or "мод"),
-                    archive_text,
-                    sub_label,
+                    tr(str(rec.title or rec.archive_name or "мод")),
+                    tr(archive_text),
+                    tr(sub_label),
                     str(files_n),
                     format_mtime(rec.installed_at) or "—",
                 ]
@@ -3312,7 +3313,7 @@ class ModsPage(QWidget):
         desc = str(getattr(pkg, "description", "") or "")
         if not desc and latest is not None:
             desc = str(getattr(latest, "description", "") or "")
-        self.t_desc.setPlainText(desc or "Описание не указано.")
+        self.t_desc.setPlainText(desc or tr("Описание не указано."))
         self._update_ts_deps(pkg)
         self._update_ts_selected_state(pkg)
         self._update_controls_state()

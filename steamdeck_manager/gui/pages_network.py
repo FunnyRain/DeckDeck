@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 
 from steamdeck_manager.core import NetworkInfo
 
+from ..i18n import tr
 from .common import shorten_text
 from .theme import (
     CYAN,
@@ -413,7 +414,7 @@ class NetworkPage(QWidget):
                 addr = ipv4 or "—"
             mac = str(getattr(iface, "mac", "") or "—")
             wireless = bool(getattr(iface, "is_wireless", False))
-            item = QTreeWidgetItem([name, addr, mac, "Да" if wireless else "—"])
+            item = QTreeWidgetItem([name, addr, mac, tr("Да") if wireless else "—"])
             item.setIcon(0, make_icon("wifi" if wireless else "network", CYAN if wireless else "#93C5FD", 15))
             item.setTextAlignment(3, int(Qt.AlignmentFlag.AlignCenter | Qt.AlignmentFlag.AlignVCenter))
             item.setToolTip(1, addr)

@@ -38,6 +38,7 @@ from steamdeck_manager.core import (
     store_search,
 )
 
+from ..i18n import tr
 from .common import format_size, plural_ru, shorten_text
 from .covers import make_thumb_pixmap
 from .theme import BLUE, CYAN, DANGER, MUTED, ORANGE, SUCCESS, TEAL, TEXT, TEXT2, VIOLET, WARNING, font
@@ -703,7 +704,7 @@ class QueueRow(Tile):
         top.addWidget(self.thumb_label, 0, Qt.AlignmentFlag.AlignVCenter)
         self.name_label = ElidedLabel(self._thumb_name, 12, 600, TEXT)
         top.addWidget(self.name_label, 1)
-        self.retry_btn = QPushButton("Повторить", self)
+        self.retry_btn = QPushButton(tr("Повторить"), self)
         self.retry_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.retry_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.retry_btn.setFixedHeight(22)
@@ -736,7 +737,7 @@ class QueueRow(Tile):
         self.status_label.setMinimumWidth(40)
         self.status_label.setStyleSheet(f"color: {TEXT2}; background: transparent;")
         bottom.addWidget(self.status_label, 1)
-        self.buy_btn = QPushButton("Купить", self)
+        self.buy_btn = QPushButton(tr("Купить"), self)
         self.buy_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.buy_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.buy_btn.setFixedHeight(22)

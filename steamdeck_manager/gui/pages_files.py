@@ -43,6 +43,7 @@ from steamdeck_manager.core import (
     read_remote_text,
 )
 
+from ..i18n import tr
 from .common import (
     drive_display_name,
     ensure_dir,
@@ -894,11 +895,11 @@ class FilesPage(QWidget):
 
     def _type_text(self, entry) -> str:
         if getattr(entry, "kind", "") == "disk":
-            return "Диск"
+            return tr("Диск")
         is_link = bool(getattr(entry, "is_link", False))
         if entry.is_dir:
-            return "Ссылка" if is_link else "Папка"
-        return "Ссылка" if is_link else "Файл"
+            return tr("Ссылка" if is_link else "Папка")
+        return tr("Ссылка" if is_link else "Файл")
 
     def _populate_tree(self, view: FilePanelView, entries: list) -> None:
         ordered = sorted(entries, key=lambda e: (0 if e.is_dir else 1, (e.name or "").casefold()))
@@ -927,7 +928,7 @@ class FilesPage(QWidget):
                 tip = str(e.path)
                 when = format_mtime(getattr(e, "mtime", 0.0))
                 if when:
-                    tip += f"\nИзменён: {when}"
+                    tip += tr(f"\nИзменён: {when}")
                 item.setToolTip(0, tip)
                 view.tree.addTopLevelItem(item)
         finally:

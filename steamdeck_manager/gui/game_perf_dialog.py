@@ -49,6 +49,7 @@ from steamdeck_manager.core import (
     ue_presets,
 )
 
+from ..i18n import tr
 from .common import format_mtime, plural_ru, shorten_text
 from .msgbox import GlassDialog, make_close_button
 from .theme import CYAN, DANGER, MUTED, SUCCESS, TEXT, TEXT2, VIOLET, WARNING, mix, qcolor
@@ -1037,7 +1038,7 @@ class GamePerfDialog(GlassDialog):
             gfx_tip = gfx_text
             if graphics and display:
                 gfx_tip = f"{graphics}\n\nЭкран: {display}"
-            gfx_label = make_label(_clip_text(f"Графика: {gfx_text}", 150), 11, 500, TEXT2, wrap=True)
+            gfx_label = make_label(_clip_text(tr(f"Графика: {gfx_text}"), 150), 11, 500, TEXT2, wrap=True)
             gfx_label.setToolTip(gfx_tip)
             col.addWidget(gfx_label)
         # --- строка 3: лимит кадров / TDP / Proton
@@ -1056,7 +1057,7 @@ class GamePerfDialog(GlassDialog):
             parts.append(f"Батарея: {battery}")
         if parts:
             limits_text = " · ".join(parts)
-            lim_label = make_label(_clip_text(limits_text, 170), 11, 600, "#CBD5E1", wrap=True)
+            lim_label = make_label(_clip_text(tr(limits_text), 170), 11, 600, "#CBD5E1", wrap=True)
             lim_label.setToolTip(limits_text)
             col.addWidget(lim_label)
         # --- строка 4: заметка (1–2 строки, полный текст в тултипе)
@@ -1319,7 +1320,7 @@ class GamePerfDialog(GlassDialog):
         col.setSpacing(1)
         l1 = QHBoxLayout()
         l1.setSpacing(7)
-        title_lbl = make_label(_clip_text(title, 34), 13, 600, TEXT)
+        title_lbl = make_label(_clip_text(tr(title), 34), 13, 600, TEXT)
         title_lbl.setToolTip(title)
         l1.addWidget(title_lbl)
         src_chip = StatusChip(source_label, dot=True, color=color, font_size=10, pad_h=7, pad_v=2)
@@ -1335,7 +1336,7 @@ class GamePerfDialog(GlassDialog):
         col.addLayout(l1)
         sub_lbl = None
         if subtitle:
-            sub_lbl = make_label(_clip_text(subtitle, 72), 11, 500, MUTED)
+            sub_lbl = make_label(_clip_text(tr(subtitle), 72), 11, 500, MUTED)
             sub_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
             sub_lbl.setToolTip(subtitle)
             col.addWidget(sub_lbl)

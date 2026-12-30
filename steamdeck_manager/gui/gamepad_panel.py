@@ -13,6 +13,7 @@ from PySide6.QtCore import QPointF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen
 from PySide6.QtWidgets import QHBoxLayout, QGridLayout, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
+from ..i18n import tr
 from .theme import BLUE, CYAN, MUTED, VIOLET, font, qcolor
 from .widgets import Card, IconBadge, make_label
 
@@ -50,9 +51,7 @@ class StickWidget(QWidget):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.setToolTip(
-            f"{'Левый' if side == 'L' else 'Правый'} стик: перетаскивайте мышью; клик — {'L3' if side == 'L' else 'R3'}"
-        )
+        self.setToolTip(tr(f"{'Левый' if side == 'L' else 'Правый'} стик: перетаскивайте мышью; клик — {'L3' if side == 'L' else 'R3'}"))
 
     def value(self) -> tuple[float, float]:
         return self._x, self._y
@@ -288,7 +287,7 @@ class GamepadPanel(Card):
         btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         btn.setAutoDefault(False)
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn.setToolTip(f"{text} — триггер ({'левый' if side == 'L' else 'правый'}), значение 0..1")
+        btn.setToolTip(tr(f"{text} — триггер ({'левый' if side == 'L' else 'правый'}), значение 0..1"))
         _style_pad(btn, 9)
         btn.pressed.connect(lambda s=side: self._trigger_event(s, True))
         btn.released.connect(lambda s=side: self._trigger_event(s, False))

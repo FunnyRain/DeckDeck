@@ -42,7 +42,7 @@ DeckDeck executables **are not digitally signed**, so on first launch SmartScree
 <details>
 <summary><b>5. Do I need Python on Windows?</b></summary>
 
-- For the **installer** `DeckDeck-Setup-4.3.0.exe` and the **portable** `SteamDeckManager.exe` — **no**, Python is not required.
+- For the **installer** `DeckDeck-Setup-4.4.0.exe` and the **portable** `SteamDeckManager.exe` — **no**, Python is not required.
 - Python 3.11+ is only needed to run from source (`python run.py`) and to build. Details — in [installation](installation.md).
 
 </details>
@@ -155,7 +155,8 @@ DeckDeck checks the latest **GE-Proton** release via the GitHub API (GloriousEgg
 
 - All traffic (commands, SFTP, screenshots) goes over **SSH**; the password is never sent over the network in plain text and is not printed to the terminal, status, or logs.
 - Saved passwords are encrypted with **Windows DPAPI** and can only be decrypted under your Windows account.
-- **No telemetry**: the app does not collect or send anything. The network is used only to connect to your Deck and for catalogs you open yourself (SteamGridDB, Thunderstore, Deck Verified, ShareDeck, GitHub).
+- **Anonymous statistics** (enabled by default) are used only for counting downloads and installs: once a day the app sends a random install ID, version, OS, UI language, and the `start` event; the server immediately replaces the ID with an HMAC-SHA256 pseudonym and never stores IP addresses, names, paths, game lists, Steam data, or passwords. It can be disabled with a checkbox in the "Statistics" window (see question 19). The rest of the network usage is for connecting to your Deck, checking for updates, and the catalogs you open yourself (SteamGridDB, Thunderstore, Deck Verified, ShareDeck, GitHub).
+- **The phone web interface** is protected by a PIN, a session cookie (`HttpOnly; SameSite=Strict`), a CSRF header for POST requests, and login rate limiting; file operations are restricted to `/home/deck`. It runs over HTTP without TLS and only for a trusted home network — do not expose its port to the internet.
 - The app uses `paramiko.AutoAddPolicy`: the host key is accepted on first connection and **is not checked against `known_hosts`**. Use DeckDeck on a trusted home network and **do not expose port 22 of the Deck to the internet**. If you need remote access, use a VPN (WireGuard/Tailscale), a strong password, or Ed25519 keys.
 - "Stay awake" runs `systemd-inhibit` for only 8 hours and does not change the Deck's permanent power settings.
 - More in [SECURITY.md](../../SECURITY.md).
@@ -166,6 +167,57 @@ DeckDeck checks the latest **GE-Proton** release via the GitHub API (GloriousEgg
 <summary><b>18. Does DeckDeck work with other Linux devices (not Steam Deck)?</b></summary>
 
 The officially supported platform is **Windows 10/11 + Steam Deck (SteamOS 3.x)**. The app relies on SteamOS specifics: `gamescope`/`gamescopectl`, `stats.pipe`, Steam paths, `udisksctl`, `systemd-inhibit`, `spectacle`, etc. Operation on other Linux devices and non-SteamOS handhelds is not guaranteed and has not been tested.
+
+</details>
+
+<details>
+<summary><b>19. What is the anonymous statistics, what does it send, and how do I disable it?</b></summary>
+
+Anonymous statistics are used **only for download and install statistics** — how many times DeckDeck was downloaded or updated and how many installs are active. They are **enabled by default** and are sent at most once a day (UTC) to `https://deckdeck-stats.funnyrain-deckdeck.workers.dev/hit`:
+
+- a random install ID (UUID generated locally, not linked to hardware);
+- DeckDeck version;
+- operating system;
+- UI language;
+- the `start` event.
+
+The server (Cloudflare Worker + D1, sources in `stats/worker/`) immediately replaces the ID with an HMAC-SHA256 pseudonym and stores only the pseudonym, version, language, OS, event, and country (Cloudflare geolocation). Names, paths, game lists, Steam data, passwords, and IP addresses are never sent or stored.
+
+**How to disable:** open the **"Statistics"** window (footer button) and clear the **"Send anonymous statistics"** checkbox — `anonymous_stats: false` is saved in `settings.json`. Local usage statistics (`%APPDATA%\SteamDeckManager\usage_stats.json`) are never uploaded and remain available in that window. More in [SECURITY.md](../../SECURITY.md) and [stats/worker/README.md](../../stats/worker/README.md).
+
+</details>
+
+<details>
+<summary><b>20. How do I switch the language to English?</b></summary>
+
+Click the **EN** button in the window footer (globe icon) — DeckDeck saves `language: "en"` to `%APPDATA%\SteamDeckManager\settings.json`, shows a confirmation, and restarts. The **RU** button switches back to Russian. If you close the confirmation window, the language is applied on the next launch. All 12 pages, dialogs, errors, statuses, and the health-check journal are translated.
+
+</details>
+
+<details>
+<summary><b>21. How do I control the Deck from my phone? Why doesn't the web interface open / the QR code scan / the screen show?</b></summary>
+
+1. DeckDeck must be running on the PC; open **"Web Interface"** in the footer and start the server in **"Local network (phone access)"** mode ("This computer only" listens on `127.0.0.1` and is not reachable from the phone).
+2. The PC and the phone must be on the **same Wi-Fi/local network**. The window shows the address `http://<IP>:<port>/` and a QR code — scan it with the camera or type the address manually.
+3. If the page does not open, **Windows Firewall** is probably blocking incoming connections: allow the app on **private networks** (or add a rule for the port, default `8765`). Also check that Wi-Fi client isolation is not enabled on the router.
+4. **The QR code is not shown** if the `qrcode` package is not installed (`pip install -r requirements.txt`) — in that case type the address and PIN manually (copy the PIN with "Copy" or generate a new one with "New PIN").
+5. The **live screen** depends on screen capture on the Deck (`gamescopectl screenshot`/`spectacle`, ~0.3–1.5 s per frame), uses a separate SSH connection, and may not work in some games or on the login screen. The FPS card shows data only when the FPS meter is enabled; the game list is not loaded — AppID is entered manually.
+6. The server runs while the window/app is open and stops when closed. **There is no HTTPS/TLS** — the web interface is intended for a trusted home network only; never expose the port to the internet (for remote access, use a VPN/tunnel only).
+
+</details>
+
+<details>
+<summary><b>22. How does DeckDeck update itself?</b></summary>
+
+- **Auto-update:** at startup DeckDeck checks the latest GitHub release no more than once every 6 hours (`update_last_check` key in `settings.json`; silently when offline). If a new version is available, an **"Update X.Y.Z"** button appears in the footer: the window shows the versions, date, and changelog. "Download and Install" downloads `DeckDeck-Setup-<version>.exe` to `%TEMP%\DeckDeck\updates\`, verifies **SHA-256** against `SHA256SUMS.txt` from the release, and runs the installer; on failure the file is deleted.
+- **Manually:** download the new release from the [Releases](https://github.com/FunnyRain/DeckDeck/releases/latest) page — the `DeckDeck-Setup-<version>.exe` installer runs over the old version, and the portable `SteamDeckManager.exe` is replaced with the new file. Profiles, settings, FPS history, local statistics, and backups are preserved.
+
+</details>
+
+<details>
+<summary><b>23. Why does the website dashboard show a data snapshot?</b></summary>
+
+The [funnyrain.github.io/DeckDeck](https://funnyrain.github.io/DeckDeck/) website and the [releases page](https://funnyrain.github.io/DeckDeck/releases.html) pull live data from the Cloudflare Worker (`deckdeck-stats.funnyrain-deckdeck.workers.dev`) and the GitHub API. If `workers.dev` or the GitHub API is unavailable to a visitor (blocking, no network, service outage), the pages automatically switch to the `docs/stats.json` snapshot (updated manually or by a script) and honestly show the **"snapshot from …"** status with its date. The `?snapshot=1` query parameter forces the snapshot — handy for checking the page offline.
 
 </details>
 
@@ -183,6 +235,8 @@ The officially supported platform is **Windows 10/11 + Steam Deck (SteamOS 3.x)*
 - **Settings presets:** only for Unreal Engine games with `GameUserSettings.ini` in the Proton prefix.
 - **FPS meter:** Gaming Mode only; updates every 3–10 seconds; does not work at the same time as another reader of `stats.pipe` (for example, the Steam overlay).
 - **Power and sudo:** commands run under your regular `deck` account; in the PTY terminal the sudo password is entered automatically, while in the regular terminal interactive password input is not supported.
+- **Web interface:** trusted home network only (HTTP without TLS); the PC running DeckDeck must be on and on the same network as the phone; the live screen depends on screen capture on the Deck (~0.3–1.5 s per frame), and the FPS card depends on the FPS meter being enabled; the game AppID is entered manually.
+- **Auto-update:** checks at most once every 6 hours; the installer and portable build are not signed (SmartScreen), and SHA-256 is verified against `SHA256SUMS.txt` from the release.
 
 ---
 

@@ -1,0 +1,959 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DeckDeck — релизы и история изменений</title>
+<meta name="description" content="DeckDeck (Steam Deck Manager): история релизов GitHub, скачивания по ассетам и полный changelog проекта.">
+<meta name="theme-color" content="#0A0E16">
+<link rel="icon" type="image/png" href="assets/icon.png">
+<style>
+  :root {
+    --bg: #0A0E16;
+    --card: rgba(255, 255, 255, 0.055);
+    --card-border: rgba(255, 255, 255, 0.11);
+    --text: #F8FAFC;
+    --text2: #A8B4C8;
+    --muted: #6B7A93;
+    --blue: #3B82F6;
+    --cyan: #22D3EE;
+    --violet: #8B5CF6;
+    --pink: #EC4899;
+    --green: #22C55E;
+    --amber: #F59E0B;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    line-height: 1.55; -webkit-font-smoothing: antialiased;
+    background-image:
+      radial-gradient(900px 500px at 12% -5%, rgba(59,130,246,.22), transparent 60%),
+      radial-gradient(800px 500px at 95% 0%, rgba(139,92,246,.20), transparent 62%),
+      radial-gradient(900px 600px at 80% 100%, rgba(34,211,238,.10), transparent 60%),
+      radial-gradient(700px 500px at 5% 95%, rgba(236,72,153,.09), transparent 60%);
+    background-attachment: fixed;
+  }
+  body::before {
+    content: ""; position: fixed; inset: -12%; z-index: 0; pointer-events: none;
+    background:
+      radial-gradient(560px 440px at 16% 20%, rgba(59,130,246,.20), transparent 65%),
+      radial-gradient(600px 440px at 84% 16%, rgba(139,92,246,.18), transparent 65%),
+      radial-gradient(540px 460px at 74% 84%, rgba(236,72,153,.12), transparent 65%);
+    animation: bgBreath 16s ease-in-out infinite alternate;
+    will-change: transform, opacity;
+  }
+  @keyframes bgBreath {
+    0% { opacity: .5; transform: scale(1) translate3d(0, 0, 0); }
+    100% { opacity: 1; transform: scale(1.07) translate3d(0, -8px, 0); }
+  }
+  nav, header.page-hero, section, footer { position: relative; z-index: 1; }
+  a { color: var(--cyan); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; border-radius: 8px; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 22px; }
+
+  /* появление при скролле */
+  .js-anim .reveal { opacity: 0; translate: 0 16px; transition: opacity .6s ease, translate .6s cubic-bezier(.22,.8,.24,1); transition-delay: var(--rd, 0ms); }
+  .js-anim .reveal.in { opacity: 1; translate: 0 0; }
+
+  /* nav */
+  nav {
+    position: sticky; top: 0; z-index: 10;
+    backdrop-filter: blur(14px); background: rgba(10, 14, 22, .74);
+    border-bottom: 1px solid rgba(255,255,255,.07);
+  }
+  .nav-in { display: flex; align-items: center; gap: 16px; height: 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px; color: var(--text); letter-spacing: -0.2px; }
+  .brand img { width: 32px; height: 32px; border-radius: 9px; }
+  .brand span b { color: var(--cyan); }
+  .nav-links { display: flex; gap: 18px; margin-left: 18px; flex: 1; flex-wrap: wrap; }
+  .nav-links a { color: var(--text2); font-size: 13.5px; font-weight: 500; transition: color .2s ease; }
+  .nav-links a:hover { color: var(--text); text-decoration: none; }
+  .nav-links a.active { color: var(--text); }
+  .lang-btn {
+    background: rgba(255,255,255,.07); color: var(--text); border: 1px solid var(--card-border);
+    border-radius: 10px; padding: 6px 12px; cursor: pointer; font: inherit; font-size: 12.5px; font-weight: 600;
+    transition: background .2s ease, border-color .2s ease, box-shadow .2s ease;
+  }
+  .lang-btn:hover { background: rgba(59,130,246,.22); border-color: rgba(59,130,246,.5); box-shadow: 0 0 18px rgba(59,130,246,.25); }
+  @media (max-width: 760px) { .nav-links { display: none; } }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; border-radius: 12px; padding: 11px 18px;
+    font-weight: 700; font-size: 14px; border: 1px solid var(--card-border); color: var(--text);
+    background: rgba(255,255,255,.07); transition: background .2s ease, border-color .2s ease, box-shadow .25s ease, transform .2s ease, filter .2s ease; cursor: pointer;
+  }
+  .btn:hover { text-decoration: none; background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.24); transform: translateY(-1px); box-shadow: 0 8px 24px rgba(34,211,238,.18); }
+  .btn.primary { background: linear-gradient(90deg, var(--blue), var(--cyan)); color: #05121D; border: none; }
+  .btn.primary:hover { filter: brightness(1.08); box-shadow: 0 8px 28px rgba(34,211,238,.40); }
+  .btn.violet { background: linear-gradient(90deg, var(--violet), var(--pink)); color: #fff; border: none; }
+  .btn.violet:hover { filter: brightness(1.06); box-shadow: 0 8px 28px rgba(236,72,153,.38); }
+  .btn.sm { padding: 8px 14px; font-size: 12.5px; border-radius: 10px; }
+
+  /* page hero */
+  header.page-hero { padding: 34px 0 8px; }
+  .back-link { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text2); margin-bottom: 13px; transition: color .2s ease, transform .2s ease; }
+  .back-link:hover { color: var(--text); text-decoration: none; transform: translateX(-3px); }
+  header.page-hero h1 { margin: 0; font-size: clamp(26px, 4vw, 38px); letter-spacing: -0.6px; line-height: 1.15; }
+  header.page-hero p { color: var(--text2); max-width: 720px; margin: 8px 0 0; font-size: 15.5px; }
+  .hero-btns { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+
+  /* sections */
+  section { padding: 30px 0 6px; }
+  .sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+  h2 { margin: 0; font-size: 21px; letter-spacing: -0.3px; }
+  .sec-head .hint { color: var(--muted); font-size: 12.5px; max-width: 640px; }
+  .sec-head .hint a { margin-left: 10px; }
+  .panel {
+    border-radius: 18px; padding: 16px 16px 14px; background: var(--card); border: 1px solid var(--card-border);
+    backdrop-filter: blur(8px);
+    transition: border-color .28s ease, box-shadow .28s ease;
+  }
+  .panel:hover { border-color: rgba(139,92,246,.35); box-shadow: 0 12px 34px rgba(0,0,0,.26); }
+
+  /* summary cards */
+  .sum-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 940px) { .sum-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 480px) { .sum-grid { grid-template-columns: 1fr; } }
+  .stat {
+    position: relative; overflow: hidden; border-radius: 16px; padding: 14px 14px 12px;
+    background: linear-gradient(145deg, rgba(255,255,255,.085), rgba(255,255,255,.035));
+    border: 1px solid var(--card-border);
+    transition: transform .28s cubic-bezier(.22,.8,.24,1), border-color .28s ease, box-shadow .28s ease;
+  }
+  .stat::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(120deg, transparent 30%, rgba(255,255,255,.07) 50%, transparent 70%);
+    translate: -120% 0; transition: translate .7s ease;
+  }
+  .stat:hover { transform: translateY(-4px); border-color: rgba(34,211,238,.42); box-shadow: 0 14px 36px rgba(0,0,0,.35), 0 0 22px rgba(34,211,238,.10); }
+  .stat:hover::after { translate: 120% 0; }
+  .stat .ico { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; font-size: 14px; margin-bottom: 9px; background: rgba(59,130,246,.18); color: var(--cyan); }
+  .stat .cap { font-size: 10.5px; font-weight: 700; letter-spacing: .9px; color: var(--muted); text-transform: uppercase; }
+  .stat .val { font-size: 27px; font-weight: 700; letter-spacing: -.5px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .stat .val.tagval { font-size: 22px; line-height: 1.35; word-break: break-word; }
+  .stat .sub { font-size: 11.5px; color: var(--text2); margin-top: 2px; min-height: 17px; }
+  .pulse { animation: pulseOp 1.3s ease-in-out infinite; }
+  @keyframes pulseOp { 0%, 100% { opacity: .35; } 50% { opacity: .9; } }
+
+  /* status */
+  .status { margin-top: 12px; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .status.err { color: #FCA5A5; }
+  #relNote { display: block; }
+  .src-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: var(--text2); background: rgba(255,255,255,.055); border: 1px solid var(--card-border); }
+  .src-pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); display: inline-block; flex: none; }
+  .src-pill.live .dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .src-pill.live { color: #BBF7D0; border-color: rgba(34,197,94,.32); }
+  .src-pill.snap .dot { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+  .src-pill.snap { color: #FDE68A; border-color: rgba(245,158,11,.35); }
+  .src-pill.err .dot { background: #F87171; box-shadow: 0 0 8px #F87171; }
+  .src-pill.err { color: #FCA5A5; border-color: rgba(248,113,113,.4); }
+  .src-pill.load .dot { animation: dotPulse 1.2s ease-in-out infinite; }
+  .src-pill.ok .dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .src-pill.ok { color: #BBF7D0; border-color: rgba(34,197,94,.32); }
+
+  /* release cards */
+  .rel-list { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
+  .rel-card {
+    border-radius: 18px; padding: 16px 18px;
+    background: linear-gradient(145deg, rgba(255,255,255,.075), rgba(255,255,255,.03));
+    border: 1px solid var(--card-border);
+    animation: fadeUp .55s cubic-bezier(.22,.8,.24,1) var(--rd, 0ms) backwards;
+    transition: transform .28s cubic-bezier(.22,.8,.24,1), border-color .28s ease, box-shadow .28s ease;
+  }
+  .rel-card:hover { transform: translateY(-3px); border-color: rgba(34,211,238,.4); box-shadow: 0 14px 36px rgba(0,0,0,.32), 0 0 22px rgba(34,211,238,.08); }
+  .rel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+  .rel-title { display: flex; flex-direction: column; gap: 6px; min-width: 220px; flex: 1; }
+  .rel-title h3 { margin: 0; font-size: 16.5px; line-height: 1.3; }
+  .rel-badges { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .tag { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; letter-spacing: .3px; color: #fff; background: linear-gradient(90deg, var(--violet), var(--pink)); }
+  .pre { display: inline-flex; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; color: #FDE68A; background: rgba(245,158,11,.16); border: 1px solid rgba(245,158,11,.4); }
+  .badge-latest { display: inline-flex; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; color: #05121D; background: linear-gradient(90deg, var(--cyan), #60A5FA); }
+  .rel-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--muted); font-size: 12.5px; }
+  .dl-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 800; color: #05121D; background: linear-gradient(90deg, #60A5FA, var(--cyan)); font-variant-numeric: tabular-nums; }
+  .rel-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  .assets { margin-top: 12px; border-top: 1px solid rgba(255,255,255,.08); padding-top: 10px; }
+  .assets summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--text2); user-select: none; transition: color .2s ease; }
+  .assets summary::-webkit-details-marker { display: none; }
+  .assets summary::before { content: "▸"; display: inline-block; color: var(--cyan); transition: transform .25s ease; }
+  .assets[open] summary::before { transform: rotate(90deg); }
+  .assets summary:hover { color: var(--text); }
+  .asset-body { animation: fadeSlide .32s ease backwards; }
+  .table-scroll { overflow-x: auto; }
+  .asset-table { width: 100%; min-width: 420px; border-collapse: collapse; margin-top: 8px; font-size: 12.5px; }
+  .asset-table th { text-align: left; color: var(--muted); font-weight: 600; font-size: 10.5px; text-transform: uppercase; letter-spacing: .7px; padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,.08); }
+  .asset-table td { padding: 7px 8px; border-bottom: 1px solid rgba(255,255,255,.05); color: var(--text2); vertical-align: middle; }
+  .asset-table tbody tr { transition: background .18s ease; }
+  .asset-table tbody tr:hover { background: rgba(255,255,255,.03); }
+  .asset-table tr:last-child td { border-bottom: none; }
+  .asset-table th.num, .asset-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .asset-table td.name { color: var(--text); word-break: break-word; }
+  .asset-table td.name a { font-weight: 600; }
+
+  /* markdown / changelog */
+  .md-wrap { padding: 20px 22px; max-height: 80vh; overflow: auto; scrollbar-width: thin; }
+  @media (max-width: 560px) { .md-wrap { padding: 16px 14px; } }
+  .md { font-size: 14px; color: var(--text2); line-height: 1.65; }
+  .md-anim { animation: fadeUp .55s cubic-bezier(.22,.8,.24,1) backwards; }
+  .md > :first-child { margin-top: 0; }
+  .md h2 { font-size: 20px; margin: 0 0 10px; color: var(--text); letter-spacing: -0.3px; }
+  .md h3 { font-size: 18px; margin: 26px 0 8px; color: var(--text); letter-spacing: -0.2px; scroll-margin-top: 84px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .md h3::before { content: ""; width: 4px; height: 16px; border-radius: 999px; background: linear-gradient(180deg, var(--violet), var(--pink)); display: inline-block; flex: none; }
+  .md h4 { font-size: 15.5px; margin: 18px 0 6px; color: var(--text); }
+  .md p { margin: 8px 0; }
+  .md ul, .md ol { margin: 8px 0 12px; padding-left: 22px; }
+  .md li { margin: 5px 0; }
+  .md li::marker { color: var(--cyan); }
+  .md strong { color: var(--text); }
+  .md code { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.08); border-radius: 6px; padding: 1px 5px; font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12.5px; color: #E2E8F0; }
+  .md a { color: var(--cyan); }
+  .md hr { border: none; border-top: 1px solid rgba(255,255,255,.09); margin: 18px 0; }
+  .md img.md-img { height: 18px; width: auto; border-radius: 3px; vertical-align: -3px; margin-right: 3px; }
+  .md blockquote { margin: 10px 0; padding: 8px 14px; border-left: 3px solid var(--violet); background: rgba(139,92,246,.08); border-radius: 0 10px 10px 0; }
+
+  /* skeleton / shimmer */
+  .skel { position: relative; overflow: hidden; background: rgba(255,255,255,.06); border-radius: 8px; }
+  .skel::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.11), transparent); transform: translateX(-100%); animation: shimmer 1.5s ease-in-out infinite; }
+  .skel-row { height: 12px; margin: 12px 0; opacity: .9; }
+  .skel-card { height: 112px; border-radius: 18px; opacity: .55; }
+  .skel-list .skel-row:nth-child(even) { width: 86%; }
+  .skel-list .skel-row:nth-child(3n) { width: 68%; }
+
+  .empty { color: var(--muted); font-size: 12.5px; padding: 6px 0; }
+  footer { margin-top: 40px; border-top: 1px solid rgba(255,255,255,.07); padding: 22px 0 34px; color: var(--muted); font-size: 12.5px; }
+  footer .frow { display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; align-items: center; }
+  footer a { color: var(--text2); transition: color .2s ease; }
+  footer a:hover { color: var(--text); }
+
+  @keyframes barGrow { from { width: 0; } }
+  @keyframes fadeUp { from { opacity: 0; translate: 0 14px; } }
+  @keyframes fadeSlide { from { opacity: 0; translate: 0 -6px; } }
+  @keyframes shimmer { 100% { transform: translateX(100%); } }
+  @keyframes dotPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(34,197,94,.55), 0 0 10px var(--green); }
+    50% { box-shadow: 0 0 0 5px rgba(34,197,94,0), 0 0 14px var(--green); }
+  }
+
+  @media print {
+    .js-anim .reveal { opacity: 1 !important; translate: none !important; }
+    body::before { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { animation-duration: .001ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; transition-delay: 0ms !important; }
+    body::before { animation: none; opacity: .8; }
+    .js-anim .reveal { opacity: 1 !important; translate: none !important; }
+    .stat:hover, .rel-card:hover, .btn:hover { transform: none; }
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap nav-in">
+    <a class="brand" href="index.html" style="text-decoration:none">
+      <img src="assets/icon.png" alt="">Deck<span><b>Deck</b></span>
+    </a>
+    <div class="nav-links">
+      <a href="index.html#stats" data-i18n="nav_stats">Статистика</a>
+      <a href="releases.html" class="active" data-i18n="nav_releases">Релизы</a>
+      <a href="index.html#download" data-i18n="nav_download">Скачать</a>
+      <a href="https://github.com/FunnyRain/DeckDeck/blob/main/README.md" data-i18n="nav_docs">Документация</a>
+      <a href="https://github.com/FunnyRain/DeckDeck/tree/main/docs/screenshots" data-i18n="nav_shots">Скриншоты</a>
+      <a href="https://github.com/FunnyRain/DeckDeck">GitHub</a>
+    </div>
+    <button class="lang-btn" id="langBtn" type="button">EN</button>
+  </div>
+</nav>
+
+<header class="page-hero" id="top">
+  <div class="wrap">
+    <a class="back-link" href="index.html" data-i18n="back_home">← На главную</a>
+    <h1 data-i18n="rel_title">Релизы и история изменений</h1>
+    <p data-i18n="rel_sub">История скачиваний по релизам, состав ассетов и полный список изменений DeckDeck.</p>
+    <div class="hero-btns">
+      <a class="btn primary" id="latestBtn" href="https://github.com/FunnyRain/DeckDeck/releases/latest" data-i18n="btn_latest">⬇ Последний релиз</a>
+      <a class="btn" href="https://github.com/FunnyRain/DeckDeck/releases" data-i18n="btn_gh_releases">Релизы на GitHub</a>
+      <a class="btn violet" href="index.html" data-i18n="btn_dashboard">Дашборд статистики</a>
+    </div>
+    <div class="status" id="relStatus"><span class="src-pill load"><i class="dot"></i>…</span></div>
+  </div>
+</header>
+
+<section id="downloads">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <h2 data-i18n="dl_title">История скачиваний</h2>
+      <div class="hint" data-i18n="dl_hint">Каждый релиз GitHub: тег, дата, суммарные скачивания и разбивка по ассетам.</div>
+    </div>
+
+    <div class="sum-grid">
+      <div class="stat reveal" style="--rd:0ms"><div class="ico">⬇</div><div class="cap" data-i18n="sum_dl">Всего скачиваний</div><div class="val pulse" id="sumDownloads">…</div><div class="sub" data-i18n="sum_dl_sub">GitHub Releases</div></div>
+      <div class="stat reveal" style="--rd:60ms"><div class="ico">📦</div><div class="cap" data-i18n="sum_rel">Релизов</div><div class="val pulse" id="sumReleases">…</div><div class="sub" data-i18n="sum_rel_sub">включая pre-release</div></div>
+      <div class="stat reveal" style="--rd:120ms"><div class="ico">🏷️</div><div class="cap" data-i18n="sum_latest">Последний релиз</div><div class="val tagval pulse" id="sumLatestTag">…</div><div class="sub" id="sumLatestDate">&nbsp;</div></div>
+      <div class="stat reveal" style="--rd:180ms"><div class="ico">📈</div><div class="cap" data-i18n="sum_latest_dl">Скачиваний у последнего</div><div class="val pulse" id="sumLatestDl">…</div><div class="sub" id="sumLatestDlSub">&nbsp;</div></div>
+    </div>
+    <div class="status" id="relNote"></div>
+
+    <div class="rel-list" id="relList">
+      <div class="skel skel-card"></div>
+      <div class="skel skel-card"></div>
+    </div>
+  </div>
+</section>
+
+<section id="changelog">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <h2 data-i18n="cl_title">Changelog — история изменений</h2>
+      <div class="hint">
+        <span data-i18n="cl_hint">Полная история версий из репозитория.</span>
+        <a href="https://github.com/FunnyRain/DeckDeck/blob/main/CHANGELOG.md" target="_blank" rel="noopener" data-i18n="cl_link_en">CHANGELOG.md (EN) ↗</a>
+        <a href="https://github.com/FunnyRain/DeckDeck/blob/main/docs/ru/changelog.md" target="_blank" rel="noopener" data-i18n="cl_link_ru">История версий (RU) ↗</a>
+      </div>
+    </div>
+    <div class="status" id="clStatus"></div>
+    <div class="panel md-wrap reveal" id="changelogBody" style="--rd:60ms; margin-top:10px">
+      <div class="skel-list" aria-hidden="true">
+        <div class="skel skel-row" style="height:16px;width:38%"></div>
+        <div class="skel skel-row"></div>
+        <div class="skel skel-row"></div>
+        <div class="skel skel-row" style="width:76%"></div>
+        <div class="skel skel-row" style="height:16px;width:28%;margin-top:24px"></div>
+        <div class="skel skel-row"></div>
+        <div class="skel skel-row" style="width:70%"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap frow">
+    <div>© 2026 <a href="https://github.com/FunnyRain">FunnyRain</a> · DeckDeck · MIT License · <a href="https://funnyrain.github.io/DeckDeck/">funnyrain.github.io/DeckDeck</a></div>
+    <div>
+      <a href="index.html" data-i18n="back_home">← На главную</a> ·
+      <a href="https://github.com/FunnyRain/DeckDeck/blob/main/README.md">README RU</a> ·
+      <a href="https://github.com/FunnyRain/DeckDeck/blob/main/README_EN.md">EN</a> ·
+      <a href="https://github.com/FunnyRain/DeckDeck/releases">GitHub Releases</a> ·
+      <a href="https://github.com/FunnyRain/DeckDeck/issues">Issues</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+const REPO = "FunnyRain/DeckDeck";
+const GH_API = "https://api.github.com/repos/" + REPO;
+const SNAPSHOT_URL = "stats.json";
+const FORCE_SNAPSHOT = /[?&]snapshot=1(?:&|$)/.test(location.search);
+const REDUCED = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+const TIMEOUT_MS = 6500;
+const CL_URLS = {
+  ru: "ru/changelog.md",
+  en: "https://raw.githubusercontent.com/FunnyRain/DeckDeck/main/CHANGELOG.md"
+};
+
+const I18N = {
+  ru: {
+    page_title: "DeckDeck — релизы и история изменений",
+    nav_stats: "Статистика", nav_releases: "Релизы", nav_download: "Скачать", nav_docs: "Документация", nav_shots: "Скриншоты",
+    back_home: "← На главную",
+    rel_title: "Релизы и история изменений",
+    rel_sub: "История скачиваний по релизам, состав ассетов и полный список изменений DeckDeck.",
+    btn_latest: "⬇ Последний релиз", btn_gh_releases: "Релизы на GitHub", btn_dashboard: "Дашборд статистики",
+    sum_dl: "Всего скачиваний", sum_dl_sub: "GitHub Releases",
+    sum_rel: "Релизов", sum_rel_sub: "включая pre-release",
+    sum_latest: "Последний релиз", sum_latest_dl: "Скачиваний у последнего",
+    dl_title: "История скачиваний",
+    dl_hint: "Каждый релиз GitHub: тег, дата, суммарные скачивания и разбивка по ассетам.",
+    loading: "Загрузка данных…",
+    rel_live: "GitHub API: живые данные",
+    rel_snap: "Снимок stats.json от",
+    rel_none: "GitHub API недоступен",
+    note_rel_snap: "GitHub API недоступен — показан снимок stats.json от",
+    note_rel_none: "Не удалось загрузить релизы: GitHub API и снимок stats.json недоступны. Откройте список релизов на GitHub.",
+    no_releases: "Релизов пока нет",
+    prerelease: "pre-release", latest_badge: "последний",
+    assets_toggle: "Ассеты и скачивания ({n})", assets_none: "Ассеты не прикреплены",
+    col_file: "Файл", col_size: "Размер", col_dl: "Скачивания",
+    open_release: "Открыть релиз на GitHub ↗",
+    unit_b: "Б", unit_kb: "КБ", unit_mb: "МБ", unit_gb: "ГБ",
+    cl_title: "Changelog — история изменений",
+    cl_hint: "Полная история версий из репозитория.",
+    cl_link_en: "CHANGELOG.md (EN) ↗", cl_link_ru: "История версий (RU) ↗",
+    cl_loading: "Загрузка changelog…",
+    cl_loaded_local: "Загружено из docs/ru/changelog.md",
+    cl_loaded_remote: "Загружено из CHANGELOG.md на GitHub",
+    cl_failed: "Не удалось загрузить полный changelog — показана краткая сводка последних версий."
+  },
+  en: {
+    page_title: "DeckDeck — releases and changelog",
+    nav_stats: "Statistics", nav_releases: "Releases", nav_download: "Download", nav_docs: "Documentation", nav_shots: "Screenshots",
+    back_home: "← Back to home",
+    rel_title: "Releases and changelog",
+    rel_sub: "Download history by release, asset breakdown and the full DeckDeck changelog.",
+    btn_latest: "⬇ Latest release", btn_gh_releases: "Releases on GitHub", btn_dashboard: "Statistics dashboard",
+    sum_dl: "Total downloads", sum_dl_sub: "GitHub Releases",
+    sum_rel: "Releases", sum_rel_sub: "including pre-releases",
+    sum_latest: "Latest release", sum_latest_dl: "Downloads of latest",
+    dl_title: "Download history",
+    dl_hint: "Every GitHub release: tag, date, total downloads and per-asset breakdown.",
+    loading: "Loading data…",
+    rel_live: "GitHub API: live data",
+    rel_snap: "stats.json snapshot from",
+    rel_none: "GitHub API unavailable",
+    note_rel_snap: "GitHub API unavailable — showing the stats.json snapshot from",
+    note_rel_none: "Failed to load releases: both GitHub API and the stats.json snapshot are unavailable. Open the releases list on GitHub.",
+    no_releases: "No releases yet",
+    prerelease: "pre-release", latest_badge: "latest",
+    assets_toggle: "Assets and downloads ({n})", assets_none: "No assets attached",
+    col_file: "File", col_size: "Size", col_dl: "Downloads",
+    open_release: "Open release on GitHub ↗",
+    unit_b: "B", unit_kb: "KB", unit_mb: "MB", unit_gb: "GB",
+    cl_title: "Changelog",
+    cl_hint: "Full version history from the repository.",
+    cl_link_en: "CHANGELOG.md (EN) ↗", cl_link_ru: "Changelog (RU) ↗",
+    cl_loading: "Loading changelog…",
+    cl_loaded_local: "Loaded from docs/ru/changelog.md",
+    cl_loaded_remote: "Loaded from CHANGELOG.md on GitHub",
+    cl_failed: "Failed to load the full changelog — showing a brief summary of recent versions."
+  }
+};
+
+const FALLBACK_CL = {
+  ru: '<h3 id="440">4.4.0</h3>' +
+    "<p><strong>Статистика, интерфейс RU/EN и обновления.</strong></p>" +
+    "<ul>" +
+    "<li><strong>Анонимная статистика</strong> — окно «Статистика» в приложении: публичная сводка, включение и отключение отправки анонимных пингов (случайный ID, версия, ОС, язык; раз в день).</li>" +
+    "<li><strong>Интерфейс на русском и английском</strong> — переключение языка в настройках с применением после перезапуска приложения.</li>" +
+    "<li><strong>Проверка обновлений</strong> — уведомление о новой версии и переход к релизу на GitHub.</li>" +
+    "<li>Публичный дашборд и страница релизов на GitHub Pages со снимком <code>docs/stats.json</code>.</li>" +
+    "</ul>" +
+    '<h3 id="430">4.3.0</h3>' +
+    "<p><strong>Публичный релиз на GitHub: установщик, кнопка GitHub и документация.</strong></p>" +
+    "<ul>" +
+    "<li>Установщик Windows <code>DeckDeck-Setup-4.3.0.exe</code> (Inno Setup 6) и portable-сборка <code>SteamDeckManager.exe</code>.</li>" +
+    "<li>Кнопка GitHub в футере окна приложения.</li>" +
+    "<li>Открытая документация RU/EN, CI/CD и шаблоны GitHub.</li>" +
+    "</ul>" +
+    '<p>Полные списки изменений: <a href="https://github.com/FunnyRain/DeckDeck/blob/main/CHANGELOG.md" target="_blank" rel="noopener">CHANGELOG.md (EN)</a> · <a href="https://github.com/FunnyRain/DeckDeck/blob/main/docs/ru/changelog.md" target="_blank" rel="noopener">История версий (RU)</a></p>',
+  en: '<h3 id="440">4.4.0</h3>' +
+    "<p><strong>Statistics, RU/EN interface and updates.</strong></p>" +
+    "<ul>" +
+    "<li><strong>Anonymous statistics</strong> — a Statistics window in the app: public summary, opt-in/opt-out for anonymous pings (random ID, version, OS, language; once a day).</li>" +
+    "<li><strong>Russian and English interface</strong> — language switch in settings, applied after restarting the app.</li>" +
+    "<li><strong>Update check</strong> — notification about a new version with a link to the GitHub release.</li>" +
+    "<li>Public dashboard and releases page on GitHub Pages backed by the <code>docs/stats.json</code> snapshot.</li>" +
+    "</ul>" +
+    '<h3 id="430">4.3.0</h3>' +
+    "<p><strong>Public release on GitHub: installer, GitHub button, and documentation.</strong></p>" +
+    "<ul>" +
+    "<li>Windows installer <code>DeckDeck-Setup-4.3.0.exe</code> (Inno Setup 6) and the portable <code>SteamDeckManager.exe</code> build.</li>" +
+    "<li>GitHub button in the app window footer.</li>" +
+    "<li>Open RU/EN documentation, CI/CD and GitHub templates.</li>" +
+    "</ul>" +
+    '<p>Full changelogs: <a href="https://github.com/FunnyRain/DeckDeck/blob/main/CHANGELOG.md" target="_blank" rel="noopener">CHANGELOG.md (EN)</a> · <a href="https://github.com/FunnyRain/DeckDeck/blob/main/docs/ru/changelog.md" target="_blank" rel="noopener">Changelog (RU)</a></p>'
+};
+
+let lang = "ru";
+try { lang = localStorage.getItem("deckdeck_lang") || "ru"; } catch (e) {}
+if (!I18N[lang]) lang = "ru";
+
+let ghData = null, ghSrc = { kind: "loading", at: null, err: "" };
+let snapPromise = null;
+const clCache = {};
+const clPending = {};
+
+/* ---------- helpers ---------- */
+function t(key) { return (I18N[lang] && I18N[lang][key]) || key; }
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function locale() { return lang === "ru" ? "ru-RU" : "en-US"; }
+function fmt(n) { return Math.round(Number(n) || 0).toLocaleString(locale()); }
+function fmtDec(n, d) {
+  const v = Number(n) || 0;
+  try { return v.toLocaleString(locale(), { maximumFractionDigits: d == null ? 1 : d }); }
+  catch (e) { return String(Math.round(v * 100) / 100); }
+}
+function num(v) { const n = Number(v); return isFinite(n) ? n : 0; }
+function fmtDate(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return String(iso);
+  try { return d.toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" }); }
+  catch (e) { return d.toISOString().slice(0, 10); }
+}
+function fmtDateTime(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return String(iso);
+  try { return d.toLocaleString(locale(), { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }); }
+  catch (e) { return d.toISOString().slice(0, 16).replace("T", " "); }
+}
+function fmtSize(bytes) {
+  const b = Number(bytes) || 0;
+  if (b >= 1073741824) return fmtDec(b / 1073741824, 2) + " " + t("unit_gb");
+  if (b >= 1048576) return fmtDec(b / 1048576, 1) + " " + t("unit_mb");
+  if (b >= 1024) return fmt(Math.round(b / 1024)) + " " + t("unit_kb");
+  return fmt(b) + " " + t("unit_b");
+}
+
+/* ---------- reveal on scroll ---------- */
+let revealIO = null;
+function initReveal() {
+  if (REDUCED || !("IntersectionObserver" in window)) return;
+  try {
+    revealIO = new IntersectionObserver((entries) => {
+      entries.forEach(en => {
+        if (en.isIntersecting) { en.target.classList.add("in"); if (revealIO) revealIO.unobserve(en.target); }
+      });
+    }, { rootMargin: "0px 0px -6% 0px", threshold: 0.06 });
+    document.querySelectorAll(".reveal").forEach(el => revealIO.observe(el));
+    document.documentElement.classList.add("js-anim");
+    window.setTimeout(() => {
+      document.querySelectorAll(".reveal:not(.in)").forEach(el => {
+        const r = el.getBoundingClientRect();
+        if (r.top < window.innerHeight * 1.1 && r.bottom > -40) el.classList.add("in");
+      });
+    }, 900);
+  } catch (e) {
+    revealIO = null;
+    document.documentElement.classList.remove("js-anim");
+  }
+}
+
+/* ---------- animated numbers ---------- */
+const numState = new WeakMap();
+function setNum(el, value) {
+  if (!el) return;
+  const target = Number(value);
+  if (!isFinite(target)) { el.textContent = "—"; el.classList.remove("pulse"); return; }
+  el.classList.remove("pulse");
+  const prev = numState.get(el);
+  if (prev && prev.raf) cancelAnimationFrame(prev.raf);
+  if (REDUCED || !window.requestAnimationFrame) {
+    el.textContent = fmt(target);
+    numState.set(el, { target: target, shown: target, raf: 0 });
+    return;
+  }
+  if (prev && prev.target === target) {
+    el.textContent = fmt(target);
+    numState.set(el, { target: target, shown: target, raf: 0 });
+    return;
+  }
+  const from = prev && typeof prev.shown === "number" ? prev.shown : 0;
+  const dur = prev ? 550 : 950;
+  const start = performance.now();
+  const state = { target: target, shown: from, raf: 0 };
+  numState.set(el, state);
+  const tick = (now) => {
+    const p = Math.min(1, Math.max(0, (now - start) / dur));
+    const e = 1 - Math.pow(1 - p, 3);
+    state.shown = from + (target - from) * e;
+    el.textContent = fmt(state.shown);
+    if (p < 1) { state.raf = requestAnimationFrame(tick); }
+    else { state.shown = target; el.textContent = fmt(target); state.raf = 0; }
+  };
+  state.raf = requestAnimationFrame(tick);
+}
+
+/* ---------- safe fetch ---------- */
+async function fetchJson(url, timeoutMs) {
+  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs || TIMEOUT_MS) : 0;
+  try {
+    const r = await fetch(url, { headers: { "Accept": "application/json" }, cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return await r.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+function fetchText(url, timeoutMs) {
+  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs || 9000) : 0;
+  return fetch(url, { cache: "no-store", signal: ctrl ? ctrl.signal : undefined })
+    .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+    .finally(() => clearTimeout(timer));
+}
+function loadSnapshot() {
+  if (!snapPromise) {
+    snapPromise = fetchJson(SNAPSHOT_URL, 8000)
+      .then(d => (d && typeof d === "object" ? d : null))
+      .catch(() => null);
+  }
+  return snapPromise;
+}
+
+/* ---------- GitHub data ---------- */
+function mapLiveRelease(r) {
+  if (!r || typeof r !== "object") return null;
+  const assets = (Array.isArray(r.assets) ? r.assets : []).map(a => ({
+    name: a && a.name ? String(a.name) : "",
+    size: num(a && a.size),
+    download_count: num(a && a.download_count),
+    browser_download_url: a && a.browser_download_url ? String(a.browser_download_url) : ""
+  }));
+  const tag = String(r.tag_name || r.name || "—");
+  return {
+    tag: tag,
+    name: r.name ? String(r.name) : tag,
+    published_at: r.published_at || "",
+    prerelease: !!r.prerelease,
+    html_url: r.html_url || ("https://github.com/" + REPO + "/releases/tag/" + encodeURIComponent(tag)),
+    downloads: assets.reduce((s, a) => s + a.download_count, 0),
+    assets: assets
+  };
+}
+function mapSnapRelease(r) {
+  if (!r || typeof r !== "object") return null;
+  const assets = (Array.isArray(r.assets) ? r.assets : []).map(a => ({
+    name: a && a.name ? String(a.name) : "",
+    size: num(a && a.size),
+    download_count: num(a && a.download_count),
+    browser_download_url: a && a.browser_download_url ? String(a.browser_download_url) : ""
+  }));
+  const tag = String(r.tag || "—");
+  return {
+    tag: tag,
+    name: r.name ? String(r.name) : tag,
+    published_at: r.published_at || "",
+    prerelease: !!r.prerelease,
+    html_url: r.html_url || ("https://github.com/" + REPO + "/releases/tag/" + encodeURIComponent(tag)),
+    downloads: r.downloads != null ? num(r.downloads) : assets.reduce((s, a) => s + a.download_count, 0),
+    assets: assets
+  };
+}
+function sortReleases(list) {
+  return list.slice().sort((a, b) => String(b.published_at || "").localeCompare(String(a.published_at || "")));
+}
+
+async function loadGitHub() {
+  ghSrc = { kind: "loading", at: null, err: "" };
+  renderReleases();
+  let liveErr = "";
+  if (!FORCE_SNAPSHOT) {
+    try {
+      const [info, rels] = await Promise.all([
+        fetchJson(GH_API, TIMEOUT_MS + 2000),
+        fetchJson(GH_API + "/releases?per_page=100", TIMEOUT_MS + 2000)
+      ]);
+      const list = sortReleases((Array.isArray(rels) ? rels : []).map(mapLiveRelease).filter(Boolean));
+      const latest = list.find(r => !r.prerelease) || list[0] || null;
+      ghData = {
+        stars: num(info && info.stargazers_count),
+        forks: num(info && info.forks_count),
+        open_issues: num(info && info.open_issues_count),
+        downloads_total: list.reduce((s, r) => s + r.downloads, 0),
+        releases: list, latest: latest
+      };
+      ghSrc = { kind: "live", at: null, err: "" };
+      renderReleases();
+      return;
+    } catch (e) { liveErr = String((e && e.message) || e || "network error"); }
+  } else { liveErr = "forced snapshot"; }
+  const snap = await loadSnapshot();
+  const g = snap && snap.github && typeof snap.github === "object" ? snap.github : null;
+  if (g) {
+    const list = sortReleases((Array.isArray(g.releases) ? g.releases : []).map(mapSnapRelease).filter(Boolean));
+    const latestRaw = g.latest ? mapSnapRelease(g.latest) : null;
+    const latest = latestRaw || list.find(r => !r.prerelease) || list[0] || null;
+    ghData = {
+      stars: num(g.stars), forks: num(g.forks), open_issues: num(g.open_issues),
+      downloads_total: g.downloads_total != null ? num(g.downloads_total) : list.reduce((s, r) => s + r.downloads, 0),
+      releases: list, latest: latest
+    };
+    ghSrc = { kind: "snapshot", at: snap.generated_at || null, err: liveErr };
+  } else {
+    ghData = null;
+    ghSrc = { kind: "none", at: null, err: liveErr };
+  }
+  renderReleases();
+}
+
+/* ---------- releases rendering ---------- */
+function renderRelStatus() {
+  const st = document.getElementById("relStatus");
+  const note = document.getElementById("relNote");
+  if (st) {
+    let cls = "load", txt = t("loading"), title = "";
+    if (ghSrc.kind === "live") { cls = "live"; txt = t("rel_live"); }
+    else if (ghSrc.kind === "snapshot") { cls = "snap"; txt = t("rel_snap") + (ghSrc.at ? " " + fmtDateTime(ghSrc.at) : ""); }
+    else if (ghSrc.kind === "none") { cls = "err"; txt = t("rel_none"); }
+    if (ghSrc.err) title = ' title="' + esc(ghSrc.err) + '"';
+    st.innerHTML = '<span class="src-pill ' + cls + '"' + title + '><i class="dot"></i>' + esc(txt) + "</span>";
+  }
+  if (note) {
+    if (ghSrc.kind === "snapshot") {
+      note.textContent = t("note_rel_snap") + " " + fmtDateTime(ghSrc.at) + (ghSrc.err ? " (" + ghSrc.err + ")" : "");
+      note.className = "status";
+    } else if (ghSrc.kind === "none") {
+      note.textContent = t("note_rel_none") + (ghSrc.err ? " (" + ghSrc.err + ")" : "");
+      note.className = "status err";
+    } else {
+      note.textContent = "";
+      note.className = "status";
+    }
+  }
+}
+
+function assetLink(a) {
+  const name = esc(a.name || "—");
+  if (a.browser_download_url) return '<a href="' + esc(a.browser_download_url) + '" target="_blank" rel="noopener">' + name + "</a>";
+  return name;
+}
+
+function renderReleaseCard(r, i, isLatest) {
+  const assets = Array.isArray(r.assets) ? r.assets : [];
+  const date = r.published_at ? fmtDate(r.published_at) : "";
+  const url = r.html_url || ("https://github.com/" + REPO + "/releases/tag/" + encodeURIComponent(r.tag || ""));
+  const rows = assets.map(a =>
+    '<tr><td class="name">' + assetLink(a) + '</td><td class="num">' + esc(fmtSize(a.size)) + '</td><td class="num">' + esc(fmt(a.download_count)) + "</td></tr>"
+  ).join("");
+  const table = assets.length
+    ? '<div class="table-scroll"><table class="asset-table"><thead><tr><th>' + esc(t("col_file")) + '</th><th class="num">' + esc(t("col_size")) + '</th><th class="num">' + esc(t("col_dl")) + "</th></tr></thead><tbody>" + rows + "</tbody></table></div>"
+    : '<div class="empty">' + esc(t("assets_none")) + "</div>";
+  const showName = r.name && r.name !== r.tag;
+  return '<article class="rel-card" style="--rd:' + Math.min(i, 8) * 60 + 'ms">' +
+    '<div class="rel-head">' +
+      '<div class="rel-title">' +
+        '<div class="rel-badges"><span class="tag">' + esc(r.tag || "—") + "</span>" +
+          (isLatest && !r.prerelease ? '<span class="badge-latest">' + esc(t("latest_badge")) + "</span>" : "") +
+          (r.prerelease ? '<span class="pre">' + esc(t("prerelease")) + "</span>" : "") +
+        "</div>" +
+        (showName ? "<h3>" + esc(r.name) + "</h3>" : "") +
+      "</div>" +
+      '<div class="rel-meta">' +
+        (date ? '<time datetime="' + esc(r.published_at) + '">' + esc(date) + "</time>" : "") +
+        '<span class="dl-badge" title="' + esc(t("col_dl")) + '">⬇ ' + esc(fmt(r.downloads || 0)) + "</span>" +
+      "</div>" +
+    "</div>" +
+    '<div class="rel-actions"><a class="btn sm" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(t("open_release")) + "</a></div>" +
+    '<details class="assets"' + (i === 0 ? " open" : "") + "><summary>" + esc(t("assets_toggle").replace("{n}", String(assets.length))) + "</summary>" +
+      '<div class="asset-body">' + table + "</div>" +
+    "</details>" +
+  "</article>";
+}
+
+function renderReleases() {
+  renderRelStatus();
+  if (ghSrc.kind === "loading") return;
+  const list = document.getElementById("relList");
+  const latestTag = document.getElementById("sumLatestTag");
+  const latestDate = document.getElementById("sumLatestDate");
+  const latestDlSub = document.getElementById("sumLatestDlSub");
+  if (!list) return;
+  if (!ghData) {
+    setNum(document.getElementById("sumDownloads"), NaN);
+    setNum(document.getElementById("sumReleases"), NaN);
+    setNum(document.getElementById("sumLatestDl"), NaN);
+    if (latestTag) { latestTag.textContent = "—"; latestTag.classList.remove("pulse"); }
+    if (latestDate) latestDate.textContent = "\u00a0";
+    if (latestDlSub) latestDlSub.textContent = "\u00a0";
+    list.innerHTML = '<div class="panel"><div class="empty">' + esc(t("note_rel_none")) + "</div></div>";
+    return;
+  }
+  const rels = ghData.releases || [];
+  const latest = ghData.latest || rels[0] || null;
+  setNum(document.getElementById("sumDownloads"), ghData.downloads_total);
+  setNum(document.getElementById("sumReleases"), rels.length);
+  setNum(document.getElementById("sumLatestDl"), latest ? latest.downloads : 0);
+  if (latestTag) {
+    latestTag.textContent = latest ? (latest.tag || "—") : "—";
+    latestTag.classList.remove("pulse");
+  }
+  if (latestDate) latestDate.textContent = latest && latest.published_at ? fmtDate(latest.published_at) : "\u00a0";
+  if (latestDlSub) latestDlSub.textContent = latest ? (latest.tag || "\u00a0") : "\u00a0";
+  const btn = document.getElementById("latestBtn");
+  if (btn && latest && latest.html_url) btn.href = latest.html_url;
+  if (!rels.length) {
+    list.innerHTML = '<div class="panel"><div class="empty">' + esc(t("no_releases")) + "</div></div>";
+    return;
+  }
+  list.innerHTML = rels.map((r, i) => renderReleaseCard(r, i, !!(latest && r.tag === latest.tag && r.published_at === latest.published_at))).join("");
+}
+
+/* ---------- markdown renderer (safe, no libraries) ---------- */
+function fixImgUrl(url) {
+  let u = String(url || "").trim();
+  if (!u) return "";
+  if (u.indexOf("docs/") === 0) u = u.slice(5);
+  if (/^https?:\/\//i.test(u) || /^[\w./%#-]+$/.test(u)) return u;
+  return "";
+}
+function fixLinkUrl(url) {
+  let u = String(url || "").trim();
+  if (!u) return "";
+  if (/^(?:javascript|data|vbscript):/i.test(u)) return "";
+  if (u.indexOf("../../") === 0) u = "https://github.com/FunnyRain/DeckDeck/blob/main/" + u.slice(6);
+  else if (u.indexOf("../") === 0) u = "https://github.com/FunnyRain/DeckDeck/blob/main/" + u.slice(3);
+  else if (u.indexOf("docs/") === 0) u = "https://github.com/FunnyRain/DeckDeck/blob/main/" + u;
+  if (u.charAt(0) === "#") return u;
+  if (/^(?:https?:\/\/|mailto:)/i.test(u)) return u;
+  if (/^[\w./#?=&%+-]+$/.test(u)) return u;
+  return "";
+}
+function inlineFmt(s) {
+  let out = esc(s);
+  out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  out = out.replace(/__([^_]+)__/g, "<strong>$1</strong>");
+  out = out.replace(/(^|[\s(«"])\*([^*\n]+)\*(?=$|[\s).,;:!?»"])/g, "$1<em>$2</em>");
+  return out;
+}
+function inlineMd(raw) {
+  const tokens = [];
+  const put = fn => { tokens.push(fn); return "\u0000T" + (tokens.length - 1) + "\u0000"; };
+  let work = String(raw == null ? "" : raw);
+  work = work.replace(/`([^`]+)`/g, (m, c) => put(() => "<code>" + esc(c) + "</code>"));
+  work = work.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, url) => put(() => {
+    const u = fixImgUrl(url);
+    return u ? '<img class="md-img" src="' + esc(u) + '" alt="' + esc(alt) + '" loading="lazy">' : esc(alt);
+  }));
+  work = work.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, text, url) => put(() => {
+    const inner = inlineFmt(text);
+    const u = fixLinkUrl(url);
+    if (!u) return inner;
+    const ext = /^https?:\/\//i.test(u) ? ' target="_blank" rel="noopener"' : "";
+    return '<a href="' + esc(u) + '"' + ext + ">" + inner + "</a>";
+  }));
+  let out = inlineFmt(work);
+  for (let pass = 0; pass < 5; pass++) {
+    if (out.indexOf("\u0000T") === -1) break;
+    out = out.replace(/\u0000T(\d+)\u0000/g, (m, i) => (tokens[+i] ? tokens[+i]() : ""));
+  }
+  return out;
+}
+function preprocessMd(md) {
+  let s = String(md || "").replace(/\r\n?/g, "\n");
+  s = s.replace(/<!--[\s\S]*?-->/g, "");
+  s = s.replace(/<img\b([^>]*)>/gi, (m, attrs) => {
+    const srcM = /src\s*=\s*["']([^"']+)["']/i.exec(attrs);
+    const altM = /alt\s*=\s*["']([^"']*)["']/i.exec(attrs);
+    if (!srcM) return "";
+    return "![" + (altM ? altM[1] : "") + "](" + srcM[1] + ")";
+  });
+  s = s.replace(/<\/?(?:div|p|center|picture|source|br|span)\b[^>]*>/gi, "");
+  return s;
+}
+function slugify(text) {
+  const plain = String(text || "")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/[`*_~]/g, "")
+    .replace(/<[^>]+>/g, "");
+  let slug = "";
+  try { slug = plain.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, "").trim().replace(/\s+/g, "-"); }
+  catch (e) { slug = plain.toLowerCase().replace(/[^a-z0-9\s-]/g, "").trim().replace(/\s+/g, "-"); }
+  return slug || "section";
+}
+function renderMarkdown(md) {
+  const lines = preprocessMd(md).split("\n");
+  const out = [];
+  const usedIds = Object.create(null);
+  let para = [], quote = [], listType = "";
+  const flushPara = () => { if (para.length) { out.push("<p>" + inlineMd(para.join(" ")) + "</p>"); para = []; } };
+  const flushQuote = () => { if (quote.length) { out.push("<blockquote>" + inlineMd(quote.join(" ")) + "</blockquote>"); quote = []; } };
+  const closeList = () => { if (listType) { out.push("</" + listType + ">"); listType = ""; } };
+  const flushAll = () => { flushPara(); closeList(); flushQuote(); };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].replace(/\s+$/, "");
+    if (!line.trim()) { flushPara(); flushQuote(); continue; }
+    let m;
+    if ((m = /^(#{1,6})\s+(.*)$/.exec(line))) {
+      flushAll();
+      const lvl = Math.min(6, m[1].length + 1);
+      const text = m[2].trim();
+      let slug = slugify(text);
+      if (usedIds[slug]) { usedIds[slug]++; slug = slug + "-" + usedIds[slug]; } else usedIds[slug] = 1;
+      out.push("<h" + lvl + ' id="' + esc(slug) + '">' + inlineMd(text) + "</h" + lvl + ">");
+      continue;
+    }
+    if (/^\s*(?:---|\*\*\*|___)\s*$/.test(line)) { flushAll(); out.push("<hr>"); continue; }
+    if ((m = /^\s*[-*+]\s+(.*)$/.exec(line))) {
+      flushPara(); flushQuote();
+      if (listType !== "ul") { closeList(); out.push("<ul>"); listType = "ul"; }
+      out.push("<li>" + inlineMd(m[1]) + "</li>");
+      continue;
+    }
+    if ((m = /^\s*\d+[.)]\s+(.*)$/.exec(line))) {
+      flushPara(); flushQuote();
+      if (listType !== "ol") { closeList(); out.push("<ol>"); listType = "ol"; }
+      out.push("<li>" + inlineMd(m[1]) + "</li>");
+      continue;
+    }
+    if ((m = /^\s*>\s?(.*)$/.exec(line))) {
+      flushPara(); closeList();
+      quote.push(m[1]);
+      continue;
+    }
+    flushQuote(); closeList();
+    para.push(line.trim());
+  }
+  flushAll();
+  return out.join("\n");
+}
+
+/* ---------- changelog ---------- */
+function loadChangelog(l) {
+  if (clCache[l] || clPending[l]) return;
+  clPending[l] = true;
+  renderChangelog();
+  fetchText(CL_URLS[l], 9000)
+    .then(text => {
+      if (!text || !text.trim()) throw new Error("empty changelog");
+      clCache[l] = { ok: true, text: text };
+    })
+    .catch(e => { clCache[l] = { ok: false, err: String((e && e.message) || e || "fetch failed") }; })
+    .then(() => { clPending[l] = false; if (l === lang) renderChangelog(); });
+}
+function skeletonCl() {
+  return '<div class="skel-list" aria-hidden="true">' +
+    '<div class="skel skel-row" style="height:16px;width:38%"></div>' +
+    '<div class="skel skel-row"></div><div class="skel skel-row"></div><div class="skel skel-row" style="width:76%"></div>' +
+    '<div class="skel skel-row" style="height:16px;width:28%;margin-top:24px"></div>' +
+    '<div class="skel skel-row"></div><div class="skel skel-row" style="width:70%"></div></div>';
+}
+function renderChangelog() {
+  const host = document.getElementById("changelogBody");
+  const st = document.getElementById("clStatus");
+  if (!host || !st) return;
+  const c = clCache[lang];
+  if (!c) {
+    st.innerHTML = '<span class="src-pill load"><i class="dot"></i>' + esc(t("cl_loading")) + "</span>";
+    if (!host.querySelector(".skel-list")) host.innerHTML = skeletonCl();
+    return;
+  }
+  if (c.ok) {
+    host.innerHTML = '<div class="md md-anim">' + renderMarkdown(c.text) + "</div>";
+    const srcLabel = lang === "ru" ? t("cl_loaded_local") : t("cl_loaded_remote");
+    st.innerHTML = '<span class="src-pill ok"><i class="dot"></i>' + esc(srcLabel) + "</span>";
+  } else {
+    host.innerHTML = '<div class="md md-anim">' + FALLBACK_CL[lang] + "</div>";
+    st.innerHTML = '<span class="src-pill err" title="' + esc(c.err) + '"><i class="dot"></i>' + esc(t("cl_failed")) + "</span>";
+  }
+}
+
+/* ---------- language ---------- */
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.title = t("page_title");
+  const btn = document.getElementById("langBtn");
+  if (btn) btn.textContent = lang === "ru" ? "EN" : "RU";
+  document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.getAttribute("data-i18n")); });
+  renderReleases();
+  renderChangelog();
+  loadChangelog(lang);
+}
+
+document.getElementById("langBtn").addEventListener("click", () => {
+  lang = lang === "ru" ? "en" : "ru";
+  try { localStorage.setItem("deckdeck_lang", lang); } catch (e) {}
+  applyLang();
+});
+
+initReveal();
+applyLang();
+loadGitHub();
+</script>
+</body>
+</html>

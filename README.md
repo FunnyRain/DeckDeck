@@ -13,6 +13,8 @@
 [![Release](https://img.shields.io/github/v/release/FunnyRain/DeckDeck?style=for-the-badge&label=release&color=3B82F6)](https://github.com/FunnyRain/DeckDeck/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/FunnyRain/DeckDeck/total?style=for-the-badge&color=22D3EE)](https://github.com/FunnyRain/DeckDeck/releases)
 [![License](https://img.shields.io/badge/license-MIT-8B5CF6?style=for-the-badge)](LICENSE)
+[![Users](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FFunnyRain%2FDeckDeck%2Fmain%2Fdocs%2Fstats.json&query=%24.stats.total_users&label=users&style=for-the-badge&color=8B5CF6&logo=cloudflare&logoColor=white)](https://funnyrain.github.io/DeckDeck/)
+[![Website](https://img.shields.io/badge/website-GitHub%20Pages-22D3EE?style=for-the-badge&logo=githubpages&logoColor=white)](https://funnyrain.github.io/DeckDeck/)
 
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-3B82F6?style=for-the-badge&logo=windows11&logoColor=white)](#)
 [![Python](https://img.shields.io/badge/python-3.11-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
@@ -33,7 +35,9 @@
 - 🧩 **Моды без лишних движений** — Nexus Mods и Thunderstore, автоопределение папки, предпросмотр, бэкап и откат.
 - 💾 **Сохранения и накопители** — zip-бэкапы сохранений, microSD, перенос игр, GE-Proton с проверкой SHA-512.
 - 📈 **FPS и настройки** — FPS-метр из gamescope, отчёты Deck Verified и ShareDeck, пресеты настроек UE.
-- 🔒 **Приватность** — всё локально и по SSH: пароли профилей под Windows DPAPI, телеметрии нет.
+- 🔒 **Приватность** — всё локально и по SSH: пароли профилей под Windows DPAPI; анонимная статистика (случайный ID, версия, ОС, язык — раз в день) нужна только для подсчёта скачиваний и установок и отключается одной галочкой.
+
+> **Что нового в 4.4.0:** интерфейс на русском и английском с переключателем EN/RU в футере, анонимная статистика и окно «Статистика», сайт-дашборд на GitHub Pages, автообновление, мастер первого запуска и встроенный веб-интерфейс для управления Deck с телефона. Подробнее — в [истории версий](docs/ru/changelog.md#440) и [возможностях](docs/ru/features.md).
 
 ---
 
@@ -70,6 +74,32 @@ FPS из gamescope, отчёты Deck Verified и ShareDeck, пресеты на
 Мониторинг, карта диска, процессы, сеть, health-check 0–100 и быстрые действия обслуживания.
 </td>
 </tr>
+<tr>
+<td width="50%" valign="top">
+<b>🌐 <a href="docs/ru/features.md#веб-интерфейс-управление-deck-с-телефона">Веб-интерфейс с телефона</a></b><br>
+Встроенный сервер с PIN и QR-кодом: экран Deck, файлы, команды и питание прямо с телефона в домашней сети.
+</td>
+<td width="50%" valign="top">
+<b>🌍 <a href="docs/ru/features.md#интерфейс-русский-и-английский">Русский и английский</a></b><br>
+Полная локализация интерфейса RU/EN, переключатель языка EN/RU в футере и перезапуск приложения.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<b>🚀 <a href="docs/ru/features.md#автообновление">Автообновление</a></b><br>
+Проверка нового релиза при запуске, кнопка «Обновление X.Y.Z», загрузка установщика с проверкой SHA-256.
+</td>
+<td width="50%" valign="top">
+<b>🧭 <a href="docs/ru/features.md#мастер-первого-запуска">Мастер первого запуска</a></b><br>
+4 шага настройки: знакомство, SSH на Deck, подключение с проверкой и готовность к работе.
+</td>
+</tr>
+<tr>
+<td width="100%" valign="top">
+<b>📊 <a href="docs/ru/features.md#статистика-deckdeck">Статистика и сайт-дашборд</a></b><br>
+Окно «Статистика DeckDeck» с локальной статистикой и галочкой анонимного сбора; живой дашборд на <a href="https://funnyrain.github.io/DeckDeck/">GitHub Pages</a> и страница <a href="https://funnyrain.github.io/DeckDeck/releases.html">релизов</a>.
+</td>
+</tr>
 </table>
 
 Полный обзор всех модулей — на странице **[Возможности](docs/ru/features.md)**.
@@ -78,9 +108,10 @@ FPS из gamescope, отчёты Deck Verified и ShareDeck, пресеты на
 
 ## Установка за минуту
 
-1. Скачайте на странице **[Releases](https://github.com/FunnyRain/DeckDeck/releases/latest)** установщик **`DeckDeck-Setup-4.3.0.exe`** или portable-файл **`SteamDeckManager.exe`** (работает без установки).
+1. Скачайте на странице **[Releases](https://github.com/FunnyRain/DeckDeck/releases/latest)** установщик **`DeckDeck-Setup-4.4.0.exe`** или portable-файл **`SteamDeckManager.exe`** (работает без установки).
 2. Запустите файл — **Python на ПК не нужен**. Установщик предложит папку и ярлык; portable готов к работе сразу.
-3. Включите SSH на Deck ([инструкция](docs/ru/installation.md#включение-ssh-на-steam-deck)), введите пароль `deck` в DeckDeck и нажмите «Подключиться».
+3. При первом запуске **мастер настройки** за 4 шага поможет включить SSH на Deck и проверить подключение. Дальше приложение само проверит наличие новых версий (кнопка **«Обновление X.Y.Z»** в футере) и предложит установить обновление с проверкой SHA-256.
+4. Включите SSH на Deck ([инструкция](docs/ru/installation.md#включение-ssh-на-steam-deck)), введите пароль `deck` в DeckDeck и нажмите «Подключиться».
 
 > ⚠️ **SmartScreen:** exe не подписан цифровым сертификатом — при первом запуске нажмите **«Подробнее» → «Выполнить в любом случае»**. Скачивайте файлы только со страницы [Releases](https://github.com/FunnyRain/DeckDeck/releases/latest).
 
@@ -105,6 +136,8 @@ FPS из gamescope, отчёты Deck Verified и ShareDeck, пресеты на
 
 ## Быстрый старт
 
+При первом запуске **мастер настройки** сам подскажет шаги: включение SSH, параметры подключения и проверку связи с Deck (повторно открыть его можно кнопкой «Мастер настройки» на странице «Подключение»).
+
 1. **SSH на Deck:** режим рабочего стола → Konsole → `passwd` (если пароль ещё не задан) → `sudo systemctl enable --now sshd` (в актуальных версиях SteamOS SSH уже включён).
 2. **Адрес:** узнайте IP Deck (`ip -4 addr show` или Настройки Steam → Интернет) и укажите его в поле «Хост» — `steamdeck.local` на Windows может резолвиться около 14 секунд.
 3. **Подключение:** введите пароль `deck`, при желании включите «Сохранить пароль» (шифрование Windows DPAPI) и нажмите «Подключиться».
@@ -124,7 +157,9 @@ FPS из gamescope, отчёты Deck Verified и ShareDeck, пресеты на
 | **[Галерея скриншотов](docs/ru/screenshots.md)** | Все 53 скриншота по темам |
 | **[FAQ и решение проблем](docs/ru/faq.md)** | Частые вопросы, ошибки подключения, ограничения |
 | **[Разработка](docs/ru/development.md)** | Стек, структура проекта, тесты, сборка exe и установщика, CI/CD, архитектура |
-| **[История версий](docs/ru/changelog.md)** | Что нового в 4.3.0 и предыдущих версиях |
+| **[История версий](docs/ru/changelog.md)** | Что нового в 4.4.0 и предыдущих версиях |
+| **[Сайт и дашборд](https://funnyrain.github.io/DeckDeck/)** | Живая статистика проекта: пользователи, DAU/MAU, скачивания, график активности, страны, версии и ОС |
+| **[Релизы и changelog](https://funnyrain.github.io/DeckDeck/releases.html)** | История скачиваний по релизам и ассетам, changelog (EN/RU) |
 
 Дополнительно: [CONTRIBUTORS.md](CONTRIBUTORS.md) · [CHANGELOG.md](CHANGELOG.md) · [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [LICENSE](LICENSE).
 
@@ -133,7 +168,8 @@ FPS из gamescope, отчёты Deck Verified и ShareDeck, пресеты на
 ## Безопасность и приватность
 
 - **Пароли профилей** шифруются средствами Windows DPAPI и расшифровываются только под вашей учётной записью Windows; открытым текстом не хранятся.
-- **Весь трафик** (команды, SFTP, экран, скриншоты) идёт по SSH. **Телеметрии и аналитики нет** — профили, настройки, история FPS и бэкапы сохранений хранятся локально.
+- **Весь трафик** (команды, SFTP, экран, скриншоты) идёт по SSH. **Анонимная статистика** (включена по умолчанию) нужна **только для статистики скачиваний и установок**: раз в сутки приложение отправляет случайный ID установки (не связан с железом), версию DeckDeck, ОС, язык интерфейса и событие `start`; сервер сразу заменяет ID на HMAC-SHA256-псевдоним и не хранит IP, имена, пути, список игр, данные Steam и пароли. Отключается галочкой «Отправлять анонимную статистику» в окне «Статистика»; локальная статистика (`usage_stats.json`) никуда не отправляется. Подробности — в [SECURITY.md](SECURITY.md) и [stats/worker/README.md](stats/worker/README.md). Профили, настройки, история FPS и бэкапы сохранений хранятся локально.
+- **Веб-интерфейс для телефона** — доступ по 6-значному PIN и сессионной cookie (`HttpOnly; SameSite=Strict`), POST-запросы защищены CSRF-заголовком, есть ограничение попыток входа, а файловые операции разрешены только внутри `/home/deck`. Сервер работает по HTTP без TLS и рассчитан на доверенную домашнюю сеть: не пробрасывайте его порт в интернет (для удалённого доступа — только VPN/туннель).
 - **Только доверенная сеть:** приложение использует `paramiko.AutoAddPolicy` (ключ хоста принимается при первом подключении) — не пробрасывайте SSH-порт Deck в интернет.
 - Подробнее — в [SECURITY.md](SECURITY.md); где лежат данные — в [руководстве](docs/ru/guide.md#где-хранятся-данные).
 
@@ -141,7 +177,7 @@ FPS из gamescope, отчёты Deck Verified и ShareDeck, пресеты на
 
 ## Разработка и вклад
 
-DeckDeck написан на **Python 3.11** (+ Paramiko, PySide6-Essentials): ядро `steamdeck_manager/core/` не зависит от GUI и покрыто **1198 unit-тестами** без сети, интерфейс — `steamdeck_manager/gui/`, сборка — `build_exe.bat` и `build_installer.bat`, CI/CD — GitHub Actions.
+DeckDeck написан на **Python 3.11** (+ Paramiko, PySide6-Essentials): ядро `steamdeck_manager/core/` не зависит от GUI и покрыто **1319 unit-тестами** без сети, интерфейс — `steamdeck_manager/gui/`, локализация — `assets/locales/` и `steamdeck_manager/i18n.py`, облачная статистика — воркер `stats/worker/`, сайт и дашборд — в `docs/` (GitHub Pages), сборка — `build_exe.bat` и `build_installer.bat`, CI/CD — GitHub Actions.
 
 - [Разработка](docs/ru/development.md) — структура, тесты, сборка, релизы, архитектура
 - [CONTRIBUTING.md](CONTRIBUTING.md) — правила и стиль кода

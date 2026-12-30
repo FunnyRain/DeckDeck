@@ -1,6 +1,6 @@
 # 🖼️ Screenshot Gallery
 
-All **53 screenshots** of DeckDeck, grouped by topic. Some snapshots were taken in earlier versions (2.0–3.1) — they show how the interface evolved up to 4.3.0; current features are described in [Features](features.md) and the [User Guide](guide.md).
+All **53 screenshots** of DeckDeck, grouped by topic. Some snapshots were taken in earlier versions (2.0–3.1) — they show how the interface evolved; current features are described in [Features](features.md) and the [User Guide](guide.md).
 
 **Sections:** [Connection and Dialogs](#connection-and-dialogs) · [Screen and Control](#screen-and-control) · [Files](#files) · [Commands](#commands) · [Games and Covers](#games-and-covers) · [Mods](#mods) · [Saves, Storage, and Proton](#saves-storage-and-proton) · [FPS and Presets](#fps-and-presets) · [Diagnostics and Maintenance](#diagnostics-and-maintenance)
 

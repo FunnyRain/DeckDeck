@@ -40,6 +40,7 @@ from steamdeck_manager.core import (
     remove_proton_tool,
 )
 
+from ..i18n import tr
 from .common import ensure_dir, format_size, shorten_text, user_profile_dir
 from .dialogs import ask_password
 from .theme import (
@@ -185,7 +186,7 @@ class HealthScoreRing(QWidget):
         p.drawText(QRectF(0.0, s * 0.16, s, s * 0.48), Qt.AlignmentFlag.AlignCenter, str(score))
         p.setFont(font(max(10, int(s * 0.095)), 600))
         p.setPen(QColor(MUTED))
-        p.drawText(QRectF(0.0, s * 0.56, s, s * 0.18), Qt.AlignmentFlag.AlignCenter, "из 100")
+        p.drawText(QRectF(0.0, s * 0.56, s, s * 0.18), Qt.AlignmentFlag.AlignCenter, tr("из 100"))
         p.end()
 
 

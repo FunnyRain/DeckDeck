@@ -15,7 +15,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=['steamdeck_manager.tests', 'cv2', 'numpy'],
     noarchive=False,
     optimize=0,
 )

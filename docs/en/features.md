@@ -3,7 +3,7 @@
 DeckDeck (Steam Deck Manager) is a dark Windows app for managing a **Steam Deck over SSH**: from connection and files to a live screen, mods, saves, an FPS meter, and settings presets. Below is a detailed overview of every module. UI screenshots are in the [gallery](screenshots.md), and step-by-step walkthroughs are in the [user guide](guide.md).
 
 > [!NOTE]
-> **New in 4.3.0:** a **GitHub** button has been added to the window footer — it opens the [FunnyRain/DeckDeck](https://github.com/FunnyRain/DeckDeck) repository in your browser; Windows now also ships with the `DeckDeck-Setup-4.3.0.exe` installer (see [installation](installation.md) for details).
+> **New in 4.4.0:** Russian and English interface with an EN/RU switch in the footer, anonymous statistics and the "Statistics" window, a GitHub Pages dashboard, auto-update, the first-run wizard, and a built-in web interface for controlling the Deck from your phone. Details are in the sections below; installation is in [installation](installation.md).
 
 ---
 
@@ -16,7 +16,7 @@ DeckDeck (Steam Deck Manager) is a dark Windows app for managing a **Steam Deck 
 - **Device card on the right** — name, OS, IP, mode, battery level, and free space right after connecting.
 - **Automatic Deck discovery on the network** (button next to the "Host" field), **Wake-on-LAN** (magic packet to wake the Deck over the network).
 - **One-click SSH keys**: generate an Ed25519 key and install its public part into `authorized_keys` on the Deck.
-- **GitHub button in the footer** (4.3.0) — quick access to the project repository and documentation.
+- **Footer buttons** — GitHub (opens the repository), "Statistics", "Web Interface", the EN/RU language switch, and an "Update X.Y.Z" button that appears when a new version is available.
 
 ![Connecting to Steam Deck](../screenshots/01-connect.png)
 
@@ -144,7 +144,7 @@ DeckDeck (Steam Deck Manager) is a dark Windows app for managing a **Steam Deck 
 - **Settings presets without launching the game** — for Unreal Engine games with a `GameUserSettings.ini` file in the prefix (for example, Hogwarts Legacy).
 - **"From community reports"**: presets are built from real reports for the selected game — ShareDeck (`High · 1280×800 · 40 FPS limit` + report count and FPS) and Deck Verified (options like `SHADOW QUALITY: Low`, `TEXTURE QUALITY: Low`… → "Low Settings · 40 FPS limit"). Identical configurations are grouped, and the most popular ones are taken (up to 4 cards).
 - **"DeckDeck base templates"** (built-in, when there are no reports): "Performance" (low, 50%, 40 FPS), "Balanced" (medium, 66%, 60 FPS), "Quality" (high, 100%, no limit).
-- **"What Will Change" window** before applying: parameter labels (Shadows, Textures, Resolution Scale, Frame Limit…) are shown in Russian and grouped under "Graphics" / "Engine", each showing **before → after** (the new value is highlighted as a pill), and "N will change · M unchanged". If the game is running, a banner is shown and the apply button is disabled; if everything already matches — "nothing to change".
+- **"What Will Change" window** before applying: parameter labels are shown in the interface language (in Russian — «Тени», «Текстуры», «Масштаб разрешения», «Лимит кадров»…) and grouped under "Graphics" / "Engine", each showing **before → after** (the new value is highlighted as a pill), and "N will change · M unchanged". If the game is running, a banner is shown and the apply button is disabled; if everything already matches — "nothing to change".
 - **Safe apply**: the original is saved to `<file>.deckdeck.bak` (once), writes are atomic, and "Revert" restores the original; the selected preset is remembered to associate with FPS sessions.
 - **For games without `GameUserSettings.ini`** (including GTA V Legacy), only community reports and a hint are shown.
 
@@ -207,6 +207,53 @@ DeckDeck (Steam Deck Manager) is a dark Windows app for managing a **Steam Deck 
 ![Device: power](../screenshots/12-device-power.png)
 
 ![Screenshot gallery](../screenshots/13-gallery.png)
+
+## Interface: Russian and English
+
+- **Full RU/EN localization**: all 12 pages, dialogs, error messages, statuses, the health-check journal, and custom widgets are translated (`assets/locales/en.json` — about 1750 exact strings and 1040 patterns; Russian is the source language).
+- **Language switch**: the **EN** button in the window footer (globe icon) switches the interface to English, and **RU** switches it back to Russian. On click the app saves `language` (`ru` or `en`) to `%APPDATA%\SteamDeckManager\settings.json`, shows a confirmation, and restarts; on the next start the language is read from `settings.json` before the UI is created. Closing the confirmation leaves the language unchanged until the next launch.
+- **How it works**: UI strings go through `tr()` (`steamdeck_manager/i18n.py`), standard Qt widget labels are translated via `gui/i18n_hooks.py` hooks, and translations are covered by `test_i18n.py`.
+
+## First-Run Wizard
+
+- **Automatically on first launch**: if `settings.json` does not contain `onboarding_done: true` yet, a step-by-step setup wizard opens with 4 steps:
+  1. **"Welcome to DeckDeck"** — what the app can do.
+  2. **"Enable SSH on your Steam Deck"** — instructions with copyable commands (`passwd`, `systemctl status sshd`, `sudo systemctl enable --now sshd`, `ip -4 addr show`).
+  3. **"Connecting to the Deck"** — host, user, port, and password; **"Find Deck on the network"** and **"Check connection"** buttons (a real background SSH check with ~8 s timeout and green/red status).
+  4. **"Done"** — parameter summary, "Connect now" checkbox, and "Open Connection page" button.
+- **Can be skipped** or closed at any time — completion is remembered (`onboarding_done`). You can reopen it with the **"Setup Wizard"** button on the "Connection" page.
+
+## Web Interface: Controlling the Deck from Your Phone
+
+- **"DeckDeck Web Interface" window**: the **"Web Interface"** button in the footer opens the built-in web server control window (`steamdeck_manager/webui.py`, Python standard library only). The server runs while the window/app is open and stops when closed.
+- **Access modes**: "This computer only (127.0.0.1)" or "Local network (phone access)" — the latter shows the PC's IP address and a home-network warning.
+- **PIN and address**: a 6-digit PIN is shown large; you can copy it or generate a new one. The address is `http://<IP>:<port>/` (default port `8765`, the next free port is used if it is busy).
+- **QR code**: encodes only the URL (not the PIN), updates on start, mode, or port changes; caption "Point your phone camera at the QR code". A QR code requires the `qrcode` package (if it is not installed, the QR code is hidden). The "Open in browser" button opens the page on the PC.
+- **Mobile page** (`assets/webui/index.html`, RU/EN, dark neon style, animations respecting `prefers-reduced-motion`):
+  - PIN login with an on-screen keypad;
+  - Deck status: connected/not connected, name, OS, mode, battery, charge, free space, IP, uptime;
+  - **live screen** — an MJPEG stream of Deck frames with pause/resume;
+  - FPS card (data is shown only when the FPS meter is enabled);
+  - quick actions: screenshot, "Stay awake" on/off, Desktop/Gaming mode switch, launch a game by AppID, reboot/sleep/shutdown (with confirmation);
+  - **files**: breadcrumbs, folders, download to the phone, upload from the phone with progress;
+  - **commands**: terminal with stdout/stderr output, exit code, and ↑/↓ history; "Log out" button.
+  - Status refreshes every 3 seconds; on a 401 response the page returns to the PIN screen.
+- **Security**: PIN login + session cookie (`HttpOnly; SameSite=Strict`), POST requests require the CSRF header `X-Requested-With: DeckDeckWeb`, PIN attempts are limited (5 errors per minute per IP → 429), and file operations are restricted to `/home/deck` (path traversal protection, 256 MB upload limit, filename sanitization). The server runs over HTTP without TLS and is intended for a trusted home network — never expose the port to the internet; for remote access, use a VPN/tunnel (Tailscale/Cloudflare Tunnel).
+- **Limitations**: the PC running DeckDeck must be turned on and on the same network as the phone; the live screen depends on screen capture on the Deck (`gamescopectl screenshot`/`spectacle`, ~0.3–1.5 s per frame); the installed games list is not loaded — AppID is entered manually; in LAN mode the server listens on `0.0.0.0`. The screen uses a separate auxiliary SSH connection.
+
+## DeckDeck Statistics
+
+- **Anonymous statistics (enabled by default)** are used **only for download and install statistics** — how many times the app was downloaded/updated and how many installs are active. Once a day (UTC) the app sends `POST https://deckdeck-stats.funnyrain-deckdeck.workers.dev/hit` with only: a random install ID (UUID generated locally, not linked to hardware), DeckDeck version, OS, UI language, and the `start` event. No names, paths, game lists, Steam data, passwords, or IPs are received or stored by the server: the Cloudflare Worker + D1 (`stats/worker/`) immediately replaces the ID with an HMAC-SHA256 pseudonym and stores only the pseudonym, version, language, OS, event, and country (Cloudflare geolocation).
+- **How to disable**: the "Send anonymous statistics" checkbox in the "Statistics" window (`anonymous_stats` key in `%APPDATA%\SteamDeckManager\settings.json`).
+- **"DeckDeck Statistics" window** — the "Statistics" button in the window footer: tiles "Users", "Active today (DAU)", "Downloads", "GitHub stars", details (versions, OS, languages, countries), local statistics of this PC (launches, time in the app, connections, favorite sections), the collection checkbox, and "Refresh"/"Close" buttons; data loads asynchronously.
+- **Local usage statistics** are stored in `%APPDATA%\SteamDeckManager\usage_stats.json` (launches, time in the app, connections, opened sections), are **never uploaded**, and are shown only in the "Statistics" window on this PC.
+- **Website and dashboard** — [funnyrain.github.io/DeckDeck](https://funnyrain.github.io/DeckDeck/): cards for users, DAU, MAU, downloads, stars, and forks; a 30-day daily active users chart; a country heat map; versions, OS, and languages breakdowns; a "Latest updates" feed from GitHub Releases; download buttons; and an RU/EN switch. The [releases.html](https://funnyrain.github.io/DeckDeck/releases.html) page shows download history by release and asset plus the changelog. If `workers.dev` or the GitHub API is unavailable, the pages automatically fall back to the `docs/stats.json` snapshot and show the "snapshot from …" status (`?snapshot=1` forces the snapshot). Worker sources are in `stats/worker/` (`index.js`, `schema.sql`, `wrangler.toml`, `README.md`).
+
+## Auto-Update
+
+- **Check at startup**: at most once every 6 hours (`update_last_check` key in `settings.json`), silently when offline, via the GitHub API (`steamdeck_manager/updater.py`).
+- **"Update X.Y.Z" button** appears in the footer when a new version is available. The "DeckDeck update available" window shows the installed and available versions, date, markdown-stripped changelog, and "Download and Install", "Open on GitHub", "Later" buttons.
+- **"Download and Install"**: the `DeckDeck-Setup-<version>.exe` installer is downloaded to `%TEMP%\DeckDeck\updates\` with progress, verified by **SHA-256** against `SHA256SUMS.txt` from the release, and launched — Inno Setup updates the app itself. On a download or verification error the file is deleted and an error is shown in the window.
 
 ## Message Dialogs
 

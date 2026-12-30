@@ -13,7 +13,7 @@ import traceback
 from pathlib import Path
 from typing import Callable, Optional
 
-from PySide6.QtCore import QEasingCurve, QEvent, QObject, QPropertyAnimation, QRectF, Qt, QUrl, Signal
+from PySide6.QtCore import QEasingCurve, QEvent, QObject, QProcess, QPropertyAnimation, QRectF, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QBrush, QColor, QDesktopServices, QIcon, QLinearGradient, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
@@ -37,6 +37,11 @@ from PySide6.QtWidgets import (
 )
 
 from steamdeck_manager import __repo_url__, __version__
+from steamdeck_manager import stats as stats_mod
+from steamdeck_manager.i18n import LANGUAGE_SETTING_KEY, current_language, init_language, tr
+from steamdeck_manager.restart import build_restart_command
+from steamdeck_manager.stats import UsageStore
+from .i18n_hooks import install_qt_hooks
 from steamdeck_manager.core import (
     DeckSSH, DeckOps, Profile, ProfileStore, CommandResult, RemoteEntry, TransferCancelled, DeckSSHError, DeckConnectionError,
     SteamGame, parse_vdf, parse_acf, list_games, launch_game, total_size,
@@ -216,6 +221,8 @@ class MainWindow(QMainWindow):
     def _init_state(self) -> None:
         self._closing = False
         self._dark_bar_applied = False
+        self._started_at = time.time()
+        self._usage_store = UsageStore()
         self.bridge = UiBridge(self)
 
         self._gen = 0
@@ -250,6 +257,12 @@ class MainWindow(QMainWindow):
         self._page_anim: Optional[QPropertyAnimation] = None
         self._page_fx: Optional[QGraphicsOpacityEffect] = None
         self._page_fx_target: Optional[QWidget] = None
+
+        # автообновление и мастер первого запуска
+        self._update_release = None
+        self._update_checking = False
+        self._onboarding_shown = False
+        self._wizard_dialog = None
 
     # ================================================================== потоки/UI-мост
     def spawn(self, fn: Callable[[], None], name: str = "worker") -> threading.Thread:
@@ -765,6 +778,39 @@ class MainWindow(QMainWindow):
         self.footer_label = make_label("Готово", 12, 500, TEXT2)
         self.footer_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.footer_right = make_label(f"DeckDeck {__version__}", 11, 600, MUTED, mono=True)
+        self.lang_btn = make_button(
+            self._lang_button_text(),
+            kind="footerlink",
+            icon_name="globe",
+            icon_color=TEXT2,
+            icon_size=14,
+            parent=footer,
+            tooltip=self._lang_button_tooltip(),
+            height=22,
+        )
+        self.lang_btn.clicked.connect(self._switch_language)
+        self.stats_btn = make_button(
+            "Статистика",
+            kind="footerlink",
+            icon_name="activity",
+            icon_color=TEXT2,
+            icon_size=14,
+            parent=footer,
+            tooltip=tr("Открыть статистику DeckDeck"),
+            height=22,
+        )
+        self.stats_btn.clicked.connect(self._open_stats)
+        self.webui_btn = make_button(
+            "Веб-интерфейс",
+            kind="footerlink",
+            icon_name="globe",
+            icon_color=TEXT2,
+            icon_size=14,
+            parent=footer,
+            tooltip=tr("Открыть веб-интерфейс DeckDeck для управления с телефона"),
+            height=22,
+        )
+        self.webui_btn.clicked.connect(self._open_webui)
         self.github_btn = make_button(
             "GitHub",
             kind="footerlink",
@@ -772,20 +818,359 @@ class MainWindow(QMainWindow):
             icon_color=TEXT2,
             icon_size=14,
             parent=footer,
-            tooltip="Открыть репозиторий DeckDeck на GitHub",
+            tooltip=tr("Открыть репозиторий DeckDeck на GitHub"),
             height=22,
         )
         self.github_btn.clicked.connect(self._open_repo)
+        self.update_btn = make_button(
+            "",
+            kind="footerlink",
+            icon_name="download",
+            icon_color=WARNING,
+            icon_size=14,
+            parent=footer,
+            tooltip=tr("Доступно обновление DeckDeck"),
+            height=22,
+        )
+        self.update_btn.clicked.connect(self._open_update_dialog)
+        self.update_btn.setVisible(False)
         fl.addWidget(self.footer_dot, 0, Qt.AlignmentFlag.AlignVCenter)
         fl.addWidget(self.footer_label, 1)
+        fl.addWidget(self.update_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        fl.addWidget(self.stats_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        fl.addWidget(self.webui_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        fl.addWidget(self.lang_btn, 0, Qt.AlignmentFlag.AlignVCenter)
         fl.addWidget(self.github_btn, 0, Qt.AlignmentFlag.AlignVCenter)
         fl.addWidget(self.footer_right, 0, Qt.AlignmentFlag.AlignVCenter)
         return footer
 
+    def _open_stats(self) -> None:
+        """Открыть окно «Статистика DeckDeck» (GitHub, сообщество, этот ПК)."""
+        try:
+            from .stats_dialog import StatsDialog
+
+            StatsDialog(self, usage_store=self._usage_store).exec()
+        except Exception:
+            traceback.print_exc()
+
+    def _open_webui(self) -> None:
+        """Открыть окно встроенного веб-сервера (управление Deck с телефона)."""
+        try:
+            from .webui_dialog import open_webui_dialog
+
+            open_webui_dialog(self)
+        except Exception:
+            traceback.print_exc()
+
+    @staticmethod
+    def _lang_button_text() -> str:
+        """Код языка, на который переключится интерфейс по нажатию (EN / RU)."""
+        return "EN" if current_language() == "ru" else "RU"
+
+    @staticmethod
+    def _lang_button_tooltip() -> str:
+        if current_language() == "ru":
+            return tr("Переключить язык интерфейса на английский (English)")
+        return tr("Переключить язык интерфейса на русский (Русский)")
+
+    def _switch_language(self) -> None:
+        """Переключить язык интерфейса: сохранить выбор и предложить перезапуск."""
+        current = current_language()
+        target = "en" if current == "ru" else "ru"
+        try:
+            SettingsStore().set(LANGUAGE_SETTING_KEY, target)
+        except Exception:
+            traceback.print_exc()
+        title = tr("Язык интерфейса")
+        text = tr("Новый язык применится после перезапуска DeckDeck. Перезапустить сейчас?")
+        if _confirm(self, title, text, confirm_text=tr("Перезапустить")):
+            if not restart_application(self):
+                _msg_error(
+                    self,
+                    tr("Не удалось перезапустить приложение"),
+                    tr("Закройте DeckDeck вручную и запустите снова — язык применится при следующем запуске."),
+                )
+        else:
+            self.set_status(tr("Язык изменится при следующем запуске DeckDeck"))
+
     def _open_repo(self) -> None:
         """Открыть репозиторий проекта на GitHub в системном браузере."""
         QDesktopServices.openUrl(QUrl(__repo_url__))
-        self.set_status("Открываю репозиторий DeckDeck на GitHub…")
+        self.set_status(tr("Открываю репозиторий DeckDeck на GitHub…"))
+
+    # ================================================================== обновление и мастер настройки
+    def _set_update_release(self, release) -> None:
+        """Запомнить найденный релиз и показать/скрыть кнопку в футере."""
+        self._update_release = release
+        btn = getattr(self, "update_btn", None)
+        if btn is None:
+            return
+        if release is None:
+            btn.setVisible(False)
+            return
+        version = str(getattr(release, "version", "") or "").strip()
+        if version:
+            btn.setText(tr(f"Обновление {version}"))
+            btn.setToolTip(tr(f"Доступно обновление DeckDeck {version}"))
+        else:
+            btn.setText(tr("Доступно обновление DeckDeck"))
+            btn.setToolTip(tr("Доступно обновление DeckDeck"))
+        btn.setVisible(True)
+
+    def _open_update_dialog(self) -> None:
+        """Открыть диалог доступного обновления."""
+        release = self._update_release
+        if release is None:
+            return
+        try:
+            from .update_dialog import UpdateDialog
+
+            try:
+                store = SettingsStore()
+            except Exception:
+                store = None
+            dlg = UpdateDialog(self, release, store)
+            dlg.exec()
+        except Exception:
+            traceback.print_exc()
+
+    def check_updates_async(self, force: bool = False) -> None:
+        """Фоновая проверка обновлений (не чаще раза в 6 ч, если не ``force``)."""
+        if self._closing or self._update_checking:
+            return
+        try:
+            from .. import updater as updater_mod
+        except Exception:
+            traceback.print_exc()
+            return
+        try:
+            store = SettingsStore()
+        except Exception:
+            store = None
+        if not force and store is not None:
+            try:
+                if not updater_mod.should_check(store):
+                    return
+            except Exception:
+                pass
+        self._update_checking = True
+
+        def worker() -> None:
+            release = None
+            try:
+                release = updater_mod.check_latest_release(__version__)
+            except Exception:
+                release = None
+            try:
+                if store is not None:
+                    updater_mod.mark_checked(store)
+            except Exception:
+                pass
+
+            def apply_result() -> None:
+                self._update_checking = False
+                if self._closing:
+                    return
+                if release is not None:
+                    self._set_update_release(release)
+                else:
+                    btn = getattr(self, "update_btn", None)
+                    if btn is not None:
+                        btn.setVisible(False)
+
+            self.ui_post(apply_result)
+
+        self.spawn(worker, "update-check")
+
+    def maybe_show_onboarding(self):
+        """Показать мастер первого запуска, если он ещё не пройден."""
+        if self._closing or getattr(self, "_onboarding_shown", False):
+            return None
+        try:
+            store = SettingsStore()
+            if bool(store.get("onboarding_done", False)):
+                return None
+        except Exception:
+            return None
+        self._onboarding_shown = True
+        return self.open_setup_wizard()
+
+    def open_setup_wizard(self):
+        """Открыть мастер настройки подключения (немодальный показ, без exec())."""
+        existing = getattr(self, "_wizard_dialog", None)
+        if existing is not None:
+            try:
+                if existing.isVisible():
+                    existing.raise_()
+                    existing.activateWindow()
+                    return existing
+            except RuntimeError:
+                self._wizard_dialog = None
+        try:
+            from .wizard_dialog import SetupWizardDialog
+        except Exception:
+            traceback.print_exc()
+            return None
+        host = self.host_edit.text().strip() or "steamdeck.local"
+        username = self.user_edit.text().strip() or "deck"
+        try:
+            port = int(self.port_edit.text().strip() or "22")
+            if not 1 <= port <= 65535:
+                port = 22
+        except (TypeError, ValueError):
+            port = 22
+        try:
+            store = SettingsStore()
+        except Exception:
+            store = None
+        try:
+            dlg = SetupWizardDialog(
+                self,
+                host=host,
+                port=port,
+                username=username,
+                password=self.password_edit.text() or "",
+                save_password=self.chk_save_password.isChecked(),
+                on_scan=self._wizard_scan_host,
+                store=store,
+            )
+            dlg.completed.connect(self._apply_wizard_result)
+            dlg.finished.connect(lambda _res, d=dlg: self._on_wizard_closed(d))
+            self._wizard_dialog = dlg
+            dlg.show()
+            dlg.raise_()
+            try:
+                dlg.activateWindow()
+            except Exception:
+                pass
+            return dlg
+        except Exception:
+            traceback.print_exc()
+            return None
+
+    def _on_wizard_closed(self, dialog) -> None:
+        if getattr(self, "_wizard_dialog", None) is dialog:
+            self._wizard_dialog = None
+
+    def _wizard_scan_host(self, wizard):
+        """Callback мастера: асинхронный поиск Deck в сети (результат — в wizard)."""
+        if self._discovering:
+            try:
+                wizard.scan_finished("Поиск уже выполняется, подождите.")
+            except Exception:
+                pass
+            return None
+        self._discovering = True
+        self._update_connect_controls()
+        port = 22
+        try:
+            port = int(wizard.port_edit.text().strip() or "22")
+            if not 1 <= port <= 65535:
+                port = 22
+        except Exception:
+            port = 22
+        self._set_status("Поиск Deck в сети (SSH-порт 22)…", "info")
+
+        def worker() -> None:
+            local_ip = ""
+            hosts: list = []
+            error = ""
+            try:
+                local_ip = detect_local_ipv4() or ""
+            except Exception:
+                local_ip = ""
+            try:
+                hosts = list(scan_ssh_hosts(port=port) or [])
+            except Exception as exc:
+                error = str(exc)
+                hosts = []
+            self.ui_post(lambda: self._on_wizard_scan_done(wizard, hosts, local_ip, error, port))
+
+        self.spawn(worker, "discover")
+        return None
+
+    def _on_wizard_scan_done(self, wizard, hosts: list, local_ip: str, error: str, port: int) -> None:
+        self._discovering = False
+        self._update_connect_controls()
+        try:
+            if wizard is None or not wizard.isVisible():
+                return
+            if error:
+                wizard.scan_finished(error)
+                return
+            chosen = ask_scan_host(wizard, hosts, local_ip, port)
+            if chosen:
+                wizard.set_host(chosen)
+            wizard.scan_finished()
+        except RuntimeError:
+            pass
+        except Exception:
+            traceback.print_exc()
+
+    def _apply_wizard_result(self, data) -> None:
+        """Применить результат мастера: заполнить поля и, если выбрано, подключиться."""
+        if not isinstance(data, dict):
+            return
+        host = str(data.get("host") or "").strip()
+        if not host:
+            return
+        try:
+            port = int(data.get("port") or 22)
+        except (TypeError, ValueError):
+            port = 22
+        username = str(data.get("username") or "deck").strip() or "deck"
+        password = str(data.get("password") or "")
+        save_password = bool(data.get("save_password", False))
+        connect_now = bool(data.get("connect_now", False))
+        self.host_edit.setText(host)
+        self.port_edit.setText(str(port))
+        self.user_edit.setText(username)
+        self.password_edit.setText(password)
+        self.chk_save_password.setChecked(bool(save_password and password))
+        self.auth_seg.blockSignals(True)
+        self.auth_seg.set_index(0, animate=False)
+        self.auth_seg.blockSignals(False)
+        self._on_auth_mode_changed()
+        self._update_sidebar_status()
+        if save_password and password:
+            self._apply_wizard_to_profile(host, port, username, password)
+        if connect_now:
+            self._go_to(0, animate=False)
+            self._on_connect_clicked()
+        else:
+            self._set_status(
+                f"Мастер настройки завершён: {username}@{host}:{port}", "ok"
+            )
+
+    def _apply_wizard_to_profile(self, host: str, port: int, username: str, password: str) -> None:
+        """Сохранить параметры мастера в текущий профиль (пароль — через DPAPI)."""
+        try:
+            selected = self._selected_profile()
+            profile_name = (selected.name if selected is not None else "") or host or "Steam Deck"
+            old = list(self.profiles)
+            try:
+                profile = self._build_profile_from_fields(profile_name, for_connect=False)
+            except ValueError:
+                return
+            profile.host = host
+            profile.port = port
+            profile.username = username
+            profile.auth_mode = "password"
+            profile.save_password = True
+            profile.password = password
+            idx = next((i for i, p in enumerate(self.profiles) if p.name == profile_name), None)
+            if idx is not None:
+                profile.mac = self.profiles[idx].mac or ""
+                self.profiles[idx] = profile
+            else:
+                self.profiles.append(profile)
+            if not self._persist_profiles(silent=True):
+                self.profiles = old
+                return
+            self._refresh_profile_combo(select_name=profile_name)
+            self._update_wol_button()
+        except Exception:
+            traceback.print_exc()
 
     # ================================================================== навигация
     def _go_to(self, index: int, animate: bool = True) -> None:
@@ -802,6 +1187,11 @@ class MainWindow(QMainWindow):
                     traceback.print_exc()
         self.stack.setCurrentIndex(index)
         self._current_page_index = index
+        if prev_index != index:
+            try:
+                self._usage_store.record_page(PAGES[index])
+            except Exception:
+                pass
         title, subtitle = PAGE_META[index]
         self.page_title.setText(title)
         self.page_subtitle.setText(subtitle)
@@ -892,6 +1282,13 @@ class MainWindow(QMainWindow):
         hcol.addWidget(make_label("Параметры SSH-соединения и профили", 12, 500, TEXT2))
         head.addLayout(hcol)
         head.addStretch(1)
+        self.btn_wizard = make_button(
+            "Мастер настройки", "ghost", icon_name="settings", icon_color=CYAN,
+            icon_size=14, height=32,
+            tooltip="Пошаговая настройка SSH и подключения к Steam Deck",
+        )
+        self.btn_wizard.clicked.connect(lambda _checked=False: self.open_setup_wizard())
+        head.addWidget(self.btn_wizard, 0, Qt.AlignmentFlag.AlignTop)
         left.addLayout(head)
         left.addSpacing(14)
 
@@ -1829,6 +2226,10 @@ class MainWindow(QMainWindow):
         self.ssh = ssh
         self.ops = ops
         self.connected = True
+        try:
+            self._usage_store.record_connection()
+        except Exception:
+            pass
         self._current_target = self._pending_target
         self.home = home or "/"
         self._status_busy = False
@@ -2085,6 +2486,18 @@ class MainWindow(QMainWindow):
         if not self._closing:
             self._closing = True
             try:
+                elapsed = max(0.0, min(7 * 86400.0, time.time() - float(getattr(self, "_started_at", time.time()))))
+                if elapsed > 0:
+                    self._usage_store.add_time(elapsed)
+            except Exception:
+                pass
+            try:
+                from .webui_dialog import stop_webui
+
+                stop_webui(self)
+            except Exception:
+                pass
+            try:
                 self.bridge.close()
             except Exception:
                 pass
@@ -2122,7 +2535,29 @@ class MainWindow(QMainWindow):
 # ---------------------------------------------------------------------------
 
 
+def restart_application(window: Optional[QWidget] = None) -> bool:
+    """Запустить новую копию DeckDeck и закрыть текущую (для смены языка)."""
+    command, workdir = build_restart_command()
+    try:
+        started = bool(QProcess.startDetached(command[0], command[1:], workdir))
+    except Exception:
+        traceback.print_exc()
+        started = False
+    if not started:
+        return False
+    try:
+        if window is not None:
+            window.close()
+    except Exception:
+        traceback.print_exc()
+    app = QApplication.instance()
+    if app is not None:
+        app.quit()
+    return True
+
+
 def main() -> None:
+    init_language()
     QApplication.setHighDpiScaleFactorRoundingPolicy(
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
     )
@@ -2130,10 +2565,27 @@ def main() -> None:
     app.setApplicationName("Steam Deck Manager")
     app.setApplicationDisplayName("Steam Deck Manager")
     app.setOrganizationName("DeckDeck")
+    install_qt_hooks()
     apply_theme(app)
+
+    try:
+        UsageStore().record_launch()
+    except Exception:
+        traceback.print_exc()
+    try:
+        threading.Thread(
+            target=stats_mod.startup_ping,
+            args=(__version__, current_language()),
+            daemon=True,
+            name="stats-ping",
+        ).start()
+    except Exception:
+        traceback.print_exc()
 
     window = MainWindow()
     window.show()
+    QTimer.singleShot(500, window.maybe_show_onboarding)
+    QTimer.singleShot(800, window.check_updates_async)
     sys.exit(app.exec())
 
 

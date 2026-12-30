@@ -1,0 +1,11 @@
+name = "deckdeck-stats"
+main = "index.js"
+compatibility_date = "2026-01-01"
+
+# D1 database "deckdeck-stats" (EU region). Create it with:
+#   wrangler d1 create deckdeck-stats
+# then replace database_id below with the printed id.
+[[d1_databases]]
+binding = "DB"
+database_name = "deckdeck-stats"
+database_id = "f18e18a6-1033-4084-b4b3-8f88e1ef5bdc"

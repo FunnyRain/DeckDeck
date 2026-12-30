@@ -4,10 +4,10 @@
 
 | Версия | Поддерживается |
 | ------ | -------------- |
-| 4.3.x  | Да             |
-| < 4.3  | Нет (рекомендуется обновиться до 4.3.x) |
+| 4.4.x  | Да             |
+| < 4.4  | Нет (рекомендуется обновиться до 4.4.x) |
 
-Обновления безопасности выпускаются только для актуальной ветки 4.3.x.
+Обновления безопасности выпускаются только для актуальной ветки 4.4.x.
 
 ## Как сообщить об уязвимости
 
@@ -41,18 +41,30 @@ GitHub Security Advisory:
   Steam Deck в интернет** (port forwarding на роутере): используйте локальную
   сеть или VPN (например, WireGuard/Tailscale), надёжный пароль или ключи
   Ed25519 и, по возможности, отключите вход по паролю на Deck.
-- **Телеметрия отсутствует.** Приложение не собирает и не отправляет телеметрию,
-  аналитику или статистику использования. Сетевые запросы выполняются только к
-  вашему Steam Deck и к внешним каталогам, которые вы открываете сами
-  (SteamGridDB, Thunderstore и т. п.).
-- Внешние сервисы (SteamGridDB, Thunderstore, Nexus Mods и др.) и сама SteamOS
-  не входят в область действия этой политики.
+- **Анонимная статистика (включена по умолчанию).** Сбор нужен **только для
+  статистики скачиваний и установок** (сколько раз скачали/обновили и сколько
+  установок активно) и отключается галочкой «Отправлять анонимную статистику»
+  в окне «Статистика» (ключ `anonymous_stats` в `settings.json`). Раз в сутки
+  приложение отправляет на `https://deckdeck-stats.funnyrain-deckdeck.workers.dev/hit`
+  случайный ID установки (UUID, не связан с железом), версию DeckDeck, ОС, язык
+  интерфейса и событие `start`. Сервер сразу заменяет ID на HMAC-SHA256 с
+  секретом и хранит только псевдоним, версию, язык, ОС, событие и страну
+  (геолокация Cloudflare); IP-адреса, имена, пути, список игр, данные Steam и
+  пароли не сохраняются. Локальный счётчик использования
+  (`%APPDATA%\SteamDeckManager\usage_stats.json`: запуски, время, подключения,
+  открытые разделы) никуда не отправляется.
+- **Остальные сетевые запросы** идут только к вашему Steam Deck и к сервисам,
+  которые вы открываете сами: GitHub API (обновления, релизы, статистика
+  скачиваний, GE-Proton), SteamGridDB (обложки, с вашим API-ключом), Nexus Mods,
+  Thunderstore, Deck Verified/ShareDeck и магазин Steam.
+- Внешние сервисы (SteamGridDB, Thunderstore, Nexus Mods, Cloudflare, GitHub и
+  др.) и сама SteamOS не входят в область действия этой политики.
 
 ---
 
 ## English (summary)
 
-**Supported versions:** 4.3.x only; older versions are unsupported — please update.
+**Supported versions:** 4.4.x only; older versions are unsupported — please update.
 
 **Reporting a vulnerability:** do **not** open a public issue. Use the private
 GitHub Security Advisory form:
@@ -65,5 +77,14 @@ locally in `%APPDATA%\SteamDeckManager\`; nothing sensitive is stored in the
 repository. App-generated SSH keys stay local in `%APPDATA%\SteamDeckManager\keys\`.
 DeckDeck talks to your Steam Deck directly over SSH — **never expose the Deck's
 SSH port 22 to the internet**; use a LAN or a VPN, strong credentials/keys and
-disable password authentication on the Deck where possible. The app collects
-**no telemetry** and sends no analytics.
+disable password authentication on the Deck where possible.
+
+**Anonymous statistics (enabled by default):** used **only for download and
+install statistics**; can be disabled with the "Send anonymous statistics"
+checkbox in the Statistics window. Once a day the app sends a random install ID,
+DeckDeck version, OS, UI language and the `start` event to
+`https://deckdeck-stats.funnyrain-deckdeck.workers.dev/hit`. The server replaces
+the ID with an HMAC-SHA256 pseudonym and stores only that pseudonym, version,
+language, OS, event and country (Cloudflare geolocation); IP addresses, names,
+paths, game libraries, Steam data and passwords are never stored. The local
+usage counter (`usage_stats.json`) stays on your PC and is never uploaded.

@@ -4,11 +4,11 @@ DeckDeck is a portable Windows app: it does not need to be "installed" into the 
 
 | Method | Who it's for | What to download |
 | --- | --- | --- |
-| [Windows Installer](#method-1-windows-installer) | Most users | `DeckDeck-Setup-4.3.0.exe` |
+| [Windows Installer](#method-1-windows-installer) | Most users | `DeckDeck-Setup-4.4.0.exe` |
 | [Portable exe](#method-2-portable-steamdeckmanagerexe) | No installation or system traces | `SteamDeckManager.exe` |
 | [From Source](#method-3-from-source) | Developers and the curious | repository + Python 3.11 |
 
-All files are available on the releases page: **[Releases →](https://github.com/FunnyRain/DeckDeck/releases/latest)**.
+All files are available on the releases page: **[Releases →](https://github.com/FunnyRain/DeckDeck/releases/latest)**. The project website with a live dashboard is **[funnyrain.github.io/DeckDeck](https://funnyrain.github.io/DeckDeck/)**, and the release history with the changelog is on the **[releases page](https://funnyrain.github.io/DeckDeck/releases.html)**.
 
 ---
 
@@ -18,7 +18,7 @@ All files are available on the releases page: **[Releases →](https://github.co
 - **Steam Deck** with SteamOS 3.x and an **SSH server enabled** (how to enable it — [below](#enabling-ssh-on-steam-deck)).
 - **No Python on your PC is needed** for the installer and portable build. For building from source — Python 3.11+ (tested on 3.11.9).
 - To extract `.7z` and `.rar` mod archives (when installing Nexus mods manually), **7-Zip** must be installed; `zip`, `tar`, `tar.gz`, `tar.bz2`, `tar.xz` are extracted without it.
-- Windows and the Steam Deck must be on the same local network (or connected via VPN); **do not expose the Deck's SSH port to the internet**.
+- Windows and the Steam Deck must be on the same local network (or connected via VPN); **do not expose the Deck's SSH port to the internet**. For the phone web interface, the PC and the phone must also be on the same local network (Wi-Fi).
 
 ---
 
@@ -26,7 +26,7 @@ All files are available on the releases page: **[Releases →](https://github.co
 
 The easiest path for most users.
 
-1. Open the releases page: **[Releases →](https://github.com/FunnyRain/DeckDeck/releases/latest)** and download **`DeckDeck-Setup-4.3.0.exe`** from the Assets section.
+1. Open the releases page: **[Releases →](https://github.com/FunnyRain/DeckDeck/releases/latest)** and download **`DeckDeck-Setup-4.4.0.exe`** from the Assets section (the same release contains `SteamDeckManager.exe` and `SHA256SUMS.txt` checksums).
 2. Run the downloaded file. The setup wizard will offer an install folder and shortcuts (Start menu and desktop).
 3. Installation can be **for the current user only** or **for all users** of the computer — choose the appropriate option.
 4. Click "Install" and wait for it to finish, then launch **DeckDeck** from the shortcut.
@@ -68,7 +68,7 @@ Other ways to run:
 - `run.bat` — double-click in Explorer (on error, the window stays open with a pause so you can read the message);
 - `python -m steamdeck_manager` — run as a module.
 
-Dependencies in `requirements.txt`: `paramiko>=3.4`, `PySide6-Essentials>=6.7`, `cryptography>=41`.
+Dependencies in `requirements.txt`: `paramiko>=3.4`, `PySide6-Essentials>=6.7`, `cryptography>=41`, `qrcode>=7.4` (needed for the QR code in the "Web Interface" window; if the package is not installed, the QR code is simply hidden and the rest of the web interface still works).
 
 ---
 
@@ -93,11 +93,12 @@ Dependencies in `requirements.txt`: `paramiko>=3.4`, `PySide6-Essentials>=6.7`, 
 
 ## First Launch and Connection
 
-1. Launch DeckDeck. The **"Connection"** page opens; if there are no profiles yet, the app creates a "Steam Deck" profile with address `steamdeck.local`, user `deck`, and port `22`.
-2. Check the host (IP or `steamdeck.local`), and if needed click the **automatic Deck discovery** button (icon next to the "Host" field).
-3. Enter the `deck` user's password. If you don't want to enter it every time, enable "Save password" (the password will be encrypted with Windows DPAPI).
-4. Click **"Connect"**. A device card appears on the right: name, OS, IP, mode, battery level, and free space.
-5. Next, follow the [user guide](guide.md): screen, files, games, mods, saves, FPS meter, and presets.
+1. Launch DeckDeck. On first launch, the **setup wizard** opens automatically with 4 steps: an app overview, enabling SSH on the Deck (copyable commands), connection settings with "Find Deck on the network" and "Check connection" buttons (a real background SSH check, ~8 s), and completion. The wizard can be skipped; you can reopen it with the **"Setup Wizard"** button on the "Connection" page.
+2. The **"Connection"** page opens; if there are no profiles yet, the app creates a "Steam Deck" profile with address `steamdeck.local`, user `deck`, and port `22`.
+3. Check the host (IP or `steamdeck.local`), and if needed click the **automatic Deck discovery** button (icon next to the "Host" field).
+4. Enter the `deck` user's password. If you don't want to enter it every time, enable "Save password" (the password will be encrypted with Windows DPAPI).
+5. Click **"Connect"**. A device card appears on the right: name, OS, IP, mode, battery level, and free space.
+6. Next, follow the [user guide](guide.md): screen, files, games, mods, saves, FPS meter, and presets.
 
 More about profiles, keys, and connection errors — in the [guide](guide.md#connection-and-profiles) and [FAQ](faq.md).
 
@@ -105,10 +106,18 @@ More about profiles, keys, and connection errors — in the [guide](guide.md#con
 
 ## Updating
 
-1. Download the new release from the [Releases](https://github.com/FunnyRain/DeckDeck/releases/latest) page.
+**Automatically (recommended):**
+
+1. At startup, DeckDeck checks the latest GitHub release no more than once every 6 hours (if there is no network, the check is skipped silently).
+2. If a new version is available, an **"Update X.Y.Z"** button appears in the window footer. Click it to open the "DeckDeck update available" window with the installed and available versions, date, and changelog.
+3. Click **"Download and Install"**: the `DeckDeck-Setup-<version>.exe` installer is downloaded to `%TEMP%\DeckDeck\updates\` with progress, its SHA-256 is verified against `SHA256SUMS.txt` from the release, and then the installer runs and updates the app. If the download or verification fails, the file is deleted and an error is shown. The "Open on GitHub" and "Later" buttons let you open the release or postpone the update.
+
+**Manually:**
+
+1. Download the new release from the [Releases](https://github.com/FunnyRain/DeckDeck/releases/latest) page (assets `DeckDeck-Setup-<version>.exe`, `SteamDeckManager.exe`, and `SHA256SUMS.txt`).
 2. **Installer**: just run the new `DeckDeck-Setup-<version>.exe` over the old version.
 3. **Portable**: replace the old `SteamDeckManager.exe` with the new one (you can keep different versions in different folders).
-4. Profiles, settings, FPS history, and save backups are preserved during updates — they live outside the app folder.
+4. Profiles, settings, FPS history, local usage statistics, and save backups are preserved during updates — they live outside the app folder.
 
 ---
 
@@ -117,9 +126,10 @@ More about profiles, keys, and connection errors — in the [guide](guide.md#con
 | What | Where |
 | --- | --- |
 | Connection profiles (`profiles.json`) | `%APPDATA%\SteamDeckManager\` |
-| Settings, SteamGridDB key (`settings.json`), snippets (`snippets.json`) | `%APPDATA%\SteamDeckManager\` |
+| Settings (`settings.json`: `language`, `anonymous_stats`, `onboarding_done`, `update_last_check`, SteamGridDB key), snippets (`snippets.json`) | `%APPDATA%\SteamDeckManager\` |
 | Installed mods registry (`mods_installed.json`) | `%APPDATA%\SteamDeckManager\` |
 | FPS session history (`fps_history.json`) | `%APPDATA%\SteamDeckManager\` |
+| Local usage statistics (`usage_stats.json`; never uploaded) | `%APPDATA%\SteamDeckManager\` |
 | SSH keys created by the app | `%APPDATA%\SteamDeckManager\keys\` |
 | Caches (covers, Deck Verified/ShareDeck, Thunderstore, Proton) | `%LOCALAPPDATA%\SteamDeckManager\cache\` |
 | Save backups (zip + `manifest.json`) | `Documents\SteamDeckManager\Saves\<appid>\` |
@@ -134,7 +144,7 @@ More about profiles, keys, and connection errors — in the [guide](guide.md#con
 build_exe.bat
 ```
 
-The result is `dist\SteamDeckManager.exe` (no Python needed on the target PC). The installer requires [Inno Setup 6](https://jrsoftware.org/isinfo.php) and the `build_installer.bat` script → `dist\DeckDeck-Setup-<version>.exe`. Details, project structure, tests, and CI are on the [Development](development.md) page.
+The result is `dist\SteamDeckManager.exe` (no Python needed on the target PC; the `assets/` folder with icons, localization, and the mobile web interface page is bundled into the exe). The installer requires [Inno Setup 6](https://jrsoftware.org/isinfo.php) and the `build_installer.bat` script → `dist\DeckDeck-Setup-<version>.exe`. Details, project structure, tests, and CI are on the [Development](development.md) page.
 
 ---
 

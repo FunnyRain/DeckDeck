@@ -11,6 +11,7 @@ from typing import Optional
 from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QIcon, QLinearGradient, QPainter, QPainterPath, QPixmap
 
+from ..i18n import tr
 from .theme import CHART_COLORS, font, mix, qcolor
 
 SIZE_UNITS = ("Б", "КБ", "МБ", "ГБ", "ТБ")
@@ -40,12 +41,12 @@ def format_size(num, decimals: int = 1) -> str:
     if value < 0:
         value = 0.0
     if value < 1024:
-        return f"{int(value)} Б"
+        return f"{int(value)} {tr(SIZE_UNITS[0])}"
     for unit in SIZE_UNITS[1:]:
         value /= 1024.0
         if value < 1024 or unit == SIZE_UNITS[-1]:
-            return f"{value:.{decimals}f} {unit}"
-    return f"{value:.{decimals}f} {SIZE_UNITS[-1]}"
+            return f"{value:.{decimals}f} {tr(unit)}"
+    return f"{value:.{decimals}f} {tr(SIZE_UNITS[-1])}"
 
 
 def format_mtime(ts, with_time: bool = True) -> str:
@@ -92,10 +93,10 @@ def plural_ru(n, one: str, few: str, many: str) -> str:
 
 def format_duration(seconds: float) -> str:
     if seconds < 60:
-        return f"{seconds:.1f} с"
+        return tr(f"{seconds:.1f} с")
     minutes = int(seconds // 60)
     secs = int(seconds % 60)
-    return f"{minutes} мин {secs} с"
+    return tr(f"{minutes} мин {secs} с")
 
 
 def format_bps(bps) -> str:
@@ -109,12 +110,12 @@ def format_bps(bps) -> str:
     if value < 0:
         value = 0.0
     if value < 1024:
-        return f"{value:.0f} Б/с"
+        return tr(f"{value:.0f} Б/с")
     if value < 1024 ** 2:
-        return f"{value / 1024.0:.1f} КБ/с"
+        return tr(f"{value / 1024.0:.1f} КБ/с")
     if value < 1024 ** 3:
-        return f"{value / 1024.0 ** 2:.2f} МБ/с"
-    return f"{value / 1024.0 ** 3:.2f} ГБ/с"
+        return tr(f"{value / 1024.0 ** 2:.2f} МБ/с")
+    return tr(f"{value / 1024.0 ** 3:.2f} ГБ/с")
 
 
 def format_clock(seconds) -> str:
@@ -191,7 +192,7 @@ def drive_display_name(letter: str) -> str:
             }.get(dtype, "")
         except Exception:
             kind = ""
-    return f"{kind or 'Диск'} ({letter}:)"
+    return f"{tr(kind or 'Диск')} ({letter}:)"
 
 
 # ---------------------------------------------------------------------------

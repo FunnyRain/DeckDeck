@@ -74,6 +74,8 @@ from .theme import (
     qcolor,
 )
 
+from ..i18n import tr
+
 __all__ = [
     "BackdropWidget", "BatteryRing", "Card", "CheckBox", "ComboBox", "DevicePlaceholder",
     "EmptyState", "FileItemDelegate", "FlowLayout", "HBar", "IconBadge", "LineChart", "LogoMark",
@@ -159,7 +161,7 @@ def make_label(
     selectable: bool = False,
 ) -> QLabel:
     """QLabel с единым стилем шрифта и цвета."""
-    lbl = QLabel(text)
+    lbl = QLabel(tr(text))
     lbl.setFont(font(size, weight, mono=mono, spacing=spacing))
     lbl.setStyleSheet(f"color: {color}; background: transparent;")
     if wrap:
@@ -192,7 +194,7 @@ def make_button(
     size: Optional[int] = None,
 ) -> QPushButton:
     """Кнопка в одном из фирменных стилей (см. QSS в theme.py)."""
-    btn = QPushButton(text, parent)
+    btn = QPushButton(tr(text), parent)
     btn.setCursor(Qt.CursorShape.PointingHandCursor)
     btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
     obj_name = _KIND_OBJECT_NAMES.get(kind)
@@ -506,7 +508,7 @@ class StatusChip(QWidget):
 
     def sizeHint(self) -> QSize:
         fm = QFontMetrics(self._font)
-        width = self._pad_h * 2 + fm.horizontalAdvance(self._text or "")
+        width = self._pad_h * 2 + fm.horizontalAdvance(tr(self._text or ""))
         if self._icon_name:
             width += 14 + 5
         elif self._dot:
@@ -544,7 +546,7 @@ class StatusChip(QWidget):
         p.drawText(
             QRectF(x, 0.0, max(1.0, self.width() - x - self._pad_h), float(self.height())),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            self._text or "",
+            tr(self._text or ""),
         )
         p.end()
 
@@ -653,7 +655,7 @@ class SidebarButton(QPushButton):
         p.drawText(
             QRectF(40.0, 0.0, max(1.0, self.width() - 48.0), float(self.height())),
             Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
-            self.text(),
+            tr(self.text()),
         )
         p.end()
 
@@ -904,7 +906,7 @@ class SegmentedControl(QWidget):
             p.drawText(
                 QRectF(rect.left() + i * seg, rect.top(), seg, rect.height()),
                 Qt.AlignmentFlag.AlignCenter,
-                option,
+                tr(option),
             )
         p.end()
 
@@ -913,7 +915,7 @@ class CheckBox(QCheckBox):
     """Чекбокс с кастомной отрисовкой (градиентная галочка, без растровых ассетов)."""
 
     def __init__(self, text: str = "", parent: Optional[QWidget] = None) -> None:
-        super().__init__(text, parent)
+        super().__init__(tr(text), parent)
         self._hover = False
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
@@ -935,7 +937,7 @@ class CheckBox(QCheckBox):
 
     def sizeHint(self) -> QSize:
         fm = QFontMetrics(self.font())
-        return QSize(28 + fm.horizontalAdvance(self.text()) + 4, max(24, fm.height() + 4))
+        return QSize(28 + fm.horizontalAdvance(tr(self.text())) + 4, max(24, fm.height() + 4))
 
     def paintEvent(self, event) -> None:
         p = QPainter(self)
@@ -983,7 +985,7 @@ class CheckBox(QCheckBox):
         p.drawText(
             QRectF(28.0, 0.0, max(1.0, self.width() - 28.0), float(self.height())),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            self.text(),
+            tr(self.text()),
         )
         p.end()
 
@@ -1018,7 +1020,7 @@ class _ComboItemDelegate(QStyledItemDelegate):
             pm = icon.pixmap(14, 14)
             painter.drawPixmap(int(round(x)), int(round(cy - 7.0)), pm)
             x += 14.0 + 7.0
-        text = str(index.data(Qt.ItemDataRole.DisplayRole) or "")
+        text = tr(str(index.data(Qt.ItemDataRole.DisplayRole) or ""))
         text_font = font(13, 600 if selected else 500)
         painter.setFont(text_font)
         painter.setPen(QColor("#FFFFFF" if selected else TEXT))
@@ -1190,11 +1192,11 @@ class MetricTile(QWidget):
         p.drawText(
             QRectF(33.0, 8.0, max(1.0, rect.width() - 42.0), 20.0),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            self._caption,
+            tr(self._caption),
         )
         value_font = font(15, 600)
         fm = QFontMetrics(value_font)
-        text = fm.elidedText(self._value, Qt.TextElideMode.ElideRight, int(max(10.0, rect.width() - 24.0)))
+        text = fm.elidedText(tr(self._value), Qt.TextElideMode.ElideRight, int(max(10.0, rect.width() - 24.0)))
         p.setFont(value_font)
         p.setPen(QColor(TEXT))
         p.drawText(
@@ -1267,7 +1269,7 @@ class ScreenshotPreview(QWidget):
             p.drawText(
                 QRectF(10.0, self.height() / 2.0 - 2.0, self.width() - 20.0, self.height() / 2.0 - 4.0),
                 int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap),
-                self._placeholder,
+                tr(self._placeholder),
             )
         p.setPen(QPen(QColor(255, 255, 255, 18), 1.0))
         p.setBrush(Qt.BrushStyle.NoBrush)
@@ -1443,7 +1445,7 @@ def wrap_scroll(inner: QWidget) -> QScrollArea:
 def make_search_edit(placeholder: str = "Поиск…", parent: Optional[QWidget] = None, min_width: int = 170) -> QLineEdit:
     """Поле поиска с иконкой-лупой слева и кнопкой очистки."""
     edit = QLineEdit(parent)
-    edit.setPlaceholderText(placeholder)
+    edit.setPlaceholderText(tr(placeholder))
     edit.setClearButtonEnabled(True)
     edit.setMinimumHeight(38)
     edit.setMinimumWidth(min_width)
@@ -1586,7 +1588,9 @@ class MetricCard(QWidget):
         self._value = value or "—"
         self._detail = detail or ""
         self._value_color = value_color
-        self.setToolTip(tooltip if tooltip is not None else f"{self._caption}: {self._value} {self._detail}".strip())
+        self.setToolTip(
+            tooltip if tooltip is not None else f"{tr(self._caption)}: {tr(self._value)} {tr(self._detail)}".strip()
+        )
         self.update()
 
     def paintEvent(self, event) -> None:
@@ -1609,11 +1613,11 @@ class MetricCard(QWidget):
         p.drawText(
             QRectF(36.0, 9.0, max(1.0, rect.width() - 46.0), 20.0),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            self._caption,
+            tr(self._caption),
         )
         value_font = font(20, 700, spacing=-0.2)
         fm = QFontMetrics(value_font)
-        value_text = fm.elidedText(self._value, Qt.TextElideMode.ElideRight, int(max(10.0, rect.width() - 28.0)))
+        value_text = fm.elidedText(tr(self._value), Qt.TextElideMode.ElideRight, int(max(10.0, rect.width() - 28.0)))
         p.setFont(value_font)
         p.setPen(QColor(self._value_color or TEXT))
         p.drawText(
@@ -1623,7 +1627,7 @@ class MetricCard(QWidget):
         )
         detail_font = font(11, 500)
         fm2 = QFontMetrics(detail_font)
-        detail_text = fm2.elidedText(self._detail, Qt.TextElideMode.ElideRight, int(max(10.0, rect.width() - 28.0)))
+        detail_text = fm2.elidedText(tr(self._detail), Qt.TextElideMode.ElideRight, int(max(10.0, rect.width() - 28.0)))
         p.setFont(detail_font)
         p.setPen(QColor(TEXT2))
         p.drawText(
@@ -1718,7 +1722,7 @@ class LineChart(QWidget):
         p.drawText(
             QRectF(16.0, 11.0, rect.width() * 0.45, 18.0),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            self._title.upper(),
+            tr(self._title).upper(),
         )
 
         # Легенда справа: точка + имя + последнее значение
@@ -1743,7 +1747,7 @@ class LineChart(QWidget):
             p.drawText(
                 QRectF(x + 12.0, 11.0, w_item - 10.0, 18.0),
                 Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                label,
+                tr(label),
             )
             x += w_item + 14.0
 
@@ -1756,7 +1760,7 @@ class LineChart(QWidget):
         if not all_values:
             p.setFont(font(12, 500))
             p.setPen(QColor(MUTED))
-            p.drawText(area, Qt.AlignmentFlag.AlignCenter, "Нет данных — ожидание первых замеров…")
+            p.drawText(area, Qt.AlignmentFlag.AlignCenter, tr("Нет данных — ожидание первых замеров…"))
             self._draw_axis_labels(p, rect, area, None, None)
             p.end()
             return
@@ -1859,12 +1863,12 @@ class LineChart(QWidget):
         p.drawText(
             QRectF(area.left() + 2.0, area.top() - 1.0, 60.0, 14.0),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
-            f"макс {max(all_values):.{self._decimals}f}",
+            tr(f"макс {max(all_values):.{self._decimals}f}"),
         )
         p.drawText(
             QRectF(area.left() + 2.0, area.bottom() - 14.0, 60.0, 14.0),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom,
-            f"мин {min(all_values):.{self._decimals}f}",
+            tr(f"мин {min(all_values):.{self._decimals}f}"),
         )
         p.restore()
 
@@ -1878,10 +1882,10 @@ class LineChart(QWidget):
         p.drawText(
             QRectF(area.left(), y, 80.0, 14.0),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            f"−{self._max_points} с",
+            tr(f"−{self._max_points} с"),
         )
         p.drawText(
             QRectF(area.right() - 80.0, y, 80.0, 14.0),
             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
-            "сейчас",
+            tr("сейчас"),
         )

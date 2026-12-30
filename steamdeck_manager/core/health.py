@@ -19,6 +19,7 @@ import time
 from dataclasses import dataclass
 from typing import Callable, Iterable, Optional
 
+from ..i18n import tr
 from .deck_ops import REMOTE_ENV_PREFIX, format_uptime
 from .disk import parse_df_output
 from .network import NetworkInfo, parse_proc_wireless
@@ -242,24 +243,24 @@ def build_report_text(report: HealthReport) -> str:
     except (TypeError, ValueError, OSError, OverflowError):
         stamp = "—"
     lines = [
-        "DeckDeck — отчёт о состоянии Steam Deck",
-        f"Дата: {stamp}",
-        f"Оценка: {int(report.score)} / 100 — {report.verdict}",
+        tr("DeckDeck — отчёт о состоянии Steam Deck"),
+        tr(f"Дата: {stamp}"),
+        tr(f"Оценка: {int(report.score)} / 100 — {tr(report.verdict)}"),
         "",
     ]
     for check in report.checks:
         status_key = str(check.status or "").strip().lower()
         tag = _STATUS_TAGS.get(status_key, status_key.upper() or "INFO")
-        lines.append(f"[{tag}] {check.title} — {check.summary}")
+        lines.append(f"[{tag}] {tr(check.title)} — {tr(check.summary)}")
         details = (check.details or "").strip()
         if details:
             detail_lines = details.splitlines() or [details]
-            lines.append(f"  Детали: {detail_lines[0]}")
+            lines.append(tr(f"  Детали: {tr(detail_lines[0])}"))
             for extra in detail_lines[1:]:
-                lines.append(f"          {extra}")
+                lines.append(f"          {tr(extra)}")
         advice = (check.advice or "").strip()
         if advice:
-            lines.append(f"  Рекомендация: {advice}")
+            lines.append(tr(f"  Рекомендация: {tr(advice)}"))
     return "\n".join(lines) + "\n"
 
 
@@ -975,7 +976,7 @@ class HealthChecker:
             swap_total_gb = swap_total_kb / _KB_PER_GB
             swap_used_gb = max(0.0, (swap_total_kb - swap_free_kb) / _KB_PER_GB)
             swap_used_text = "0" if swap_used_gb < 0.05 else f"{swap_used_gb:.1f}"
-            summary += f" · swap {swap_used_text} / {swap_total_gb:.1f} ГБ"
+            summary += tr(f" · swap {swap_used_text} / {swap_total_gb:.1f} ГБ")
             detail_parts.append(
                 f"swap {swap_used_gb:.2f} / {swap_total_gb:.2f} ГБ"
             )
@@ -1110,7 +1111,7 @@ class HealthChecker:
             plural = _plural_ru(total, ("событие", "события", "событий"))
             summary = f"Ошибок уровня ≤3 за текущую загрузку: {total} {plural}"
         if benign_filtered > 0:
-            summary += (
+            summary += tr(
                 f" (отфильтровано {benign_filtered} стандартных сообщений SteamOS)"
             )
         head_lines = (system_events + user_events)[:3]

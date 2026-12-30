@@ -13,6 +13,8 @@
 [![Release](https://img.shields.io/github/v/release/FunnyRain/DeckDeck?style=for-the-badge&label=release&color=3B82F6)](https://github.com/FunnyRain/DeckDeck/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/FunnyRain/DeckDeck/total?style=for-the-badge&color=22D3EE)](https://github.com/FunnyRain/DeckDeck/releases)
 [![License](https://img.shields.io/badge/license-MIT-8B5CF6?style=for-the-badge)](LICENSE)
+[![Users](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FFunnyRain%2FDeckDeck%2Fmain%2Fdocs%2Fstats.json&query=%24.stats.total_users&label=users&style=for-the-badge&color=8B5CF6&logo=cloudflare&logoColor=white)](https://funnyrain.github.io/DeckDeck/)
+[![Website](https://img.shields.io/badge/website-GitHub%20Pages-22D3EE?style=for-the-badge&logo=githubpages&logoColor=white)](https://funnyrain.github.io/DeckDeck/)
 
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-3B82F6?style=for-the-badge&logo=windows11&logoColor=white)](#)
 [![Python](https://img.shields.io/badge/python-3.11-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
@@ -33,7 +35,9 @@
 - 🧩 **Mods without the hassle** — Nexus Mods and Thunderstore, automatic folder detection, preview, backup, and rollback.
 - 💾 **Saves and storage** — zip save backups, microSD, game transfers, GE-Proton with SHA-512 verification.
 - 📈 **FPS and settings** — FPS meter from gamescope, Deck Verified and ShareDeck reports, UE settings presets.
-- 🔒 **Privacy** — everything is local and over SSH: profile passwords are protected with Windows DPAPI, and there is no telemetry.
+- 🔒 **Privacy** — everything is local and over SSH: profile passwords are protected with Windows DPAPI; anonymous statistics (random ID, version, OS, language — once a day) are used only for counting downloads and installs and can be disabled with one checkbox.
+
+> **New in 4.4.0:** Russian and English interface with an EN/RU switch in the footer, anonymous statistics and the "Statistics" window, a GitHub Pages dashboard, auto-update, the first-run wizard, and a built-in web interface for controlling the Deck from your phone. More in the [changelog](CHANGELOG.md#440) and [features](docs/en/features.md).
 
 ---
 
@@ -70,6 +74,32 @@ FPS from gamescope, Deck Verified and ShareDeck reports, Unreal Engine settings 
 Monitoring, disk map, processes, network, 0–100 health check, and quick maintenance actions.
 </td>
 </tr>
+<tr>
+<td width="50%" valign="top">
+<b>🌐 <a href="docs/en/features.md#web-interface-controlling-the-deck-from-your-phone">Web Interface from Your Phone</a></b><br>
+Built-in server with PIN and QR code: Deck screen, files, commands, and power right from your phone on the home network.
+</td>
+<td width="50%" valign="top">
+<b>🌍 <a href="docs/en/features.md#interface-russian-and-english">Russian and English</a></b><br>
+Full RU/EN UI localization, EN/RU language switch in the footer, and app restart.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<b>🚀 <a href="docs/en/features.md#auto-update">Auto-Update</a></b><br>
+Checks for a new release at startup, "Update X.Y.Z" button, installer download with SHA-256 verification.
+</td>
+<td width="50%" valign="top">
+<b>🧭 <a href="docs/en/features.md#first-run-wizard">First-Run Wizard</a></b><br>
+4 setup steps: overview, SSH on the Deck, connection check, and ready to go.
+</td>
+</tr>
+<tr>
+<td width="100%" valign="top">
+<b>📊 <a href="docs/en/features.md#deckdeck-statistics">Statistics and Site Dashboard</a></b><br>
+"DeckDeck Statistics" window with local stats and an anonymous collection checkbox; a live dashboard on <a href="https://funnyrain.github.io/DeckDeck/">GitHub Pages</a> and the <a href="https://funnyrain.github.io/DeckDeck/releases.html">releases page</a>.
+</td>
+</tr>
 </table>
 
 See the **[Features](docs/en/features.md)** page for a full overview of every module.
@@ -78,9 +108,10 @@ See the **[Features](docs/en/features.md)** page for a full overview of every mo
 
 ## Installation in a Minute
 
-1. Download the installer **`DeckDeck-Setup-4.3.0.exe`** or the portable **`SteamDeckManager.exe`** (runs without installation) from the **[Releases](https://github.com/FunnyRain/DeckDeck/releases/latest)** page.
+1. Download the installer **`DeckDeck-Setup-4.4.0.exe`** or the portable **`SteamDeckManager.exe`** (runs without installation) from the **[Releases](https://github.com/FunnyRain/DeckDeck/releases/latest)** page.
 2. Run the file — **no Python is required on your PC**. The installer will offer an install folder and a shortcut; the portable build is ready to go right away.
-3. Enable SSH on your Deck ([instructions](docs/en/installation.md#enabling-ssh-on-steam-deck)), enter the password `deck` in DeckDeck, and click "Connect".
+3. On first launch, the **setup wizard** will walk you through enabling SSH on the Deck and checking the connection in 4 steps. After that, the app checks for new versions itself (the **"Update X.Y.Z"** button in the footer) and offers to install an update with SHA-256 verification.
+4. Enable SSH on your Deck ([instructions](docs/en/installation.md#enabling-ssh-on-steam-deck)), enter the password `deck` in DeckDeck, and click "Connect".
 
 > ⚠️ **SmartScreen:** the exe is not digitally signed, so on first launch click **"More info" → "Run anyway"**. Download files only from the [Releases](https://github.com/FunnyRain/DeckDeck/releases/latest) page.
 
@@ -105,6 +136,8 @@ All **53 screenshots** are in the [gallery](docs/en/screenshots.md).
 
 ## Quick Start
 
+On first launch, the **setup wizard** will prompt you through the steps: enabling SSH, connection settings, and checking the connection to the Deck (you can reopen it with the "Setup Wizard" button on the "Connection" page).
+
 1. **SSH on the Deck:** Desktop Mode → Konsole → `passwd` (if no password is set yet) → `sudo systemctl enable --now sshd` (on current SteamOS versions SSH is already enabled).
 2. **Address:** find the Deck's IP (`ip -4 addr show` or Steam Settings → Internet) and enter it in the "Host" field — on Windows, `steamdeck.local` can take about 14 seconds to resolve.
 3. **Connection:** enter the password `deck`, optionally enable "Save password" (Windows DPAPI encryption), and click "Connect".
@@ -124,7 +157,9 @@ Step-by-step walkthroughs are in the **[User Guide](docs/en/guide.md)**.
 | **[Screenshot Gallery](docs/en/screenshots.md)** | All 53 screenshots grouped by topic |
 | **[FAQ and Troubleshooting](docs/en/faq.md)** | Common questions, connection errors, limitations |
 | **[Development](docs/en/development.md)** | Stack, project structure, tests, building the exe and installer, CI/CD, architecture |
-| **[Changelog](CHANGELOG.md)** | What's new in 4.3.0 and earlier versions |
+| **[Changelog](CHANGELOG.md)** | What's new in 4.4.0 and earlier versions |
+| **[Website and Dashboard](https://funnyrain.github.io/DeckDeck/)** | Live project stats: users, DAU/MAU, downloads, activity chart, countries, versions, and OS |
+| **[Releases and Changelog](https://funnyrain.github.io/DeckDeck/releases.html)** | Download history by release and asset, changelog (EN/RU) |
 
 Also: [CONTRIBUTORS.md](CONTRIBUTORS.md) · [CHANGELOG.md](CHANGELOG.md) · [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [LICENSE](LICENSE).
 
@@ -133,7 +168,8 @@ Also: [CONTRIBUTORS.md](CONTRIBUTORS.md) · [CHANGELOG.md](CHANGELOG.md) · [SEC
 ## Security and Privacy
 
 - **Profile passwords** are encrypted with Windows DPAPI and can only be decrypted under your Windows account; they are never stored in plain text.
-- **All traffic** (commands, SFTP, screen, screenshots) goes over SSH. **There is no telemetry or analytics** — profiles, settings, FPS history, and save backups are stored locally.
+- **All traffic** (commands, SFTP, screen, screenshots) goes over SSH. **Anonymous statistics** (enabled by default) are used **only for download and install statistics**: once a day the app sends a random install ID (not linked to hardware), DeckDeck version, OS, UI language, and the `start` event; the server immediately replaces the ID with an HMAC-SHA256 pseudonym and never stores IP addresses, names, paths, game lists, Steam data, or passwords. It can be disabled with the "Send anonymous statistics" checkbox in the "Statistics" window; local usage stats (`usage_stats.json`) are never uploaded. Details — in [SECURITY.md](SECURITY.md) and [stats/worker/README.md](stats/worker/README.md). Profiles, settings, FPS history, and save backups are stored locally.
+- **Web interface for your phone** — 6-digit PIN login and a session cookie (`HttpOnly; SameSite=Strict`), POST requests are protected by a CSRF header, login attempts are rate-limited, and file operations are restricted to `/home/deck`. The server runs over HTTP without TLS and is intended for a trusted home network: never expose its port to the internet (for remote access, use a VPN/tunnel only).
 - **Trusted network only:** the app uses `paramiko.AutoAddPolicy` (the host key is accepted on first connection) — do not expose the Deck's SSH port to the internet.
 - More in [SECURITY.md](SECURITY.md); where data is stored is covered in the [guide](docs/en/guide.md#where-data-is-stored).
 
@@ -141,7 +177,7 @@ Also: [CONTRIBUTORS.md](CONTRIBUTORS.md) · [CHANGELOG.md](CHANGELOG.md) · [SEC
 
 ## Development and Contributing
 
-DeckDeck is written in **Python 3.11** (+ Paramiko, PySide6-Essentials): the `steamdeck_manager/core/` core does not depend on the GUI and is covered by **1198 unit tests** that run without a network, the UI lives in `steamdeck_manager/gui/`, builds use `build_exe.bat` and `build_installer.bat`, and CI/CD runs on GitHub Actions.
+DeckDeck is written in **Python 3.11** (+ Paramiko, PySide6-Essentials): the `steamdeck_manager/core/` core does not depend on the GUI and is covered by **1319 unit tests** that run without a network, the UI lives in `steamdeck_manager/gui/`, localization is in `assets/locales/` and `steamdeck_manager/i18n.py`, cloud statistics live in the `stats/worker/` worker, the website and dashboard are in `docs/` (GitHub Pages), builds use `build_exe.bat` and `build_installer.bat`, and CI/CD runs on GitHub Actions.
 
 - [Development](docs/en/development.md) — structure, tests, builds, releases, architecture
 - [CONTRIBUTING.md](CONTRIBUTING.md) — rules and code style

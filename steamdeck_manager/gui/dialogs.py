@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (
 
 from steamdeck_manager.core import DeckSSHError, hash_local, hash_remote, write_remote_text
 
+from ..i18n import tr
 from .common import ensure_dir, format_mtime, format_size, screenshots_dir, shorten_text, temp_subdir, unique_path
 from .msgbox import (
     GlassDialog,
@@ -237,12 +238,15 @@ class ScanHostsDialog(GlassDialog):
             " border-radius: 12px; padding: 6px; }"
         )
 
-        local_item = QListWidgetItem(make_icon("home", CYAN, 16), "steamdeck.local   ·   локальное имя (mDNS)")
+        local_item = QListWidgetItem(
+            make_icon("home", CYAN, 16),
+            tr("steamdeck.local   ·   локальное имя (mDNS)"),
+        )
         local_item.setData(Qt.ItemDataRole.UserRole, "steamdeck.local")
         local_item.setToolTip("Имя по умолчанию для Steam Deck в локальной сети")
         self._list.addItem(local_item)
         for ip in hosts:
-            item = QListWidgetItem(make_icon("deck", "#7DD3FC", 16), f"{ip}   ·   SSH-порт {port} открыт")
+            item = QListWidgetItem(make_icon("deck", "#7DD3FC", 16), tr(f"{ip}   ·   SSH-порт {port} открыт"))
             item.setData(Qt.ItemDataRole.UserRole, ip)
             item.setToolTip(f"{ip}:{port}")
             self._list.addItem(item)
@@ -961,7 +965,7 @@ class GalleryDialog(GlassDialog):
         self._tree.setUpdatesEnabled(False)
         self._tree.clear()
         for entry in self._entries:
-            item = QTreeWidgetItem([entry.name, format_mtime(entry.mtime) or "—", format_size(entry.size)])
+            item = QTreeWidgetItem([entry.name, tr(format_mtime(entry.mtime) or "—"), tr(format_size(entry.size))])
             item.setIcon(0, make_icon("image", PINK if entry.name.lower().endswith((".png",)) else CYAN, 16))
             item.setData(0, Qt.ItemDataRole.UserRole, entry)
             item.setTextAlignment(2, int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter))

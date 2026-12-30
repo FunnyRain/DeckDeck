@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 
 from steamdeck_manager.core import ProcessInfo, ProcessManager
 
+from ..i18n import tr
 from .common import format_clock, plural_ru, shorten_text
 from .theme import CYAN, DANGER, MUTED, TEXT, TEXT2, WARNING
 from .widgets import (
@@ -393,11 +394,11 @@ class ProcessesPage(QWidget):
         shown = len(visible)
         parts = []
         if shown != total:
-            parts.append(f"Показано: {shown} из {total}")
+            parts.append(tr(f"Показано: {shown} из {total}"))
         else:
-            parts.append(f"Процессов: {total} {plural_ru(total, 'процесс', 'процесса', 'процессов')}")
+            parts.append(tr(f"Процессов: {total} {plural_ru(total, 'процесс', 'процесса', 'процессов')}"))
         parts.append(f"CPU: {cpu_total:.0f}%")
-        parts.append(f"обновлено {time.strftime('%H:%M:%S')}")
+        parts.append(tr(f"обновлено {time.strftime('%H:%M:%S')}"))
         self.summary.setText("  ·  ".join(parts))
 
     def _selected_pid(self) -> Optional[int]:

@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | `banner.png` | Баннер проекта для README | Сгенерирован для проекта DeckDeck |
 | `preview.png` | Превью интерфейса приложения | Сгенерирован для проекта DeckDeck |
+| `icon.png` | Иконка приложения для сайта GitHub Pages | Копия `assets/icon.png` |
 | `flag-ru.png` | Флаг России (72×72) | [Twemoji](https://github.com/jdecked/twemoji), CC-BY 4.0 |
 | `flag-gb.png` | Флаг Великобритании (72×72) | [Twemoji](https://github.com/jdecked/twemoji), CC-BY 4.0 |
 
@@ -21,6 +22,7 @@ DeckDeck documentation graphics:
 | --- | --- | --- |
 | `banner.png` | Project banner for the README | Generated for DeckDeck |
 | `preview.png` | Application UI preview | Generated for DeckDeck |
+| `icon.png` | Application icon for the GitHub Pages site | Copy of `assets/icon.png` |
 | `flag-ru.png` | Flag of Russia (72×72) | [Twemoji](https://github.com/jdecked/twemoji), CC-BY 4.0 |
 | `flag-gb.png` | Flag of the United Kingdom (72×72) | [Twemoji](https://github.com/jdecked/twemoji), CC-BY 4.0 |
 

@@ -34,6 +34,9 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed ^
     --add-data "assets;assets" ^
     --collect-submodules steamdeck_manager ^
     --collect-submodules paramiko ^
+    --exclude-module steamdeck_manager.tests ^
+    --exclude-module cv2 ^
+    --exclude-module numpy ^
     --hidden-import PySide6.QtSvg ^
     run.py
 if errorlevel 1 (

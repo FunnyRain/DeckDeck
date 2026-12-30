@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 
 from steamdeck_manager.core import DeckSSH, RemoteInput, ScreenStreamer
 
+from ..i18n import tr
 from .common import ensure_dir, screenshots_dir, shorten_text
 from .gamepad_panel import GamepadPanel
 from .theme import (
@@ -287,7 +288,7 @@ class ScreenPreview(QWidget):
         p.drawText(
             QRectF(rect.left() + 16, cy - 20.0, w - 32, 26.0),
             Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop,
-            self._placeholder_title,
+            tr(self._placeholder_title),
         )
         if self._placeholder_hint:
             p.setFont(font(12, 500))
@@ -295,7 +296,7 @@ class ScreenPreview(QWidget):
             p.drawText(
                 QRectF(rect.left() + 24, cy + 12.0, w - 48, 44.0),
                 int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap),
-                self._placeholder_hint,
+                tr(self._placeholder_hint),
             )
 
     # ------------------------------------------------------------------ мышь (Desktop Mode)

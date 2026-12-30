@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from steamdeck_manager.core import CommandResult, Snippet, SnippetStore, DeckSSHError
 
+from ..i18n import tr
 from .common import shorten_text
 from .terminal import PtyTerminalWidget
 from .theme import (
@@ -318,7 +319,7 @@ class CommandsPage(QWidget):
             self.chk_auto_sudo.setChecked(False)
             self.chk_auto_sudo.setToolTip("Пароль подключения не задан (вход по ключу) — используйте кнопку «Ввести sudo-пароль»")
         self.target_chip.set_state(self.host.current_target(), dot=True, color="#22C55E")
-        self._append_terminal(f"[подключено] {self.host.current_target()} · домашний каталог {home}\n", TERM_SYS)
+        self._append_terminal(tr(f"[подключено] {self.host.current_target()} · домашний каталог {home}\n"), TERM_SYS)
         self._update_quick_enabled()
         self._update_pty_controls()
         if self.mode_stack.currentIndex() == 1 and self.isVisible():
@@ -330,7 +331,7 @@ class CommandsPage(QWidget):
         self._pty_opening = False
         self._pty_user_stopped = False
         self.target_chip.set_state("Не подключено", dot=True, color=TEXT2)
-        self._append_terminal("[отключено]\n", TERM_SYS)
+        self._append_terminal(tr("[отключено]\n"), TERM_SYS)
         self._update_quick_enabled()
         self._update_pty_controls()
 
@@ -364,7 +365,10 @@ class CommandsPage(QWidget):
     # ================================================================== быстрые команды
     def _init_terminal_hint(self) -> None:
         self._append_terminal(
-            "Вывод команд появится здесь.\nПодключитесь к Steam Deck и введите команду — или выберите быструю.\n\n",
+            tr(
+                "Вывод команд появится здесь.\n"
+                "Подключитесь к Steam Deck и введите команду — или выберите быструю.\n\n"
+            ),
             TERM_SYS,
         )
         self._terminal_needs_clear = True
@@ -433,7 +437,7 @@ class CommandsPage(QWidget):
     def _on_command_done(self, cmd: str, result: Optional[CommandResult], error: Optional[str]) -> None:
         self._cmd_running = False
         if error is not None or result is None:
-            self._append_terminal(f"Ошибка выполнения: {error or 'нет результата'}\n\n", TERM_STDERR)
+            self._append_terminal(tr(f"Ошибка выполнения: {error or 'нет результата'}\n\n"), TERM_STDERR)
             self.host.set_status(f"Команда не выполнена: {shorten_text(cmd, 52)}", "error")
         else:
             out = (result.stdout or "").replace("\r\n", "\n").rstrip("\n")
@@ -443,7 +447,7 @@ class CommandsPage(QWidget):
             if err:
                 self._append_terminal(err + "\n", TERM_STDERR)
             code_color = TERM_CODE if result.exit_code == 0 else TERM_STDERR
-            self._append_terminal(f"[код возврата {result.exit_code}]\n\n", code_color)
+            self._append_terminal(tr(f"[код возврата {result.exit_code}]\n\n"), code_color)
             self.host.set_status(
                 f"Команда выполнена (код {result.exit_code}): {shorten_text(cmd, 52)}",
                 "ok" if result.exit_code == 0 else "warn",

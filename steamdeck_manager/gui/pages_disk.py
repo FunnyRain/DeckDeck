@@ -23,6 +23,7 @@ from steamdeck_manager.core import (
     list_storage_devices,
 )
 
+from ..i18n import tr
 from .common import format_size, shorten_text
 from .storage_widgets import (
     device_display_name,
@@ -859,9 +860,9 @@ class DiskPage(QWidget):
             parts = [f"{format_size(used)} / {format_size(size)}" if mounted else format_size(size)]
         else:
             parts = ["размер неизвестен"]
-        parts.append(f"свободно {format_size(free)}" if mounted else "свободно —")
+        parts.append(tr(f"свободно {format_size(free)}") if mounted else tr("свободно —"))
         if fstype:
-            parts.append(f"ФС {fstype}")
+            parts.append(tr(f"ФС {fstype}"))
         meta_text = " · ".join(parts)
         meta_label = make_label(meta_text, 12, 500, TEXT2)
         meta_label.setToolTip(meta_text)
@@ -873,7 +874,7 @@ class DiskPage(QWidget):
         # --- строка 3: точка монтирования + игры на носителе
         l3 = QHBoxLayout()
         l3.setSpacing(8)
-        mp_text = f"Точка монтирования: {mountpoint}" if mounted else "Точка монтирования: —"
+        mp_text = tr(f"Точка монтирования: {mountpoint}") if mounted else tr("Точка монтирования: —")
         mp_label = make_label(shorten_text(mp_text, 58), 11, 500, MUTED, mono=True)
         mp_label.setToolTip(mp_text)
         mp_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
