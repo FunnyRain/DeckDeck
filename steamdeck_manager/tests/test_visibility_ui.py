@@ -31,69 +31,47 @@ from steamdeck_manager.gui.widgets import (
 
 
 class CaptionFitLogicTests(unittest.TestCase):
-    """Чистая логика подбора кегля/интервала/отступа (без Qt)."""
+    """Чистая логика подбора подписи MetricTile (минимум 11 px, перенос на 2 строки)."""
 
-    def test_default_fits_keeps_largest_size_and_spacing(self) -> None:
+    def test_default_fits_keeps_largest_size(self) -> None:
         plan = choose_metric_caption_fit(200.0, lambda size, spacing: 50.0)
-        self.assertEqual(plan, (10.0, 0.9, CAPTION_INDENT, True))
+        self.assertEqual(plan, (11.0, 0.6, CAPTION_INDENT, True))
 
-    def test_reduces_spacing_before_font_size(self) -> None:
+    def test_reduces_spacing_before_wrapping(self) -> None:
         calls = []
 
         def measure(size: float, spacing: float) -> float:
             calls.append((size, spacing))
-            # 10/0.9 и 10/0.6 не влезают (доступно 118-33-10 = 75 px), 10/0.3 — влезает.
-            if size == 10.0 and spacing >= 0.6:
+            if spacing >= 0.6:
                 return 80.0
-            if size == 10.0 and spacing == 0.3:
+            if spacing == 0.3:
                 return 74.0
-            return 79.0
-
-        plan = choose_metric_caption_fit(118.0, measure)
-        self.assertEqual(plan, (10.0, 0.3, CAPTION_INDENT, True))
-        self.assertEqual(calls[:3], [(10.0, 0.9), (10.0, 0.6), (10.0, 0.3)])
-
-    def test_reduces_font_size_when_all_spacings_fail(self) -> None:
-        calls = []
-
-        def measure(size: float, spacing: float) -> float:
-            calls.append((size, spacing))
-            if size >= 10.0:
-                return 80.0  # не влезает в 75 px ни с каким интервалом
-            if size == 9.0 and spacing > 0.6:
-                return 78.0
             return 70.0
 
         plan = choose_metric_caption_fit(118.0, measure)
-        self.assertEqual(plan, (9.0, 0.6, CAPTION_INDENT, True))
-        # сначала перебраны все интервалы для 10 px, затем 9 px с 0.9 -> 0.6
-        self.assertEqual(
-            calls[:6],
-            [(10.0, 0.9), (10.0, 0.6), (10.0, 0.3), (10.0, 0.0), (9.0, 0.9), (9.0, 0.6)],
-        )
+        self.assertEqual(plan, (11.0, 0.3, CAPTION_INDENT, True))
+        self.assertEqual(calls[:3], [(11.0, 0.6), (11.0, 0.3)])
 
-    def test_compact_indent_used_only_as_last_resort(self) -> None:
-        # доступно при отступе 33: 75 px, при компактном 31: 77 px
-        plan = choose_metric_caption_fit(118.0, lambda size, spacing: 76.0)
-        self.assertEqual(plan, (10.0, 0.9, CAPTION_COMPACT_INDENT, True))
-        # если хватает обычного отступа — компактный не используется
-        plan2 = choose_metric_caption_fit(118.0, lambda size, spacing: 75.0)
-        self.assertEqual(plan2, (10.0, 0.9, CAPTION_INDENT, True))
-
-    def test_prefers_smaller_font_at_normal_indent_over_compact_indent(self) -> None:
-        def measure(size: float, spacing: float) -> float:
-            if size >= 10.0:
-                return 76.0  # при 33 не влезает (75), при 31 влезло бы (77)
-            return 74.0  # 9 px влезает при обычном отступе 33
-
-        plan = choose_metric_caption_fit(118.0, measure)
-        self.assertEqual(plan, (9.0, 0.9, CAPTION_INDENT, True))
-
-    def test_ellipsis_fallback_when_nothing_fits(self) -> None:
+    def test_wrap_fallback_when_nothing_fits(self) -> None:
         plan = choose_metric_caption_fit(118.0, lambda size, spacing: 500.0)
         self.assertEqual(plan, (CAPTION_MIN_SIZE, 0.0, CAPTION_COMPACT_INDENT, False))
+        self.assertEqual(CAPTION_MIN_SIZE, 11.0)
         self.assertEqual(CAPTION_MIN_SIZE, min(CAPTION_SIZES))
         self.assertEqual(CAPTION_RIGHT_PAD, 10.0)
+
+    def test_compact_indent_used_only_as_last_resort(self) -> None:
+        plan = choose_metric_caption_fit(118.0, lambda size, spacing: 76.0)
+        self.assertEqual(plan, (11.0, 0.6, CAPTION_COMPACT_INDENT, True))
+        plan2 = choose_metric_caption_fit(118.0, lambda size, spacing: 75.0)
+        self.assertEqual(plan2, (11.0, 0.6, CAPTION_INDENT, True))
+
+    def test_measure_exception_treated_as_not_fitting(self) -> None:
+        def measure(size, spacing):
+            raise RuntimeError("no font")
+
+        plan = choose_metric_caption_fit(118.0, measure)
+        self.assertFalse(plan[3])
+        self.assertEqual(plan[0], CAPTION_MIN_SIZE)
 
     def test_tiny_width_is_safe(self) -> None:
         for width in (0.0, 1.0, 20.0, -50.0):
@@ -106,80 +84,27 @@ class CaptionFitLogicTests(unittest.TestCase):
                 self.assertEqual(plan[0], CAPTION_MIN_SIZE)
                 self.assertEqual(called, [])
 
-    def test_measure_exception_treated_as_not_fitting(self) -> None:
-        def measure(size: float, spacing: float) -> float:
-            if size >= 10.0:
-                raise RuntimeError("no font")
-            return 50.0
-
-        plan = choose_metric_caption_fit(118.0, measure)
-        self.assertEqual(plan, (9.0, 0.9, CAPTION_INDENT, True))
-
-    def test_realistic_active_today_widths(self) -> None:
-        # Пропорциональная модель ширины «АКТИВНЫ СЕГОДНЯ» (15 символов, 14 интервалов):
-        # при 10 px и spacing=0 ширина ~99.1 px (Segoe UI 10 px Bold на Windows 11).
-        text = "АКТИВНЫ СЕГОДНЯ"
-        base_per_px = 99.1 / 10.0
-
-        def measure(size: float, spacing: float) -> float:
-            return base_per_px * size + (len(text) - 1) * spacing
-
-        # Плитка 136 px (StatsDialog при card.minimumWidth=620): подпись целиком видна
-        # уменьшенным кеглем 9 px без эллипсиса.
-        size, spacing, indent, fits = choose_metric_caption_fit(136.0, measure)
-        self.assertTrue(fits)
-        self.assertEqual(size, 9.0)
-        self.assertEqual(spacing, 0.0)
-        self.assertEqual(indent, CAPTION_INDENT)
-        self.assertLessEqual(measure(size, spacing), 136.0 - indent - CAPTION_RIGHT_PAD)
-
-        # Плитка 151 px (StatsDialog по умолчанию): 10 px с чуть уменьшенным интервалом.
-        size, spacing, indent, fits = choose_metric_caption_fit(151.0, measure)
-        self.assertTrue(fits)
-        self.assertEqual(size, 10.0)
-        self.assertEqual(spacing, 0.6)
-        self.assertLessEqual(measure(size, spacing), 151.0 - indent - CAPTION_RIGHT_PAD)
-
-        # Ширина 118 px: даже 8 px не помещается — только эллипсис (fits=False).
-        plan = choose_metric_caption_fit(118.0, measure)
-        self.assertFalse(plan[3])
-        self.assertEqual(plan[0], 8.0)
-        self.assertEqual(plan[1], 0.0)
-
-    def test_realistic_deck_connections_widths(self) -> None:
-        # «ПОДКЛЮЧЕНИЙ К DECK» (18 символов, 17 интервалов): ~121.1 px при 10 px/spacing=0.
+    def test_realistic_widths_property(self) -> None:
         text = "ПОДКЛЮЧЕНИЙ К DECK"
         base_per_px = 121.1 / 10.0
 
         def measure(size: float, spacing: float) -> float:
             return base_per_px * size + (len(text) - 1) * spacing
 
-        # Нижний ряд StatsDialog при минимальной ширине: плитка ~175 px.
-        size, spacing, indent, fits = choose_metric_caption_fit(175.0, measure)
-        self.assertTrue(fits)
-        self.assertEqual(size, 10.0)
-        self.assertEqual(spacing, 0.6)
-        self.assertLessEqual(measure(size, spacing), 175.0 - indent - CAPTION_RIGHT_PAD)
-
-        # Стандартная плитка 151 px: подпись всё ещё помещается целиком,
-        # пусть и минимальным кеглем (8 px) с уменьшенным интервалом.
-        size, spacing, indent, fits = choose_metric_caption_fit(151.0, measure)
-        self.assertTrue(fits)
-        self.assertEqual(indent, CAPTION_INDENT)
-        self.assertGreaterEqual(size, 8.0)
-        self.assertLessEqual(measure(size, spacing), 151.0 - indent - CAPTION_RIGHT_PAD)
-
-        # При 136 px (узкая плитка) и этой длинной подписи — только эллипсис.
-        plan = choose_metric_caption_fit(136.0, measure)
-        self.assertFalse(plan[3])
-        self.assertEqual(plan[0], 8.0)
+        for width in (118.0, 136.0, 151.0, 175.0, 240.0):
+            with self.subTest(width=width):
+                size, spacing, indent, fits = choose_metric_caption_fit(width, measure)
+                self.assertGreaterEqual(size, CAPTION_MIN_SIZE)
+                if fits:
+                    self.assertLessEqual(measure(size, spacing), width - indent - CAPTION_RIGHT_PAD + 1e-6)
+                else:
+                    self.assertEqual((size, spacing, indent), (11.0, 0.0, CAPTION_COMPACT_INDENT))
 
     def test_constants_ladder(self) -> None:
-        self.assertEqual(CAPTION_SIZES, (10.0, 9.0, 8.0))
-        self.assertEqual(CAPTION_SPACINGS, (0.9, 0.6, 0.3, 0.0))
+        self.assertEqual(CAPTION_SIZES, (11.0,))
+        self.assertEqual(CAPTION_SPACINGS, (0.6, 0.3, 0.0))
         self.assertEqual(CAPTION_INDENT, 33.0)
         self.assertEqual(CAPTION_COMPACT_INDENT, 31.0)
-        # правый отступ не меньше 8–10 px
         self.assertGreaterEqual(CAPTION_RIGHT_PAD, 8.0)
 
 
@@ -294,7 +219,7 @@ class MetricTileWidgetTests(unittest.TestCase):
         tile = widgets_mod.MetricTile("activity", "#22D3EE", "АКТИВНЫ СЕГОДНЯ")
         tile.resize(240, 70)
         wide = tile._caption_plan(i18n.tr("АКТИВНЫ СЕГОДНЯ"))
-        self.assertEqual(wide[0], 10.0)
+        self.assertEqual(wide[0], 11.0)
         self.assertTrue(wide[3])
         tile.resize(118, 70)
         narrow = tile._caption_plan(i18n.tr("АКТИВНЫ СЕГОДНЯ"))
@@ -428,6 +353,103 @@ class BatteryPollAndUpdateFlowTests(unittest.TestCase):
         dlg2._on_done("C:/tmp/DeckDeck-Setup-4.5.0.exe")
         self.assertEqual(seen, [])
 
+    def test_update_dialog_portable_flow(self) -> None:
+        from steamdeck_manager import updater
+        from steamdeck_manager.gui.update_dialog import UpdateDialog
+
+        release = updater.ReleaseInfo(
+            version="4.5.0",
+            tag="v4.5.0",
+            name="DeckDeck 4.5.0",
+            installer_name="DeckDeck-Setup-4.5.0.exe",
+            installer_url="https://example.com/DeckDeck-Setup-4.5.0.exe",
+            portable_url="https://example.com/SteamDeckManager.exe",
+        )
+        seen: list[str] = []
+        calls: list[tuple[str, str]] = []
+        dlg = UpdateDialog(
+            None,
+            release,
+            portable=True,
+            target_exe=r"C:\Apps\SteamDeckManager.exe",
+            launcher=lambda path, target: (calls.append((path, target)) or True),
+        )
+        self.addCleanup(dlg.deleteLater)
+        dlg.installer_launched.connect(seen.append)
+        dlg._on_done(r"C:\Temp\SteamDeckManager.exe.new")
+        self.assertEqual(seen, [r"C:\Temp\SteamDeckManager.exe.new"])
+        self.assertEqual(calls, [(r"C:\Temp\SteamDeckManager.exe.new", r"C:\Apps\SteamDeckManager.exe")])
+        self.assertEqual(dlg.btn_install.text(), "Обновление запущено")
+        self.assertIn("перезапустится", dlg.status_label.text())
+
+        dlg2 = UpdateDialog(
+            None, release, portable=True, launcher=lambda path, target: False
+        )
+        self.addCleanup(dlg2.deleteLater)
+        dlg2.installer_launched.connect(seen.append)
+        dlg2._on_done(r"C:\Temp\SteamDeckManager.exe.new")
+        self.assertEqual(len(seen), 1)
+        self.assertTrue(dlg2.btn_install.isEnabled())
+        self.assertIn("Не удалось запустить обновление", dlg2.status_label.text())
+
+        # без portable_url кнопка отключена
+        no_portable = updater.ReleaseInfo(
+            version="4.5.0",
+            tag="v4.5.0",
+            installer_url="https://example.com/DeckDeck-Setup-4.5.0.exe",
+        )
+        dlg3 = UpdateDialog(None, no_portable, portable=True)
+        self.addCleanup(dlg3.deleteLater)
+        self.assertFalse(dlg3.btn_install.isEnabled())
+        # релиз только с portable-сборкой (без установщика) — кнопка активна
+        portable_only = updater.ReleaseInfo(
+            version="4.5.0",
+            tag="v4.5.0",
+            portable_url="https://example.com/SteamDeckManager.exe",
+        )
+        dlg4 = UpdateDialog(None, portable_only, portable=True)
+        self.addCleanup(dlg4.deleteLater)
+        self.assertTrue(dlg4.btn_install.isEnabled())
+        dlg4._on_done(None)
+        self.assertTrue(dlg4.btn_install.isEnabled())
+
+    def test_update_dialog_portable_uses_download_portable_update(self) -> None:
+        from steamdeck_manager import updater
+        from steamdeck_manager.gui import update_dialog as ud_mod
+
+        release = updater.ReleaseInfo(
+            version="4.5.0",
+            tag="v4.5.0",
+            portable_url="https://example.com/SteamDeckManager.exe",
+        )
+        downloaded = []
+        launched = []
+
+        def fake_download(rel, **kw):
+            downloaded.append(rel)
+            return "C:/tmp/new.exe"
+
+        dlg = ud_mod.UpdateDialog(
+            None,
+            release,
+            portable=True,
+            launcher=lambda path, target: (launched.append((path, target)) or True),
+        )
+        self.addCleanup(dlg.deleteLater)
+        with mock.patch.object(ud_mod.updater_mod, "download_portable_update", side_effect=fake_download), \
+                mock.patch.object(ud_mod.updater_mod, "download_update", side_effect=AssertionError("installer path")):
+            dlg.start_download()
+            worker = dlg._thread
+            if worker is not None:
+                worker.join(timeout=5)
+            for _ in range(100):
+                self.app.processEvents()
+                if not dlg._downloading and launched:
+                    break
+        self.assertEqual(len(downloaded), 1)
+        self.assertEqual(len(launched), 1)
+        self.assertEqual(launched[0][0], "C:/tmp/new.exe")
+
     def test_on_installer_launched_closes_dialog_window_and_quits(self) -> None:
         order: list[str] = []
         host = types.SimpleNamespace(
@@ -496,6 +518,187 @@ class MultiSourceFpsHelpersTests(unittest.TestCase):
         self.assertEqual(self.gpd._source_title(legacy), "ShareDeck")
         self.assertEqual(self.gpd._source_label("steamdeckhq"), "SteamDeckHQ")
         self.assertEqual(self.gpd._source_label(""), "Deck Verified")
+
+    def test_fps_bucket_and_community_target(self) -> None:
+        bucket = self.gpd._fps_bucket
+        self.assertEqual(bucket("60+ FPS"), "60")
+        self.assertEqual(bucket("60 FPS"), "60")
+        self.assertEqual(bucket("90 Hz"), "60")
+        self.assertEqual(bucket("40–49 FPS"), "40")
+        self.assertEqual(bucket("40-59 FPS"), "40")
+        self.assertEqual(bucket("30 FPS"), "30")
+        self.assertEqual(bucket("27 FPS"), "lt30")
+        self.assertEqual(bucket(""), "other")
+        self.assertEqual(bucket("N/A"), "other")
+        reports = [
+            self._rep(1, "sharedeck", "40 FPS"),
+            self._rep(2, "sharedeck", "40 FPS"),
+            self._rep(3, "steamdeckhq", "30 FPS"),
+            self._rep(4, "steamfps", ""),
+        ]
+        self.assertEqual(self.gpd._community_target_text(reports), "40 FPS")
+        self.assertEqual(self.gpd._community_target_text([]), "")
+
+
+class _FakePerfHost:
+    connected = False
+
+    def __init__(self) -> None:
+        self.remote_calls = []
+
+    def spawn(self, fn, name):
+        return None
+
+    def ui_post(self, fn):
+        fn()
+
+    def run_remote(self, name, fn, on_ok=None, on_err=None, **kwargs):
+        self.remote_calls.append((name, fn, on_ok, on_err))
+
+    def msg_error(self, *a):
+        pass
+
+    def set_status(self, *a):
+        pass
+
+    def notify(self, *a):
+        pass
+
+    def confirm(self, *a):
+        return True
+
+
+class GamePerfDialogBehaviourTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        try:
+            from PySide6.QtWidgets import QApplication
+        except Exception as exc:  # pragma: no cover
+            raise unittest.SkipTest(f"PySide6 недоступен: {exc}")
+        cls.app = QApplication.instance() or QApplication(["deckdeck-visibility-test"])
+        from steamdeck_manager.gui.game_perf_dialog import GamePerfDialog
+
+        cls.dialog_cls = GamePerfDialog
+
+    def test_stale_load_ignored_and_error_resets_filters(self) -> None:
+        import tempfile
+        from steamdeck_manager.core import DVGame, DVReport, SettingsStore
+
+        game = types.SimpleNamespace(
+            appid="1222680", name="Heat", full_path="", library_path="", is_non_steam=False
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            dlg = self.dialog_cls(
+                None,
+                _FakePerfHost(),
+                game,
+                settings=SettingsStore(os.path.join(tmp, "settings.json")),
+                fps_store=types.SimpleNamespace(summary=lambda appid: {}),
+            )
+            self.addCleanup(dlg.deleteLater)
+            seq1 = dlg._dv_seq
+            dlg._dv_loading = True
+            dlg._load_dv(force=True)
+            self.assertGreater(dlg._dv_seq, seq1)
+            seq2 = dlg._dv_seq
+            reports = [
+                DVReport(
+                    report_id=1, title="x", url="u", device="Valve Steam Deck",
+                    target_fps="40 FPS", source="sharedeck",
+                )
+            ]
+            # устаревший ответ (старый seq) игнорируется, загрузка не сбрасывается
+            dlg._on_dv(seq1, DVGame(appid="1222680", reports=reports), "")
+            self.assertEqual(dlg._dv_reports, [])
+            self.assertTrue(dlg._dv_loading)
+            dlg._on_dv(seq2, DVGame(appid="1222680", reports=reports, sources=["sharedeck"]), "")
+            self.assertEqual(len(dlg._dv_reports), 1)
+            self.assertFalse(dlg._dv_loading)
+            self.assertTrue(dlg.dv_source_filter.isEnabled())
+            # ошибка загрузки сбрасывает фильтры и строку сравнения
+            dlg._on_dv(dlg._dv_seq, None, "network down")
+            self.assertFalse(dlg.dv_source_filter.isEnabled())
+            self.assertFalse(dlg.dv_fps_filter.isEnabled())
+            self.assertNotIn("цель сообщества", dlg.dv_compare_label.text())
+            self.assertIn("Не удалось загрузить", dlg.dv_placeholder.text())
+
+
+class SteamAppIdMappingUiTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        try:
+            from PySide6.QtWidgets import QApplication
+        except Exception as exc:  # pragma: no cover
+            raise unittest.SkipTest(f"PySide6 недоступен: {exc}")
+        cls.app = QApplication.instance() or QApplication(["deckdeck-visibility-test"])
+        from steamdeck_manager.gui import pages_games as pg
+
+        cls.pg = pg
+
+    def test_mapping_details_and_reset(self) -> None:
+        import tempfile
+        from PySide6.QtWidgets import QLabel, QPushButton, QWidget
+        from steamdeck_manager.core import SteamGame
+        from steamdeck_manager.core.appid_map import get_steam_appid, set_steam_appid
+        from steamdeck_manager.core.settings import SettingsStore
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = SettingsStore(os.path.join(tmp, "settings.json"))
+            game = SteamGame(
+                appid="3322524024", name="Mixtape", installdir="", library_path="",
+                full_path="", size_bytes=0, last_updated=0, last_played=0, buildid="",
+                is_tool=False, is_non_steam=True,
+            )
+            page = types.SimpleNamespace(
+                _detail_game=game,
+                _settings=store,
+                d_steam_map=QLabel(),
+                d_steam_kind=QLabel(),
+                btn_appid_map=QPushButton(),
+                btn_appid_reset=QPushButton(),
+                appid_map_box=QWidget(),
+                _detail_row_captions={"Steam AppID": QLabel()},
+                host=types.SimpleNamespace(msg_warn=mock.Mock(), set_status=mock.Mock()),
+                _update_details=mock.Mock(),
+            )
+            for name in (
+                "_set_steam_map_visible",
+                "_update_steam_map_details",
+                "_open_appid_dialog",
+                "_reset_appid_map",
+            ):
+                setattr(page, name, types.MethodType(getattr(self.pg.GamesPage, name), page))
+
+            page._update_steam_map_details(game)
+            self.assertEqual(page.d_steam_map.text(), "не указан")
+            self.assertTrue(page.d_steam_kind.isHidden())
+            self.assertTrue(page.btn_appid_reset.isHidden())
+            self.assertIn("Указать Steam AppID", page.btn_appid_map.text())
+
+            # некорректный ввод -> повторный запрос, затем корректный
+            with mock.patch.object(self.pg, "_ask_text", side_effect=["abc", "2582320"]) as ask:
+                page._open_appid_dialog()
+            self.assertEqual(ask.call_count, 2)
+            self.assertIn("Некорректный Steam AppID", ask.call_args_list[1][0][2])
+            self.assertEqual(get_steam_appid("3322524024", store), ("2582320", True))
+            page._update_details.assert_called_once_with(game)
+
+            page._update_steam_map_details(game)
+            self.assertEqual(page.d_steam_map.text(), "2582320")
+            self.assertEqual(page.d_steam_kind.text(), "вручную")
+            self.assertFalse(page.d_steam_kind.isHidden())
+            self.assertFalse(page.btn_appid_reset.isHidden())
+            self.assertEqual(page.btn_appid_map.text(), "Изменить")
+
+            # сброс пустым вводом
+            with mock.patch.object(self.pg, "_ask_text", return_value=""):
+                page._open_appid_dialog()
+            self.assertEqual(get_steam_appid("3322524024", store), ("", False))
+            # отмена диалога ничего не меняет
+            set_steam_appid("3322524024", "2582320", manual=True, settings=store)
+            with mock.patch.object(self.pg, "_ask_text", return_value=None):
+                page._open_appid_dialog()
+            self.assertEqual(get_steam_appid("3322524024", store), ("2582320", True))
 
 
 if __name__ == "__main__":

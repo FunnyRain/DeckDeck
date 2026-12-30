@@ -19,8 +19,23 @@ from typing import Callable, Optional
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QDialog, QFrame, QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QComboBox,
+    QDialog,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
 
+from steamdeck_manager.core.appid_map import (
+    clear_steam_appid,
+    get_steam_appid,
+    normalize_steam_appid,
+    set_steam_appid,
+)
 from steamdeck_manager.core import (
     CommunityPreset,
     DVGame,
@@ -37,6 +52,7 @@ from steamdeck_manager.core import (
     apply_ue_values,
     backup_path_for,
     build_community_presets,
+    clear_community_cache,
     community_reports_all,
     find_game_settings,
     game_process_running,
@@ -49,11 +65,21 @@ from steamdeck_manager.core import (
     ue_presets,
 )
 
-from ..i18n import tr
+from ..i18n import current_language, tr
 from .common import format_mtime, plural_ru, shorten_text
+from .dialogs import ask_text as _ask_text
 from .msgbox import GlassDialog, make_close_button
 from .theme import CYAN, DANGER, MUTED, SUCCESS, TEXT, TEXT2, VIOLET, WARNING, mix, qcolor
-from .widgets import IconBadge, StatusChip, Tile, make_button, make_icon, make_label, wrap_scroll
+from .widgets import (
+    ComboBox,
+    IconBadge,
+    StatusChip,
+    Tile,
+    make_button,
+    make_icon,
+    make_label,
+    wrap_scroll,
+)
 
 # безрамочный стеклянный каркас: контент 680×640 (минимум 620×560) + поля под тень
 PERF_MARGIN = 12
@@ -112,6 +138,15 @@ NO_REPORTS_TEXT = (
 NO_REPORTS_SHORTCUT_TEXT = (
     "Это ярлык Non-Steam: не удалось сопоставить его с игрой в Steam, поэтому "
     "отчёты сообщества (Deck Verified, ShareDeck, SteamDeckHQ, SteamFPS) недоступны."
+)
+NO_FILTERED_REPORTS_TEXT = "Нет отчётов с выбранным фильтром."
+DV_FPS_BUCKETS = (
+    ("all", "Любой FPS"),
+    ("60", "60+ FPS"),
+    ("40", "40–59 FPS"),
+    ("30", "30–39 FPS"),
+    ("lt30", "До 30 FPS"),
+    ("other", "Другое"),
 )
 
 # --- пресеты из отчётов сообщества (v4.2.0)
@@ -197,6 +232,60 @@ def _report_source_counts(reports) -> dict[str, int]:
         src = _norm_source(getattr(report, "source", ""))
         counts[src] = counts.get(src, 0) + 1
     return counts
+
+
+def _fps_bucket(target) -> str:
+    """Корзина целевого FPS отчёта: 60+ / 40–59 / 30–39 / до 30 / другое."""
+    text = str(target or "").strip()
+    if not text:
+        return "other"
+    parsed = None
+    try:
+        parsed = parse_target_fps(text)
+    except Exception:  # noqa: BLE001
+        parsed = None
+    if parsed is not None:
+        low = _to_float(parsed[0], 0.0)
+        if low >= 60:
+            return "60"
+        if low >= 40:
+            return "40"
+        if low >= 30:
+            return "30"
+        return "lt30"
+    import re as _re
+
+    match = _re.search(r"\d+(?:[.,]\d+)?", text)
+    if match:
+        try:
+            value = float(match.group(0).replace(",", "."))
+        except ValueError:
+            return "other"
+        if value >= 60:
+            return "60"
+        if value >= 40:
+            return "40"
+        if value >= 30:
+            return "30"
+        return "lt30"
+    return "other"
+
+
+def _community_target_text(reports) -> str:
+    """Самая частая цель FPS среди отчётов сообщества (или пусто)."""
+    counts: dict[str, int] = {}
+    order: list[str] = []
+    for report in reports or []:
+        target = str(getattr(report, "target_fps", "") or "").strip()
+        if not target:
+            continue
+        if target not in counts:
+            order.append(target)
+            counts[target] = 0
+        counts[target] += 1
+    if not order:
+        return ""
+    return max(order, key=lambda t: (counts[t], -order.index(t)))
 
 
 def _select_reports(reports, limit: int = MAX_REPORTS) -> list:
@@ -662,8 +751,13 @@ class PresetDiffDialog(GlassDialog):
     def keyPressEvent(self, event) -> None:
         key = event.key()
         if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-            if self.can_apply():
-                self.accept()
+            # Применяем только когда фокус именно на «Применить»: Enter на «Отмене»
+            # или другом элементе не должен менять файл настроек.
+            if self.btn_apply.hasFocus():
+                if self.can_apply():
+                    self.accept()
+            elif self.btn_cancel.hasFocus():
+                self.reject()
             event.accept()
             return
         if key == Qt.Key.Key_Escape:
@@ -713,6 +807,17 @@ class GamePerfDialog(GlassDialog):
         self._is_non_steam = bool(getattr(game, "is_non_steam", False)) or (
             self._appid.isdigit() and int(self._appid) >= 2 ** 31
         )
+        mapped_appid, mapped_manual = ("", False)
+        if self._is_non_steam:
+            try:
+                mapped_appid, mapped_manual = get_steam_appid(
+                    self._appid, settings
+                )
+            except Exception:  # noqa: BLE001
+                mapped_appid, mapped_manual = ("", False)
+        self._steam_appid = mapped_appid
+        self._mapping_manual = bool(mapped_manual)
+        self._resolved_appid = mapped_appid
         self._library_path = str(getattr(game, "library_path", "") or "")
         self._settings_store = settings
         self._fps_store = fps_store
@@ -740,6 +845,7 @@ class GamePerfDialog(GlassDialog):
         self._fps_summary: dict = {}
         self._my_preset_rows: list[str] = []
         self._dv_other_text = ""
+        self._dv_all_reports: list = []
 
         self.setWindowTitle(f"FPS и настройки — {self._game_name}")
         self.set_content_minimum(PERF_MIN_W, PERF_MIN_H)
@@ -759,10 +865,10 @@ class GamePerfDialog(GlassDialog):
         self.title_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.title_label.setToolTip(full_title)
         hcol.addWidget(self.title_label)
-        self.subtitle = make_label(
-            f"AppID {self._appid} · отчёты Steam Deck, ваши замеры и пресеты настроек", 11, 600, MUTED
-        )
+        subtitle_text = f"AppID {self._appid} · отчёты Steam Deck, ваши замеры и пресеты настроек"
+        self.subtitle = make_label(subtitle_text, 11, 600, TEXT2)
         self.subtitle.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.subtitle.setToolTip(subtitle_text)
         hcol.addWidget(self.subtitle)
         head.addLayout(hcol, 1)
         self.close_btn = make_close_button(self.card)
@@ -777,21 +883,96 @@ class GamePerfDialog(GlassDialog):
         v.setContentsMargins(0, 0, 4, 0)
         v.setSpacing(8)
 
-        # ===== Блок 1: Ожидаемый FPS (Deck Verified)
+        # ===== Блок 1: Ожидаемый FPS (Deck Verified, ShareDeck, SteamDeckHQ, SteamFPS)
         dv_tile = Tile(padding=(12, 10, 12, 10), radius=12)
         dhead = QHBoxLayout()
         dhead.setSpacing(8)
         dhead.addWidget(make_label("Ожидаемый FPS (сообщество Steam Deck)", 13, 600, TEXT))
-        self.dv_count_label = make_label("", 11, 600, MUTED)
-        dhead.addWidget(self.dv_count_label)
-        dhead.addStretch(1)
+        self.dv_count_label = make_label("", 11, 600, TEXT2)
+        self.dv_count_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        dhead.addWidget(self.dv_count_label, 1)
         self.btn_dv_refresh = make_button(
             "Обновить", "ghost", icon_name="refresh", icon_color=TEXT2, icon_size=13, height=28
         )
-        self.btn_dv_refresh.setToolTip("Обновить отчёты сообщества Deck Verified")
+        self.btn_dv_refresh.setToolTip("Обновить отчёты сообщества (все источники)")
         self.btn_dv_refresh.clicked.connect(lambda checked=False: self._load_dv(force=True))
-        dhead.addWidget(self.btn_dv_refresh)
+        dhead.addWidget(self.btn_dv_refresh, 0, Qt.AlignmentFlag.AlignRight)
         dv_tile.body.addLayout(dhead)
+
+        # --- фильтры: подпись над полем + сброс фильтров + очистка кэша
+        fgrid = QGridLayout()
+        fgrid.setHorizontalSpacing(8)
+        fgrid.setVerticalSpacing(2)
+        self.dv_source_filter = ComboBox()
+        self.dv_source_filter.setFixedHeight(30)
+        self.dv_source_filter.setMinimumWidth(150)
+        self.dv_source_filter.setMaximumWidth(200)
+        self.dv_source_filter.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.dv_source_filter.setMinimumContentsLength(14)
+        self.dv_source_filter.addItem(tr("Все источники"), "all")
+        self.dv_source_filter.currentIndexChanged.connect(self._on_dv_filter_changed)
+        self.dv_fps_filter = ComboBox()
+        self.dv_fps_filter.setFixedHeight(30)
+        self.dv_fps_filter.setMinimumWidth(115)
+        self.dv_fps_filter.setMaximumWidth(170)
+        self.dv_fps_filter.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.dv_fps_filter.setMinimumContentsLength(10)
+        self.dv_fps_filter.addItem(tr("Любой FPS"), "all")
+        self.dv_fps_filter.currentIndexChanged.connect(self._on_dv_filter_changed)
+        src_label = make_label("Источник", 11, 600, TEXT2)
+        src_label.setBuddy(self.dv_source_filter)
+        fps_label = make_label("Целевой FPS", 11, 600, TEXT2)
+        fps_label.setBuddy(self.dv_fps_filter)
+        fgrid.addWidget(src_label, 0, 0)
+        fgrid.addWidget(fps_label, 0, 1)
+        fgrid.addWidget(self.dv_source_filter, 1, 0)
+        fgrid.addWidget(self.dv_fps_filter, 1, 1)
+        fbtns = QHBoxLayout()
+        fbtns.setSpacing(6)
+        self.btn_dv_reset_filters = make_button(
+            "Сбросить фильтры", "ghost", icon_name="refresh", icon_color=TEXT2, icon_size=12, height=30
+        )
+        self.btn_dv_reset_filters.setToolTip("Показать все источники и любой целевой FPS")
+        self.btn_dv_reset_filters.clicked.connect(lambda checked=False: self._reset_dv_filters())
+        fbtns.addWidget(self.btn_dv_reset_filters)
+        self.btn_dv_clear = make_button(
+            "Очистить кэш", "ghost", icon_name="trash", icon_color=TEXT2, icon_size=12, height=30
+        )
+        self.btn_dv_clear.setToolTip("Удалить локальный кэш отчётов этой игры и загрузить заново")
+        self.btn_dv_clear.clicked.connect(lambda checked=False: self._clear_dv_cache())
+        fbtns.addWidget(self.btn_dv_clear)
+        fgrid.addLayout(fbtns, 1, 2, Qt.AlignmentFlag.AlignBottom)
+        fgrid.setColumnStretch(2, 1)
+        dv_tile.body.addLayout(fgrid)
+        self.dv_source_filter.setEnabled(False)
+        self.dv_fps_filter.setEnabled(False)
+
+        self.dv_compare_label = make_label("", 12, 500, TEXT2, wrap=True)
+        self.dv_compare_label.setVisible(False)
+        dv_tile.body.addWidget(self.dv_compare_label)
+
+        # --- сопоставление ярлыка Non-Steam со Steam AppID (подпись + кнопка рядом)
+        map_row = QHBoxLayout()
+        map_row.setSpacing(8)
+        self.dv_mapping_label = make_label("", 11, 500, MUTED, wrap=True)
+        self.dv_mapping_label.setVisible(False)
+        map_row.addWidget(self.dv_mapping_label, 1)
+        self.btn_dv_map = make_button(
+            "Указать AppID…", "ghost", icon_name="link", icon_color=TEXT2, icon_size=13, height=28
+        )
+        self.btn_dv_map.setToolTip(
+            "Сопоставить ярлык Non-Steam с игрой в Steam по AppID (для отчётов сообщества)"
+        )
+        self.btn_dv_map.clicked.connect(lambda checked=False: self._prompt_steam_appid())
+        self.btn_dv_map.setVisible(self._is_non_steam)
+        map_row.addWidget(self.btn_dv_map, 0, Qt.AlignmentFlag.AlignRight)
+        dv_tile.body.addLayout(map_row)
+        self._update_dv_mapping_label()
+
         self.dv_placeholder = make_label("", 12, 500, MUTED, wrap=True)
         self.dv_placeholder.setVisible(False)
         dv_tile.body.addWidget(self.dv_placeholder)
@@ -948,7 +1129,7 @@ class GamePerfDialog(GlassDialog):
         self._dv_reports = []
 
     def _load_dv(self, force: bool = False) -> None:
-        if self._closed or self._dv_loading:
+        if self._closed:
             return
         if not self._appid.isdigit():
             self._dv_game = None
@@ -960,11 +1141,12 @@ class GamePerfDialog(GlassDialog):
             self.dv_count_label.setToolTip("")
             self.dv_other_label.setVisible(False)
             self._render_community_presets()
+            self._update_dv_compare()
             return
         self._dv_seq += 1
         seq = self._dv_seq
         self._dv_loading = True
-        self.btn_dv_refresh.setEnabled(False)
+        self._update_controls()
         if self._dv_game is None:
             self._set_dv_placeholder(
                 "Загрузка отчётов сообщества (Deck Verified, ShareDeck, SteamDeckHQ, SteamFPS)…", MUTED
@@ -976,6 +1158,7 @@ class GamePerfDialog(GlassDialog):
             self.dv_count_label.setText("")
             self.dv_other_label.setVisible(False)
         appid = self._appid
+        steam_appid = self._steam_appid if self._is_non_steam else ""
 
         def worker() -> None:
             try:
@@ -983,6 +1166,7 @@ class GamePerfDialog(GlassDialog):
                     appid,
                     title=self._game_name,
                     force=bool(force),
+                    steam_appid=steam_appid,
                 )
                 err = ""
             except Exception as exc:  # noqa: BLE001
@@ -999,21 +1183,38 @@ class GamePerfDialog(GlassDialog):
         if self._closed or seq != self._dv_seq:
             return
         self._dv_loading = False
-        self.btn_dv_refresh.setEnabled(True)
+        self._update_controls()
         if err:
             self._dv_game = None
             self._dv_error = str(err)
             self._community_presets = []
             self._clear_dv_cards()
+            self._sync_dv_filters([])
             self.dv_count_label.setText("")
             self.dv_count_label.setToolTip("")
             self.dv_other_label.setVisible(False)
             short = shorten_text(str(err).replace("\n", " "), 160)
             self._set_dv_placeholder(f"Не удалось загрузить отчёты сообщества: {short}", DANGER, tooltip=str(err))
+            self._update_dv_compare()
             self._render_community_presets()
             return
         self._dv_game = game
         self._dv_error = ""
+        resolved = str(getattr(game, "appid", "") or "").strip()
+        if self._is_non_steam:
+            if resolved.isdigit() and int(resolved) < 2 ** 31 and resolved != self._appid:
+                self._resolved_appid = resolved
+                if not self._mapping_manual and resolved != self._steam_appid:
+                    try:
+                        set_steam_appid(
+                            self._appid, resolved, manual=False, settings=self._settings_store
+                        )
+                    except Exception:  # noqa: BLE001
+                        pass
+                    self._steam_appid = resolved
+            elif not self._mapping_manual:
+                self._resolved_appid = ""
+            self._update_dv_mapping_label()
         self._community_presets = self._compute_community_presets(
             list(getattr(game, "reports", None) or [])
         )
@@ -1027,18 +1228,229 @@ class GamePerfDialog(GlassDialog):
         except Exception:  # noqa: BLE001
             return []
 
+    def _sync_dv_filters(self, all_reports: list) -> None:
+        """Обновить пункты фильтров (источники и корзины FPS) с количеством отчётов."""
+        counts = _report_source_counts(all_reports)
+        ordered = [s for s in SOURCE_ORDER if s in counts] + [s for s in counts if s not in SOURCE_ORDER]
+        self.dv_source_filter.blockSignals(True)
+        current = self.dv_source_filter.currentData() or "all"
+        self.dv_source_filter.clear()
+        self.dv_source_filter.addItem(tr("Все источники"), "all")
+        for src in ordered:
+            self.dv_source_filter.addItem(f"{_source_label(src)} ({counts[src]})", src)
+        idx = self.dv_source_filter.findData(current)
+        self.dv_source_filter.setCurrentIndex(idx if idx >= 0 else 0)
+        self.dv_source_filter.blockSignals(False)
+
+        buckets: dict[str, int] = {}
+        for report in all_reports:
+            key = _fps_bucket(getattr(report, "target_fps", ""))
+            buckets[key] = buckets.get(key, 0) + 1
+        self.dv_fps_filter.blockSignals(True)
+        current_b = self.dv_fps_filter.currentData() or "all"
+        self.dv_fps_filter.clear()
+        self.dv_fps_filter.addItem(tr("Любой FPS"), "all")
+        for key, label in DV_FPS_BUCKETS:
+            if key == "all" or not buckets.get(key):
+                continue
+            self.dv_fps_filter.addItem(f"{tr(label)} ({buckets[key]})", key)
+        idx_b = self.dv_fps_filter.findData(current_b)
+        self.dv_fps_filter.setCurrentIndex(idx_b if idx_b >= 0 else 0)
+        self.dv_fps_filter.blockSignals(False)
+        enabled = bool(all_reports)
+        self.dv_source_filter.setEnabled(enabled)
+        self.dv_fps_filter.setEnabled(enabled)
+
+    def _filtered_dv_reports(self, all_reports: list) -> list:
+        source_key = str(self.dv_source_filter.currentData() or "all")
+        bucket_key = str(self.dv_fps_filter.currentData() or "all")
+        result = []
+        for report in all_reports or []:
+            if source_key != "all" and _norm_source(getattr(report, "source", "")) != source_key:
+                continue
+            if bucket_key != "all" and _fps_bucket(getattr(report, "target_fps", "")) != bucket_key:
+                continue
+            result.append(report)
+        return result
+
+    def _on_dv_filter_changed(self, _index: int = -1) -> None:
+        if self._closed or self._dv_game is None:
+            return
+        self._render_dv(self._dv_game)
+
+    def _reset_dv_filters(self) -> None:
+        for combo in (getattr(self, "dv_source_filter", None), getattr(self, "dv_fps_filter", None)):
+            if combo is None:
+                continue
+            combo.blockSignals(True)
+            combo.setCurrentIndex(0)
+            combo.blockSignals(False)
+        if self._dv_game is not None:
+            self._render_dv(self._dv_game)
+
+    def _fps_number_text(self, value) -> str:
+        text = f"{_to_float(value, 0.0):.1f}"
+        try:
+            if current_language() == "ru":
+                text = text.replace(".", ",")
+        except Exception:  # noqa: BLE001
+            pass
+        return text
+
+    def _format_target_fps(self, target) -> str:
+        text = str(target or "").strip()
+        if not text:
+            return ""
+        low = text.casefold()
+        if "fps" in low or "hz" in low or "гц" in low:
+            return text
+        return f"{text} FPS"
+
+    def _clear_dv_cache(self) -> None:
+        """Удалить локальный кэш отчётов этой игры и перезагрузить их из сети."""
+        if self._closed:
+            return
+        confirm = getattr(self._host, "confirm", None)
+        if callable(confirm):
+            try:
+                if not confirm(
+                    tr("Очистить кэш отчётов"),
+                    tr("Удалить локальный кэш отчётов этой игры и загрузить их заново?"),
+                    tr("Очистить"),
+                ):
+                    return
+            except Exception:  # noqa: BLE001
+                pass
+        apps = {self._appid}
+        if self._dv_game is not None and getattr(self._dv_game, "appid", ""):
+            apps.add(str(self._dv_game.appid))
+        for app in apps:
+            try:
+                clear_community_cache(app)
+            except Exception:  # noqa: BLE001
+                pass
+        self._set_dv_placeholder("Кэш отчётов очищен, загружаю заново…", MUTED)
+        self._load_dv(force=True)
+
+    def _update_dv_mapping_label(self) -> None:
+        if not hasattr(self, "dv_mapping_label"):
+            return
+        if not self._is_non_steam:
+            self.dv_mapping_label.setVisible(False)
+            return
+        if self._steam_appid:
+            kind = tr("вручную") if self._mapping_manual else tr("авто")
+            text = f"Steam AppID: {self._steam_appid} ({kind})"
+            self.btn_dv_map.setText(tr("Изменить AppID…"))
+        else:
+            text = tr("Steam AppID не указан — поиск по названию в Steam")
+            self.btn_dv_map.setText(tr("Указать AppID…"))
+        self.dv_mapping_label.setText(text)
+        self.dv_mapping_label.setToolTip(text)
+        self.dv_mapping_label.setVisible(True)
+
+    def _prompt_steam_appid(self) -> None:
+        """Ручное сопоставление ярлыка Non-Steam со Steam AppID."""
+        if not self._is_non_steam:
+            return
+        current = self._steam_appid or ""
+        title = tr("Steam AppID для ярлыка")
+        label = tr(
+            f"Укажите Steam AppID для «{self._game_name}» (например, 2582320 для Mixtape). "
+            "Оставьте поле пустым, чтобы сбросить сопоставление и искать по названию."
+        )
+        while True:
+            try:
+                answer = _ask_text(self, title, label, current)
+            except Exception:  # noqa: BLE001
+                return
+            if answer is None:
+                return
+            raw = str(answer).strip()
+            if not raw:
+                store = self._settings_store
+                try:
+                    clear_steam_appid(self._appid, store)
+                except Exception:  # noqa: BLE001
+                    pass
+                self._steam_appid = ""
+                self._mapping_manual = False
+                self._resolved_appid = ""
+                self._update_dv_mapping_label()
+                self._load_dv(force=True)
+                return
+            normalized = normalize_steam_appid(raw)
+            if normalized:
+                break
+            current = raw
+            label = tr(
+                "Некорректный Steam AppID: нужны только цифры от 1 до 2147483647 "
+                "(AppID ярлыков Non-Steam не подходят). Попробуйте ещё раз:"
+            )
+        store = self._settings_store
+        if store is None:
+            try:
+                store = SettingsStore()
+            except Exception:  # noqa: BLE001
+                store = None
+        ok = set_steam_appid(self._appid, normalized, manual=True, settings=store)
+        if not ok:
+            self._set_dv_placeholder(tr("Не удалось сохранить Steam AppID."), DANGER)
+            return
+        self._steam_appid = normalized
+        self._mapping_manual = True
+        self._resolved_appid = normalized
+        self._update_dv_mapping_label()
+        self._load_dv(force=True)
+
+    def _update_dv_compare(self) -> None:
+        """Строка сравнения: ваш средний FPS против цели сообщества (по текущему фильтру)."""
+        if not hasattr(self, "dv_compare_label"):
+            return
+        game = self._dv_game
+        all_reports = list(getattr(game, "reports", None) or [])
+        try:
+            reports = self._filtered_dv_reports(all_reports) if all_reports else []
+        except Exception:  # noqa: BLE001
+            reports = all_reports
+        target = self._format_target_fps(_community_target_text(reports))
+        summary = self._fps_summary or {}
+        try:
+            sessions = int(summary.get("sessions", 0) or 0)
+        except (TypeError, ValueError):
+            sessions = 0
+        parts: list[str] = []
+        if sessions > 0:
+            parts.append(tr(f"Ваш средний FPS {self._fps_number_text(summary.get('avg_fps'))}"))
+        else:
+            parts.append(tr("Ваш средний FPS: пока нет замеров"))
+        if target:
+            parts.append(tr(f"цель сообщества {target}"))
+        text = " · ".join(parts)
+        self.dv_compare_label.setText(text)
+        self.dv_compare_label.setToolTip(text)
+        self.dv_compare_label.setVisible(bool(text))
+
     def _render_dv(self, game) -> None:
         self._clear_dv_cards()
-        all_reports = list(getattr(game, "reports", None) or [])
+        all_reports_full = list(getattr(game, "reports", None) or [])
+        self._dv_all_reports = all_reports_full
+        self._sync_dv_filters(all_reports_full)
+        all_reports = self._filtered_dv_reports(all_reports_full)
         reports = _select_reports(all_reports, MAX_REPORTS)
         try:
             other = int(getattr(game, "other_reports", 0) or 0)
         except (TypeError, ValueError):
             other = 0
-        if not reports:
+        self._update_dv_compare()
+        if not all_reports_full:
             self.dv_count_label.setText("")
             self.dv_count_label.setToolTip("")
-            text = NO_REPORTS_SHORTCUT_TEXT if self._is_non_steam else NO_REPORTS_TEXT
+            text = (
+                NO_REPORTS_SHORTCUT_TEXT
+                if (self._is_non_steam and not self._resolved_appid)
+                else NO_REPORTS_TEXT
+            )
             if other > 0:
                 text = text.rstrip(".") + (
                     f" · есть {other} {plural_ru(other, 'отчёт', 'отчёта', 'отчётов')} для других устройств"
@@ -1047,10 +1459,21 @@ class GamePerfDialog(GlassDialog):
             self.dv_other_label.setVisible(False)
             self._dv_other_text = ""
             return
+        if not reports:
+            self.dv_count_label.setText(f"0 {plural_ru(0, 'отчёт', 'отчёта', 'отчётов')}")
+            self.dv_count_label.setToolTip("Фильтр не выбрал ни одного отчёта")
+            self._set_dv_placeholder(NO_FILTERED_REPORTS_TEXT, MUTED)
+            self.dv_other_label.setVisible(False)
+            self._dv_other_text = ""
+            return
         self.dv_placeholder.setVisible(False)
         self.dv_placeholder.setText("")
         counts = _report_source_counts(all_reports)
         ordered = [s for s in SOURCE_ORDER if s in counts] + [s for s in counts if s not in SOURCE_ORDER]
+        filter_active = (
+            str(self.dv_source_filter.currentData() or "all") != "all"
+            or str(self.dv_fps_filter.currentData() or "all") != "all"
+        )
         if len(ordered) > 1:
             shown = (
                 f"{len(reports)} из {len(all_reports)} отчётов"
@@ -1067,7 +1490,7 @@ class GamePerfDialog(GlassDialog):
                 f"Источники: {breakdown}"
             )
         else:
-            src_title = _source_title(game)
+            src_title = _source_label(ordered[0]) if ordered else _source_title(game)
             if len(all_reports) > len(reports):
                 count_text = f"{len(reports)} из {len(all_reports)} отчётов · {src_title}"
             else:
@@ -1076,13 +1499,15 @@ class GamePerfDialog(GlassDialog):
                 f"Источник отчётов: {src_title} · показано до {MAX_REPORTS} отчётов для Steam Deck"
                 + (f" (всего {len(all_reports)})" if len(all_reports) > len(reports) else "")
             )
+        if filter_active:
+            tooltip += " · включён фильтр"
         self.dv_count_label.setText(count_text)
         self.dv_count_label.setToolTip(tooltip)
         for report in reports:
             card = self._build_report_card(report)
             self.dv_box.addWidget(card)
             self._dv_reports.append(report)
-        if other > 0:
+        if other > 0 and not filter_active:
             self._dv_other_text = (
                 f"Есть ещё {other} {plural_ru(other, 'отчёт', 'отчёта', 'отчётов')} для других устройств."
             )
@@ -1131,9 +1556,9 @@ class GamePerfDialog(GlassDialog):
             _source_label(source_key),
             dot=True,
             color=_source_color(source_key),
-            font_size=9,
-            pad_h=6,
-            pad_v=1,
+            font_size=11,
+            pad_h=7,
+            pad_v=2,
         )
         source_chip.setToolTip(f"Источник отчёта: {_source_label(source_key)}")
         l1.addWidget(source_chip, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -1233,6 +1658,7 @@ class GamePerfDialog(GlassDialog):
             self.my_fps_placeholder.setText(NO_FPS_TEXT)
             self.my_fps_placeholder.setStyleSheet(f"color: {MUTED}; background: transparent;")
             self.my_fps_placeholder.setVisible(True)
+            self._update_dv_compare()
             return
         self.my_fps_placeholder.setVisible(False)
         avg = _to_float(summary.get("avg_fps"))
@@ -1268,6 +1694,7 @@ class GamePerfDialog(GlassDialog):
                 lbl.setToolTip(row_text)
                 self.my_presets_box.addWidget(lbl)
                 self._my_preset_rows.append(row_text)
+        self._update_dv_compare()
 
     # ================================================================== Пресеты настроек
     def _set_settings_status(self, text: str, color: str = TEXT2, tooltip: str = "") -> None:
@@ -1567,6 +1994,12 @@ class GamePerfDialog(GlassDialog):
         self.btn_restore.setEnabled(connected and not busy and not self._settings_loading and has_backup)
         self.btn_restore.setText("Восстановление…" if self._op_busy == "restore" else "Вернуть как было")
         self.btn_dv_refresh.setEnabled(not self._dv_loading)
+        if hasattr(self, "btn_dv_map"):
+            self.btn_dv_map.setEnabled(not self._dv_loading)
+        if hasattr(self, "btn_dv_clear"):
+            self.btn_dv_clear.setEnabled(not self._dv_loading)
+        if hasattr(self, "btn_dv_reset_filters"):
+            self.btn_dv_reset_filters.setEnabled(not self._dv_loading)
         self.btn_settings_refresh.setEnabled(connected and not self._settings_loading and not busy)
 
     # ------------------------------------------------------------------ применение / возврат

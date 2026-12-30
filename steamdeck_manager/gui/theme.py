@@ -27,7 +27,7 @@ TERMINAL_BG = "#080C13"
 TEXT = "#E8EEF9"
 TEXT_SOFT = "#C7D2E4"
 TEXT2 = "#94A3B8"
-MUTED = "#64748B"
+MUTED = "#8194AC"
 
 BLUE = "#3B82F6"
 CYAN = "#22D3EE"
@@ -425,6 +425,18 @@ QPushButton#FooterLinkButton:pressed {
 QPushButton#FooterLinkButton:disabled {
     color: $MUTED;
     background-color: transparent;
+}
+QPushButton:focus {
+    border: 1px solid $CYAN;
+}
+QPushButton#PrimaryButton:focus, QPushButton#VioletButton:focus, QPushButton#DangerPrimaryButton:focus {
+    border: 2px solid #FFFFFF;
+}
+QPushButton#GhostButton:focus, QPushButton#FooterLinkButton:focus,
+QPushButton#ChipButton:focus, QPushButton#IconButton:focus,
+QPushButton#DangerButton:focus {
+    border: 1px solid $CYAN;
+    background-color: rgba(34,211,238,20);
 }
 
 /* ======================= Прогресс-бары ======================= */

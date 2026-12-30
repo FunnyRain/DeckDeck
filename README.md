@@ -37,7 +37,7 @@
 - 📈 **FPS и настройки** — FPS-метр из gamescope, отчёты Deck Verified и ShareDeck, пресеты настроек UE.
 - 🔒 **Приватность** — всё локально и по SSH: пароли профилей под Windows DPAPI; анонимная статистика (случайный ID, версия, ОС, язык — раз в день) нужна только для подсчёта скачиваний и установок и отключается одной галочкой.
 
-> **Что нового в 4.4.4:** на странице «Игры» ярлыки Non-Steam (Mixtape, NFS Most Wanted, Need for Speed Heat и др.) теперь показывают реальный размер и дату обновления — они считаются по папке игры на Deck. Батарея в шапке обновляется сама на любой вкладке (опрос раз в 30 секунд), «Ожидаемый FPS» собирает отчёты сразу из четырёх источников (Deck Verified, ShareDeck, SteamDeckHQ, SteamFPS) и больше не показывает чужие отчёты ShareDeck для Non-Steam ярлыков, а автообновление удаляет старые установщики и распакованные копии прошлых версий и закрывает старую версию перед установкой новой. В 4.4.3 автообновление проверяет релизы каждые ~30 минут и по клику на версию в футере; в 4.4.2 исправлены выпадающие списки («Интервал»), в 4.4.1 — обрезка подписей и текста RU/EN. Подробнее — в [истории версий](docs/ru/changelog.md#444) и [возможностях](docs/ru/features.md).
+> **Что нового в 4.5.0:** **portable-самообновление** (portable exe заменяется после выхода приложения и перезапускается, а не ставится второй копией), **ручное сопоставление ярлыков Non-Steam со Steam AppID** в деталях игры и в FPS-диалоге (авто-найденный AppID запоминается), **фильтры в «Ожидаемом FPS»** по источнику и целевому FPS, кнопка «Очистить кэш» и сравнение «мой средний FPS vs цель сообщества», **PWA-режим Web UI** (манифест, service worker, иконки, установка на домашний экран) и **каталог инструментов Deck** (Decky Loader, EmuDeck, CryoUtilities, Flatseal: описание, статус и установка). В 4.4.4 были размеры ярлыков, живая батарея, мульти-источники FPS и чистое автообновление. Подробнее — в [истории версий](docs/ru/changelog.md#450) и [возможностях](docs/ru/features.md).
 
 ---
 
@@ -112,7 +112,7 @@ FPS из gamescope, отчёты Deck Verified и ShareDeck, пресеты на
 
 ## Установка за минуту
 
-1. Скачайте на странице **[Releases](https://github.com/FunnyRain/DeckDeck/releases/latest)** установщик **`DeckDeck-Setup-4.4.4.exe`** или portable-файл **`SteamDeckManager.exe`** (работает без установки).
+1. Скачайте на странице **[Releases](https://github.com/FunnyRain/DeckDeck/releases/latest)** установщик **`DeckDeck-Setup-4.5.0.exe`** или portable-файл **`SteamDeckManager.exe`** (работает без установки).
 2. Запустите файл — **Python на ПК не нужен**. Установщик предложит папку и ярлык; portable готов к работе сразу.
 3. При первом запуске **мастер настройки** за 4 шага поможет включить SSH на Deck и проверить подключение. Дальше приложение само проверит наличие новых версий (кнопка **«Обновление X.Y.Z»** в футере) и предложит установить обновление с проверкой SHA-256.
 4. Включите SSH на Deck ([инструкция](docs/ru/installation.md#включение-ssh-на-steam-deck)), введите пароль `deck` в DeckDeck и нажмите «Подключиться».
@@ -161,7 +161,7 @@ FPS из gamescope, отчёты Deck Verified и ShareDeck, пресеты на
 | **[Галерея скриншотов](docs/ru/screenshots.md)** | Все 53 скриншота по темам |
 | **[FAQ и решение проблем](docs/ru/faq.md)** | Частые вопросы, ошибки подключения, ограничения |
 | **[Разработка](docs/ru/development.md)** | Стек, структура проекта, тесты, сборка exe и установщика, CI/CD, архитектура |
-| **[История версий](docs/ru/changelog.md)** | Что нового в 4.4.4 и предыдущих версиях |
+| **[История версий](docs/ru/changelog.md)** | Что нового в 4.5.0 и предыдущих версиях |
 | **[Сайт и дашборд](https://funnyrain.github.io/DeckDeck/)** | Живая статистика проекта: пользователи, DAU/MAU, скачивания, график активности, страны, версии и ОС |
 | **[Релизы и changelog](https://funnyrain.github.io/DeckDeck/releases.html)** | История скачиваний по релизам и ассетам, changelog (EN/RU) |
 
@@ -181,7 +181,7 @@ FPS из gamescope, отчёты Deck Verified и ShareDeck, пресеты на
 
 ## Разработка и вклад
 
-DeckDeck написан на **Python 3.11** (+ Paramiko, PySide6-Essentials): ядро `steamdeck_manager/core/` не зависит от GUI и покрыто **1381 unit-тестами** без сети, интерфейс — `steamdeck_manager/gui/`, локализация — `assets/locales/` и `steamdeck_manager/i18n.py`, облачная статистика — воркер `stats/worker/`, сайт и дашборд — в `docs/` (GitHub Pages), сборка — `build_exe.bat` и `build_installer.bat`, CI/CD — GitHub Actions.
+DeckDeck написан на **Python 3.11** (+ Paramiko, PySide6-Essentials): ядро `steamdeck_manager/core/` не зависит от GUI и покрыто **1409 unit-тестами** без сети, интерфейс — `steamdeck_manager/gui/`, локализация — `assets/locales/` и `steamdeck_manager/i18n.py`, облачная статистика — воркер `stats/worker/`, сайт и дашборд — в `docs/` (GitHub Pages), сборка — `build_exe.bat` и `build_installer.bat`, CI/CD — GitHub Actions.
 
 - [Разработка](docs/ru/development.md) — структура, тесты, сборка, релизы, архитектура
 - [CONTRIBUTING.md](CONTRIBUTING.md) — правила и стиль кода

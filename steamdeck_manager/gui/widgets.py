@@ -820,6 +820,7 @@ class SegmentedControl(QWidget):
         self.setMouseTracking(True)
         self.setFixedHeight(40)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         # Имя свойства не должно совпадать со встроенными (например, QWidget.pos)
         self._anim = QPropertyAnimation(self, b"slide", self)
@@ -861,8 +862,40 @@ class SegmentedControl(QWidget):
 
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton and self.isEnabled():
+            self.setFocus(Qt.FocusReason.MouseFocusReason)
             self.set_index(self._segment_at(event.position().x()), animate=True, emit=True)
         super().mousePressEvent(event)
+
+    def keyPressEvent(self, event) -> None:
+        n = len(self._options)
+        key = event.key()
+        if n > 0 and key in (
+            Qt.Key.Key_Left,
+            Qt.Key.Key_Right,
+            Qt.Key.Key_Home,
+            Qt.Key.Key_End,
+        ):
+            if key == Qt.Key.Key_Home:
+                idx = 0
+            elif key == Qt.Key.Key_End:
+                idx = n - 1
+            elif key == Qt.Key.Key_Left:
+                idx = max(0, self._index - 1)
+            else:
+                idx = min(n - 1, self._index + 1)
+            if idx != self._index:
+                self.set_index(idx, animate=True, emit=True)
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def focusInEvent(self, event) -> None:
+        self.update()
+        super().focusInEvent(event)
+
+    def focusOutEvent(self, event) -> None:
+        self.update()
+        super().focusOutEvent(event)
 
     def mouseMoveEvent(self, event) -> None:
         idx = self._segment_at(event.position().x())
@@ -909,6 +942,12 @@ class SegmentedControl(QWidget):
                 QRectF(rect.left() + i * seg, rect.top(), seg, rect.height()),
                 Qt.AlignmentFlag.AlignCenter,
                 tr(option),
+            )
+        if self.hasFocus():
+            p.setPen(QPen(QColor(CYAN), 1.6))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(
+                QRectF(self.rect()).adjusted(1.3, 1.3, -1.3, -1.3), 11.0, 11.0
             )
         p.end()
 
@@ -1156,9 +1195,9 @@ class BatteryRing(QWidget):
 # --- адаптивная подгонка подписи MetricTile ---------------------------------
 # Кегли в пикселях (QFont.setPixelSize принимает целые значения; шаг 1 px),
 # внутри каждого кегля перебираем межбуквенный интервал от 0.9 до 0.
-CAPTION_SIZES: tuple[float, ...] = (10.0, 9.0, 8.0)
-CAPTION_SPACINGS: tuple[float, ...] = (0.9, 0.6, 0.3, 0.0)
-CAPTION_MIN_SIZE = 8.0
+CAPTION_SIZES: tuple[float, ...] = (11.0,)
+CAPTION_SPACINGS: tuple[float, ...] = (0.6, 0.3, 0.0)
+CAPTION_MIN_SIZE = 11.0
 CAPTION_INDENT = 33.0
 CAPTION_COMPACT_INDENT = 31.0
 CAPTION_RIGHT_PAD = 10.0
@@ -1284,17 +1323,26 @@ class MetricTile(QWidget):
         size, spacing, indent, fits = self._caption_plan(caption_text)
         caption_font = _metric_caption_font(size, spacing)
         caption_w = max(1.0, float(self.width()) - indent - CAPTION_RIGHT_PAD)
-        if not fits:
-            # Крайний случай: даже минимальный кегль не помещается — эллипсис.
-            fm_cap = QFontMetricsF(caption_font)
-            caption_text = fm_cap.elidedText(caption_text, Qt.TextElideMode.ElideRight, caption_w)
         p.setFont(caption_font)
         p.setPen(QColor(MUTED))
-        p.drawText(
-            QRectF(indent, 8.0, caption_w, 20.0),
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            caption_text,
-        )
+        if fits:
+            p.drawText(
+                QRectF(indent, 8.0, caption_w, 20.0),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                caption_text,
+            )
+        else:
+            # Не помещается в одну строку при 11 px — переносим на две строки
+            # (полный текст всегда в подсказке).
+            p.drawText(
+                QRectF(indent, 5.0, caption_w, 30.0),
+                int(
+                    Qt.AlignmentFlag.AlignLeft
+                    | Qt.AlignmentFlag.AlignTop
+                    | Qt.TextFlag.TextWordWrap
+                ),
+                caption_text,
+            )
         value_font = font(15, 600)
         fm = QFontMetrics(value_font)
         text = fm.elidedText(tr(self._value), Qt.TextElideMode.ElideRight, int(max(10.0, rect.width() - 24.0)))

@@ -52,6 +52,8 @@ __all__ = [
     "is_path_allowed",
     "generate_pin",
     "load_webui_html",
+    "load_webui_asset",
+    "PWA_ROUTES",
     "ALLOWED_ACTIONS",
     "SESSION_COOKIE",
     "CSRF_HEADER",
@@ -76,6 +78,32 @@ MAX_OUTPUT_CHARS = 64 * 1024
 MAX_COMMAND_CHARS = 4096
 MAX_FILENAME_BYTES = 255
 DEFAULT_ALLOWED_ROOTS: tuple[str, ...] = ("/home/deck",)
+#: PWA-ресурсы (манифест, service worker, иконки): путь → (файл в assets, Content-Type, Cache-Control).
+PWA_ROUTES: dict[str, tuple[str, str, str]] = {
+    "/manifest.webmanifest": (
+        "webui/manifest.webmanifest",
+        "application/manifest+json; charset=utf-8",
+        "no-cache",
+    ),
+    "/sw.js": ("webui/sw.js", "text/javascript; charset=utf-8", "no-cache"),
+    "/icons/icon-192.png": ("webui/icons/icon-192.png", "image/png", "public, max-age=86400"),
+    "/icons/icon-512.png": ("webui/icons/icon-512.png", "image/png", "public, max-age=86400"),
+    "/icons/icon-maskable-512.png": (
+        "webui/icons/icon-maskable-512.png",
+        "image/png",
+        "public, max-age=86400",
+    ),
+    "/icons/apple-touch-icon.png": (
+        "webui/icons/apple-touch-icon.png",
+        "image/png",
+        "public, max-age=86400",
+    ),
+    "/apple-touch-icon.png": (
+        "webui/icons/apple-touch-icon.png",
+        "image/png",
+        "public, max-age=86400",
+    ),
+}
 STREAM_BOUNDARY = "frame"
 STREAM_CHUNK = 64 * 1024
 UPLOAD_CHUNK = 64 * 1024
@@ -242,6 +270,27 @@ def load_webui_html() -> bytes:
     except OSError:
         pass
     return _fallback_html()
+
+
+def load_webui_asset(relative: str) -> Optional[bytes]:
+    """Прочитать статический PWA-файл из ``assets/<relative>`` (или ``None``).
+
+    ``relative`` — только внутренние пути из :data:`PWA_ROUTES`; выход за
+    пределы ``assets`` запрещён.
+    """
+    rel = str(relative or "").replace("\\", "/").strip("/")
+    if not rel or ".." in rel.split("/"):
+        return None
+    root = assets_root()
+    path = root / rel
+    try:
+        resolved = path.resolve()
+        if root.resolve() not in resolved.parents and resolved != root.resolve():
+            return None
+        data = path.read_bytes()
+        return data or None
+    except OSError:
+        return None
 
 
 def _json_default(obj: Any) -> Any:
@@ -662,6 +711,9 @@ class _Handler(BaseHTTPRequestHandler):
         if route == "/favicon.ico":
             self._serve_favicon()
             return
+        if route in PWA_ROUTES:
+            self._serve_pwa(route)
+            return
         if not route.startswith("/api/"):
             raise _Abort(404, "Не найдено")
         if route == "/api/ping":
@@ -712,6 +764,25 @@ class _Handler(BaseHTTPRequestHandler):
             200,
             data,
             {"Content-Type": "image/png", "Cache-Control": "public, max-age=3600"},
+        )
+
+    def _serve_pwa(self, route: str) -> None:
+        spec = PWA_ROUTES.get(route)
+        if spec is None:
+            raise _Abort(404, "Не найдено")
+        relative, content_type, cache_control = spec
+        data = load_webui_asset(relative)
+        if data is None:
+            raise _Abort(404, "Не найдено")
+        self._send_bytes(
+            200,
+            data,
+            {
+                "Content-Type": content_type,
+                "Cache-Control": cache_control,
+                "X-Content-Type-Options": "nosniff",
+                "Service-Worker-Allowed": "/",
+            },
         )
 
     def _serve_status(self) -> None:

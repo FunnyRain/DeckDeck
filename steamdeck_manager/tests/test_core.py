@@ -642,6 +642,17 @@ class TestPackageAPI(unittest.TestCase):
             "steamdeckhq_reports",
             "steamfps_reports",
             "resolve_steam_appid_by_name",
+            "clear_community_cache",
+            "DeckTool",
+            "DeckToolStatus",
+            "DeckToolsError",
+            "build_detect_command",
+            "build_install_command",
+            "detect_tools",
+            "get_tool",
+            "install_tool",
+            "list_tools",
+            "parse_detect_output",
             "GameSettingsError",
             "GameSettingsFile",
             "SettingsChange",
@@ -682,7 +693,7 @@ class TestPackageAPI(unittest.TestCase):
             | expected_v42
         )
         self.assertEqual(set(core.__all__), expected_all)
-        self.assertEqual(len(core.__all__), 204)
+        self.assertEqual(len(core.__all__), 215)
         for name in expected_all:
             self.assertTrue(hasattr(core, name), f"core.{name} отсутствует")
         # Modrinth/Prism-имя из отменённой части SPEC_v6 в API отсутствовать

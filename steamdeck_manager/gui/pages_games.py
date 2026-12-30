@@ -24,6 +24,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..i18n import tr
+from steamdeck_manager.core.appid_map import (
+    clear_steam_appid,
+    get_steam_appid,
+    normalize_steam_appid,
+    set_steam_appid,
+)
 from steamdeck_manager.core import (
     SGDBArt,
     SGDBGame,
@@ -44,6 +51,7 @@ from steamdeck_manager.core import (
 )
 
 from .common import format_date_short, format_mtime, format_size, plural_ru, shorten_text
+from .dialogs import ask_text as _ask_text
 from .covers import (
     STEAM_CAPSULE_URL,
     STEAM_HEADER_URL,
@@ -80,6 +88,7 @@ from .widgets import (
     IconBadge,
     SegmentedControl,
     StatusChip,
+    Tile,
     make_button,
     make_label,
     make_search_edit,
@@ -384,18 +393,50 @@ class GamesPage(QWidget):
             ("Расположение", self.d_location, True),
             ("Proton", self.d_proton, True),
         )
+        self._detail_row_captions = {}
         for r, (caption, widget, top_align) in enumerate(rows):
             cap = make_label(caption, 11, 600, MUTED)
+            self._detail_row_captions[caption] = cap
             grid.addWidget(cap, r, 0, Qt.AlignmentFlag.AlignTop if top_align else Qt.AlignmentFlag.AlignVCenter)
             grid.addWidget(widget, r, 1)
         dl.addLayout(grid)
 
-        dl.addStretch(1)
-        self.btn_launch = make_button("Запустить", "primary", icon_name="play", height=40)
-        self.btn_launch.clicked.connect(self._launch_selected)
-        self.btn_launch.setEnabled(False)
-        self.btn_launch.setToolTip("Запустить игру на Deck (Steam должен быть запущен)")
-        self.btn_open = make_button("Открыть папку", "secondary", icon_name="folder", icon_color=CYAN, icon_size=15, height=36)
+        # --- ручное сопоставление ярлыка Non-Steam со Steam AppID (компактная плитка)
+        self.appid_map_box = Tile(padding=(9, 6, 9, 6), radius=10)
+        self.appid_map_box.body.setSpacing(3)
+        amap_top = QHBoxLayout()
+        amap_top.setSpacing(6)
+        amap_top.addWidget(make_label("Steam AppID", 11, 600, MUTED))
+        self.d_steam_map = make_label("не указан", 12, 600, TEXT, wrap=False)
+        self.d_steam_map.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        amap_top.addWidget(self.d_steam_map, 1)
+        self.d_steam_kind = make_label("", 10, 600, CYAN)
+        amap_top.addWidget(self.d_steam_kind, 0, Qt.AlignmentFlag.AlignRight)
+        self.appid_map_box.body.addLayout(amap_top)
+        amap_row = QHBoxLayout()
+        amap_row.setSpacing(6)
+        amap_row.addStretch(1)
+        self.btn_appid_map = make_button(
+            "Указать Steam AppID…", "secondary", icon_name="link", icon_color=CYAN, icon_size=12, height=28
+        )
+        self.btn_appid_map.setToolTip(
+            "Сопоставить ярлык Non-Steam с игрой в Steam по AppID — для отчётов сообщества и FPS"
+        )
+        self.btn_appid_map.setStyleSheet("padding-left: 6px; padding-right: 6px;")
+        self.btn_appid_map.clicked.connect(self._open_appid_dialog)
+        self.btn_appid_reset = make_button("Сбросить", "ghost", height=28)
+        self.btn_appid_reset.setStyleSheet("padding-left: 6px; padding-right: 6px;")
+        self.btn_appid_reset.setToolTip("Сбросить AppID: удалить сохранённое сопоставление со Steam")
+        self.btn_appid_reset.clicked.connect(self._reset_appid_map)
+        amap_row.addWidget(self.btn_appid_map)
+        amap_row.addWidget(self.btn_appid_reset)
+        self.appid_map_box.body.addLayout(amap_row)
+        self.appid_map_box.setVisible(False)
+        dl.addSpacing(2)
+        dl.addWidget(self.appid_map_box)
+
+        # --- вторичные действия сеткой 2×2, «Запустить» закреплена под прокруткой
+        self.btn_open = make_button("Открыть папку", "secondary", icon_name="folder", icon_color=CYAN, icon_size=14, height=34)
         self.btn_open.clicked.connect(self._open_folder)
         self.btn_open.setEnabled(False)
         self.btn_open.setToolTip("Открыть папку игры на странице «Файлы»")
@@ -407,35 +448,45 @@ class GamesPage(QWidget):
         self.btn_transfer.clicked.connect(self._open_transfer_dialog)
         self.btn_transfer.setEnabled(False)
         self.btn_transfer.setToolTip("Перенести игру в другую библиотеку Steam (внутренний диск ↔ microSD/USB)")
-        # компактные отступы, чтобы пара кнопок помещалась в узкой панели деталей на 1040×660
-        for _btn in (self.btn_saves, self.btn_transfer):
-            _btn.setStyleSheet("padding-left: 4px; padding-right: 4px;")
-            _btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        dl.addWidget(self.btn_launch)
-        dl.addSpacing(4)
-        dl.addWidget(self.btn_open)
-        dl.addSpacing(3)
-        tools_row = QHBoxLayout()
-        tools_row.setSpacing(6)
-        tools_row.addWidget(self.btn_saves, 1)
-        tools_row.addWidget(self.btn_transfer, 1)
-        dl.addLayout(tools_row)
-        # --- v13: «FPS и настройки…» (Deck Verified, замеры FPS, пресеты GameUserSettings.ini)
         self.btn_perf = make_button(
-            "FPS и настройки…", "secondary", icon_name="activity", icon_color=CYAN, icon_size=14, height=32
+            "FPS и настройки…", "secondary", icon_name="activity", icon_color=CYAN, icon_size=14, height=34
         )
         self.btn_perf.clicked.connect(self._open_perf_dialog)
         self.btn_perf.setEnabled(False)
-        self.btn_perf.setToolTip("FPS сообщества Steam Deck, ваши замеры и пресеты настроек Unreal Engine")
-        self.btn_perf.setStyleSheet("padding-left: 6px; padding-right: 6px;")
-        self.btn_perf.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        dl.addSpacing(2)
-        dl.addWidget(self.btn_perf)
-        self.d_saves_note = make_label("", 10, 500, MUTED)
+        self.btn_perf.setToolTip(
+            "Ожидаемый FPS (Deck Verified, ShareDeck, SteamDeckHQ, SteamFPS), ваши замеры и пресеты настроек Unreal Engine"
+        )
+        actions_grid = QGridLayout()
+        actions_grid.setHorizontalSpacing(6)
+        actions_grid.setVerticalSpacing(6)
+        for _btn in (self.btn_open, self.btn_saves, self.btn_transfer, self.btn_perf):
+            _btn.setStyleSheet("padding-left: 4px; padding-right: 4px;")
+            _btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        actions_grid.addWidget(self.btn_open, 0, 0)
+        actions_grid.addWidget(self.btn_saves, 0, 1)
+        actions_grid.addWidget(self.btn_transfer, 1, 0)
+        actions_grid.addWidget(self.btn_perf, 1, 1)
+        dl.addSpacing(6)
+        dl.addLayout(actions_grid)
+        self.d_saves_note = make_label("", 11, 500, MUTED)
         self.d_saves_note.setVisible(False)
         dl.addWidget(self.d_saves_note)
+        dl.addStretch(1)
         self.detail_scroll = wrap_scroll(dw)
-        self.detail_stack.addWidget(self.detail_scroll)
+
+        # страница деталей: прокручиваемое содержимое + закреплённая кнопка «Запустить»
+        detail_page = QWidget()
+        detail_page.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
+        dpage_lay = QVBoxLayout(detail_page)
+        dpage_lay.setContentsMargins(0, 0, 0, 0)
+        dpage_lay.setSpacing(6)
+        dpage_lay.addWidget(self.detail_scroll, 1)
+        self.btn_launch = make_button("Запустить", "primary", icon_name="play", height=40)
+        self.btn_launch.clicked.connect(self._launch_selected)
+        self.btn_launch.setEnabled(False)
+        self.btn_launch.setToolTip("Запустить игру на Deck (Steam должен быть запущен)")
+        dpage_lay.addWidget(self.btn_launch)
+        self.detail_stack.addWidget(detail_page)
         dcard.body.addWidget(self.detail_stack, 1)
         split.addWidget(dcard)
         split.setStretchFactor(0, 3)
@@ -1109,6 +1160,8 @@ class GamesPage(QWidget):
             self.d_cover.clear()
             self.btn_sgdb.setVisible(False)
             self.sgdb_hint.setVisible(False)
+            self._set_steam_map_visible(False)
+            self.appid_map_box.setVisible(False)
             self.btn_launch.setEnabled(False)
             self.btn_open.setEnabled(False)
             self.btn_saves.setEnabled(False)
@@ -1142,12 +1195,12 @@ class GamesPage(QWidget):
             self.sgdb_hint.setVisible(False)
         self.d_name.setText(game.name)
         self.d_name.setToolTip(game.name)
-        appid_text = f"AppID {game.appid or '—'}"
+        appid_label = f"AppID ярлыка {game.appid or '—'}" if nonsteam else f"AppID {game.appid or '—'}"
         if game.buildid:
-            appid_text += f"  ·  Build {game.buildid}"
+            appid_label += f"  ·  Build {game.buildid}"
         if game.is_tool:
-            appid_text += "  ·  служебный компонент"
-        self.d_appid.setText(appid_text)
+            appid_label += "  ·  служебный компонент"
+        self.d_appid.setText(appid_label)
         self.d_size.setText(format_size(game.size_bytes) if game.size_bytes else "—")
         self.d_updated.setText(format_mtime(game.last_updated) or "—")
         self.d_path.setText(game.full_path or "—")
@@ -1160,6 +1213,7 @@ class GamesPage(QWidget):
         proton_value = self._proton_text(game) if connected else "—"
         self.d_proton.setText(proton_value)
         self.d_proton.setToolTip(f"Proton: {proton_value}" if proton_value else "Proton")
+        self._update_steam_map_details(game) if (nonsteam and not game.is_tool) else self._set_steam_map_visible(False)
         can_launch = connected and not self._launching and bool(game.appid) and game.appid.isdigit()
         self.btn_launch.setEnabled(can_launch)
         if not self._launching:
@@ -1216,6 +1270,97 @@ class GamesPage(QWidget):
         else:
             perf_tip = "Ожидаемый FPS (Deck Verified), ваши замеры и пресеты настроек Unreal Engine"
         self.btn_perf.setToolTip(perf_tip)
+
+    def _set_steam_map_visible(self, visible: bool) -> None:
+        self.appid_map_box.setVisible(bool(visible))
+
+    def _update_steam_map_details(self, game: SteamGame) -> None:
+        self._set_steam_map_visible(True)
+        mapped, manual = ("", False)
+        try:
+            mapped, manual = get_steam_appid(game.appid, self._settings)
+        except Exception:  # noqa: BLE001
+            mapped, manual = ("", False)
+        if mapped:
+            self.d_steam_map.setText(str(mapped))
+            self.d_steam_map.setStyleSheet(f"color: {TEXT}; background: transparent;")
+            self.d_steam_map.setToolTip(
+                tr(f"Steam AppID {mapped} используется для отчётов сообщества этой игры")
+            )
+            self.d_steam_kind.setText(tr("вручную") if manual else tr("авто"))
+            self.d_steam_kind.setStyleSheet(
+                f"color: {SUCCESS if manual else CYAN}; background: transparent;"
+            )
+            self.d_steam_kind.setVisible(True)
+            self.btn_appid_map.setText(tr("Изменить"))
+            self.btn_appid_map.setToolTip(
+                tr("Изменить Steam AppID для ярлыка (отчёты Deck Verified / ShareDeck / SteamDeckHQ / SteamFPS)")
+            )
+            self.btn_appid_reset.setVisible(True)
+            self.btn_appid_reset.setEnabled(True)
+        else:
+            self.d_steam_map.setText(tr("не указан"))
+            self.d_steam_map.setStyleSheet(f"color: {MUTED}; background: transparent;")
+            self.d_steam_map.setToolTip(
+                tr(
+                    "Можно указать Steam AppID вручную — отчёты Deck Verified / ShareDeck / "
+                    "SteamDeckHQ / SteamFPS подтянутся для этой игры (по умолчанию поиск по названию)"
+                )
+            )
+            self.d_steam_kind.setVisible(False)
+            self.btn_appid_map.setText(tr("Указать Steam AppID…"))
+            self.btn_appid_map.setToolTip(
+                tr("Сопоставить ярлык Non-Steam с игрой в Steam по AppID — для отчётов сообщества и FPS")
+            )
+            self.btn_appid_reset.setVisible(False)
+        self.btn_appid_map.setEnabled(not bool(game.is_tool))
+
+    def _open_appid_dialog(self) -> None:
+        game = self._detail_game
+        if game is None or not is_non_steam_appid(str(game.appid)):
+            return
+        current, _manual = ("", False)
+        try:
+            current, _manual = get_steam_appid(game.appid, self._settings)
+        except Exception:  # noqa: BLE001
+            current = ""
+        label = tr(
+            f"Укажите Steam AppID для «{game.name}» (например, 2582320 для Mixtape). "
+            "Оставьте поле пустым, чтобы сбросить сопоставление и искать по названию."
+        )
+        while True:
+            answer = _ask_text(self, tr("Steam AppID для ярлыка"), label, current)
+            if answer is None:
+                return
+            raw = str(answer).strip()
+            if not raw:
+                self._reset_appid_map()
+                return
+            normalized = normalize_steam_appid(raw)
+            if normalized:
+                break
+            current = raw
+            label = tr(
+                "Некорректный Steam AppID: нужны только цифры от 1 до 2147483647 "
+                "(AppID ярлыков Non-Steam не подходят). Попробуйте ещё раз:"
+            )
+        ok = set_steam_appid(game.appid, normalized, manual=True, settings=self._settings)
+        if not ok:
+            self.host.msg_warn(tr("Steam AppID"), tr("Не удалось сохранить Steam AppID."))
+            return
+        self.host.set_status(tr(f"{game.name}: Steam AppID {normalized} сохранён"), "ok")
+        self._update_details(self._detail_game)
+
+    def _reset_appid_map(self) -> None:
+        game = self._detail_game
+        if game is None:
+            return
+        try:
+            clear_steam_appid(game.appid, self._settings)
+        except Exception:  # noqa: BLE001
+            pass
+        self.host.set_status(tr(f"{game.name}: сопоставление со Steam сброшено"), "info")
+        self._update_details(self._detail_game)
 
     def _proton_text(self, game: SteamGame) -> str:
         """Строка «Proton: …» для деталей игры по mapping из config.vdf."""

@@ -84,6 +84,8 @@ from .fps import (
     stats_pipe_path,
     steamdeckhq_reports,
     steamfps_reports,
+    clear_community_cache,
+    community_reports_all,
 )
 from .community_presets import (
     CommunityPreset,
@@ -111,6 +113,18 @@ from .game_settings import (
     restore_ue_settings,
     ue_preset_state,
     ue_presets,
+)
+from .deck_tools import (
+    DeckTool,
+    DeckToolStatus,
+    DeckToolsError,
+    build_detect_command,
+    build_install_command,
+    detect_tools,
+    get_tool,
+    install_tool,
+    list_tools,
+    parse_detect_output,
 )
 from .games import (
     SHORTCUT_STATS_MARKER,
@@ -462,7 +476,19 @@ __all__ = [
     "steamdeckhq_reports",
     "steamfps_reports",
     "resolve_steam_appid_by_name",
+    "clear_community_cache",
     "GameSettingsError",
+    # -- инструменты Deck (Decky Loader, EmuDeck, CryoUtilities, Flatseal) --
+    "DeckTool",
+    "DeckToolStatus",
+    "DeckToolsError",
+    "build_detect_command",
+    "build_install_command",
+    "detect_tools",
+    "get_tool",
+    "install_tool",
+    "list_tools",
+    "parse_detect_output",
     "GameSettingsFile",
     "SettingsChange",
     "SettingsPreset",

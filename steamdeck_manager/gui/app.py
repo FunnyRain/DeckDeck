@@ -245,16 +245,35 @@ class _LinkLabel(QLabel):
         self._color = color
         self._hover_color = hover_color
         self._hover = False
+        self._focused = False
         self.setFont(font(size, weight, mono=mono))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._apply_style()
         self.setText(text)
 
     def _apply_style(self) -> None:
-        color = self._hover_color if self._hover else self._color
-        underline = " text-decoration: underline;" if self._hover else ""
+        color = self._hover_color if (self._hover or self._focused) else self._color
+        underline = " text-decoration: underline;" if (self._hover or self._focused) else ""
         self.setStyleSheet(f"color: {color}; background: transparent;{underline}")
+
+    def focusInEvent(self, event) -> None:
+        self._focused = True
+        self._apply_style()
+        super().focusInEvent(event)
+
+    def focusOutEvent(self, event) -> None:
+        self._focused = False
+        self._apply_style()
+        super().focusOutEvent(event)
+
+    def keyPressEvent(self, event) -> None:
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self.clicked.emit()
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
     def enterEvent(self, event) -> None:
         self._hover = True
@@ -867,15 +886,15 @@ class MainWindow(QMainWindow):
         titles = QVBoxLayout()
         titles.setSpacing(3)
         self.page_title = make_label("Подключение", 24, 700, TEXT, spacing=-0.3)
-        self.page_subtitle = make_label(PAGE_META[0][1], 12, 500, TEXT2)
-        titles.addWidget(self.page_title)
+        self.page_subtitle = _ElideLabel(PAGE_META[0][1], 12, 500, TEXT2)
+        self.page_subtitle.setToolTip(tr(PAGE_META[0][1]))
         titles.addWidget(self.page_subtitle)
-        hl.addLayout(titles)
-        hl.addStretch(1)
+        hl.addLayout(titles, 1)
 
         self.chip_battery = StatusChip("Батарея —", "battery", TEXT2)
         self.chip_mode = StatusChip("Режим —", "monitor", TEXT2)
         self.chip_awake = StatusChip("Не спать", "bolt", WARNING)
+        self.chip_awake.setToolTip(tr("Deck не будет засыпать (режим «Не спать»)"))
         self.chip_awake.setVisible(False)
         for chip in (self.chip_awake, self.chip_mode, self.chip_battery):
             hl.addWidget(chip, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -883,18 +902,21 @@ class MainWindow(QMainWindow):
 
     def _build_footer(self) -> QWidget:
         footer = QWidget(self)
-        footer.setFixedHeight(34)
+        footer.setFixedHeight(40)
         fl = QHBoxLayout(footer)
-        fl.setContentsMargins(24, 2, 24, 10)
+        fl.setContentsMargins(24, 3, 24, 5)
         fl.setSpacing(8)
         self.footer_dot = QLabel("●")
         self.footer_dot.setFont(font(9, 700))
         self.footer_dot.setStyleSheet(f"color: {CYAN}; background: transparent;")
         self.footer_label = _ElideLabel("Готово", 12, 500, TEXT2)
         self.footer_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        footer_btn_h = 30
+        # Скрытые кнопки-действия: используются в меню «⋯» и остаются доступны из кода/тестов.
         self.footer_right = _LinkLabel(f"DeckDeck {__version__}", 11, 600, MUTED, parent=footer)
         self.footer_right.setToolTip(tr("Проверить обновления"))
         self.footer_right.clicked.connect(self._on_version_clicked)
+        self.footer_right.setVisible(False)
         self.lang_btn = make_button(
             self._lang_button_text(),
             kind="footerlink",
@@ -903,9 +925,10 @@ class MainWindow(QMainWindow):
             icon_size=14,
             parent=footer,
             tooltip=self._lang_button_tooltip(),
-            height=22,
+            height=footer_btn_h,
         )
         self.lang_btn.clicked.connect(self._switch_language)
+        self.lang_btn.setVisible(False)
         self.stats_btn = make_button(
             "Статистика",
             kind="footerlink",
@@ -914,9 +937,10 @@ class MainWindow(QMainWindow):
             icon_size=14,
             parent=footer,
             tooltip=tr("Открыть статистику DeckDeck"),
-            height=22,
+            height=footer_btn_h,
         )
         self.stats_btn.clicked.connect(self._open_stats)
+        self.stats_btn.setVisible(False)
         self.webui_btn = make_button(
             "Веб-интерфейс",
             kind="footerlink",
@@ -925,7 +949,7 @@ class MainWindow(QMainWindow):
             icon_size=14,
             parent=footer,
             tooltip=tr("Открыть веб-интерфейс DeckDeck для управления с телефона"),
-            height=22,
+            height=footer_btn_h,
         )
         self.webui_btn.clicked.connect(self._open_webui)
         self.github_btn = make_button(
@@ -936,9 +960,10 @@ class MainWindow(QMainWindow):
             icon_size=14,
             parent=footer,
             tooltip=tr("Открыть репозиторий DeckDeck на GitHub"),
-            height=22,
+            height=footer_btn_h,
         )
         self.github_btn.clicked.connect(self._open_repo)
+        self.github_btn.setVisible(False)
         self.update_btn = make_button(
             "",
             kind="footerlink",
@@ -947,19 +972,49 @@ class MainWindow(QMainWindow):
             icon_size=14,
             parent=footer,
             tooltip=tr("Доступно обновление DeckDeck"),
-            height=22,
+            height=footer_btn_h,
         )
         self.update_btn.clicked.connect(self._open_update_dialog)
         self.update_btn.setVisible(False)
+        self.footer_more_btn = make_button(
+            "⋯",
+            kind="footerlink",
+            icon_name=None,
+            icon_color=TEXT2,
+            parent=footer,
+            tooltip=tr("Ещё: статистика, язык, GitHub, проверка обновлений"),
+            height=footer_btn_h,
+        )
+        self.footer_more_btn.setFixedWidth(40)
+        self.footer_more_btn.clicked.connect(self._show_footer_menu)
         fl.addWidget(self.footer_dot, 0, Qt.AlignmentFlag.AlignVCenter)
         fl.addWidget(self.footer_label, 1)
         fl.addWidget(self.update_btn, 0, Qt.AlignmentFlag.AlignVCenter)
-        fl.addWidget(self.stats_btn, 0, Qt.AlignmentFlag.AlignVCenter)
         fl.addWidget(self.webui_btn, 0, Qt.AlignmentFlag.AlignVCenter)
-        fl.addWidget(self.lang_btn, 0, Qt.AlignmentFlag.AlignVCenter)
-        fl.addWidget(self.github_btn, 0, Qt.AlignmentFlag.AlignVCenter)
-        fl.addWidget(self.footer_right, 0, Qt.AlignmentFlag.AlignVCenter)
+        fl.addWidget(self.footer_more_btn, 0, Qt.AlignmentFlag.AlignVCenter)
         return footer
+
+    def _show_footer_menu(self) -> None:
+        """Меню «⋯» в футере: статистика, язык, GitHub, проверка обновлений."""
+        from PySide6.QtWidgets import QMenu
+
+        menu = QMenu(self)
+        act_stats = menu.addAction(tr("Статистика"))
+        act_stats.setIcon(make_icon("activity", TEXT2, 14))
+        act_stats.triggered.connect(self.stats_btn.click)
+        lang_label = tr("Язык") + f": {'English' if current_language() == 'ru' else 'Русский'}"
+        act_lang = menu.addAction(lang_label)
+        act_lang.setIcon(make_icon("globe", TEXT2, 14))
+        act_lang.triggered.connect(self.lang_btn.click)
+        act_github = menu.addAction("GitHub")
+        act_github.setIcon(make_icon("github", TEXT2, 14))
+        act_github.triggered.connect(self.github_btn.click)
+        menu.addSeparator()
+        act_ver = menu.addAction(f"DeckDeck {__version__} · " + tr("Проверить обновления"))
+        act_ver.setIcon(make_icon("refresh", TEXT2, 14))
+        act_ver.triggered.connect(self._on_version_clicked)
+        pos = self.footer_more_btn.mapToGlobal(self.footer_more_btn.rect().bottomLeft())
+        menu.exec(pos)
 
     def _open_stats(self) -> None:
         """Открыть окно «Статистика DeckDeck» (GitHub, сообщество, этот ПК)."""
@@ -1366,6 +1421,7 @@ class MainWindow(QMainWindow):
         title, subtitle = PAGE_META[index]
         self.page_title.setText(title)
         self.page_subtitle.setText(subtitle)
+        self.page_subtitle.setToolTip(tr(subtitle))
         btn = self.nav_buttons[index]
         if not btn.isChecked():
             btn.setChecked(True)
@@ -2677,13 +2733,19 @@ class MainWindow(QMainWindow):
             else:
                 color = DANGER
             self.chip_battery.set_state(f"{pct_i}%", "battery", color)
+            self.chip_battery.setToolTip(tr(f"Батарея: {pct_i}%") + (f" · {bstatus}" if bstatus else ""))
+        if pct is None:
+            self.chip_battery.setToolTip(tr("Батарея"))
         mode_raw = str(st.get("session_mode") or "unknown").strip().lower() if conn else ""
         if mode_raw == "desktop":
             self.chip_mode.set_state("Рабочий стол", "monitor", BLUE)
+            self.chip_mode.setToolTip(tr("Режим: рабочий стол (Desktop Mode)"))
         elif mode_raw == "gaming":
-            self.chip_mode.set_state("Игровой режим", "gamepad", VIOLET)
+            self.chip_mode.set_state("Игровой", "gamepad", VIOLET)
+            self.chip_mode.setToolTip(tr("Режим: игровой (Gaming Mode)"))
         else:
             self.chip_mode.set_state("Режим —", "monitor", TEXT2)
+            self.chip_mode.setToolTip(tr("Режим работы Steam Deck"))
         show_awake = bool(conn and self._awake)
         self.chip_awake.setVisible(show_awake)
         if show_awake:

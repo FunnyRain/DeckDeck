@@ -7,7 +7,15 @@
 <meta name="color-scheme" content="dark">
 <meta name="robots" content="noindex, nofollow">
 <title>DeckDeck</title>
+<link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.ico">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="DeckDeck">
+<meta name="application-name" content="DeckDeck">
 <style>
 :root {
   --bg: #0A0E16;
@@ -17,7 +25,7 @@
   --text: #E8EEF9;
   --text-soft: #C7D2E4;
   --text2: #94A3B8;
-  --muted: #64748B;
+  --muted: #8194AC;
   --blue: #3B82F6;
   --cyan: #22D3EE;
   --violet: #8B5CF6;
@@ -30,7 +38,7 @@
   --border-strong: rgba(255, 255, 255, .16);
   --grad-blue: linear-gradient(135deg, #3B82F6, #22D3EE);
   --grad-violet: linear-gradient(135deg, #8B5CF6, #EC4899);
-  --grad-red: linear-gradient(135deg, #F43F5E, #DC2626);
+  --grad-red: linear-gradient(135deg, #DC2626, #991B1B);
   --radius: 18px;
   --mono: ui-monospace, "Cascadia Mono", "JetBrains Mono", Consolas, "SFMono-Regular", Menlo, monospace;
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -38,6 +46,8 @@
   --shadow: 0 18px 50px rgba(0, 0, 0, .45);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -55,6 +65,8 @@ body {
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   overflow-x: hidden;
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
 }
 body::before {
   content: "";
@@ -94,7 +106,7 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 /* ============================ Buttons ============================ */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  height: 42px; padding: 0 16px; border-radius: 12px;
+  height: 44px; padding: 0 16px; border-radius: 12px;
   border: 1px solid var(--border); background: rgba(255, 255, 255, .06);
   color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer;
   white-space: nowrap; user-select: none; text-decoration: none;
@@ -108,10 +120,10 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .btn.grad { background: var(--grad-blue); color: #05121D; border-color: transparent; font-weight: 700; box-shadow: 0 8px 22px rgba(34, 211, 238, .22); }
 .btn.grad:hover { background: linear-gradient(135deg, #5B9DFB, #58E3F5); box-shadow: 0 12px 28px rgba(34, 211, 238, .32); }
 .btn.danger-solid { background: var(--grad-red); color: #fff; border-color: transparent; font-weight: 700; box-shadow: 0 8px 22px rgba(239, 68, 68, .25); }
-.btn.danger-solid:hover { background: linear-gradient(135deg, #FB7185, #EF4444); }
+.btn.danger-solid:hover { background: linear-gradient(135deg, #B91C1C, #7F1D1D); }
 .btn.ghost { background: transparent; }
 .btn.ghost:hover { background: rgba(255, 255, 255, .07); }
-.btn.sm { height: 34px; padding: 0 10px; border-radius: 10px; font-size: 12px; gap: 6px; }
+.btn.sm { min-height: 40px; height: auto; padding: 6px 12px; border-radius: 10px; font-size: 12px; gap: 6px; }
 .btn.sm svg { width: 14px; height: 14px; }
 .btn.busy { color: transparent !important; pointer-events: none; }
 .btn.busy > * { opacity: 0; }
@@ -123,14 +135,14 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .btn.danger-solid.busy::after { border-color: rgba(255, 255, 255, .3); border-top-color: #fff; }
 
 .icon-btn {
-  width: 38px; height: 38px; flex: none; border-radius: 11px; display: inline-grid; place-items: center;
+  width: 44px; height: 44px; flex: none; border-radius: 11px; display: inline-grid; place-items: center;
   border: 1px solid var(--border); background: rgba(255, 255, 255, .05); color: var(--text2); cursor: pointer;
   transition: transform .15s var(--ease), background-color .2s, color .2s, border-color .2s;
 }
 .icon-btn:hover { background: rgba(255, 255, 255, .11); color: var(--text); border-color: var(--border-strong); }
 .icon-btn:active { transform: scale(.92); }
 .icon-btn svg { width: 18px; height: 18px; }
-.lang-btn { width: auto; min-width: 42px; padding: 0 10px; font-size: 11.5px; font-weight: 800; letter-spacing: .06em; }
+.lang-btn { width: auto; min-width: 46px; padding: 0 10px; font-size: 11.5px; font-weight: 800; letter-spacing: .06em; }
 
 /* ============================ Chips / dots ============================ */
 .chip {
@@ -269,9 +281,9 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .btn .spinner { display: none; width: 17px; height: 17px; border-radius: 50%; border: 2px solid rgba(5, 18, 29, .3); border-top-color: #05121D; animation: spin .75s linear infinite; }
 .btn.loading .spinner { display: inline-block; }
 .btn.loading .btn-label { opacity: .85; }
-.login-hint { display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 15px; font-size: 11.5px; color: var(--muted); text-align: center; line-height: 1.4; }
+.login-hint { display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 15px; font-size: 12px; color: var(--text2); text-align: center; line-height: 1.4; }
 .login-hint svg { width: 13px; height: 13px; flex: none; }
-.login-foot { text-align: center; margin-top: 14px; font-size: 11px; color: rgba(148, 163, 184, .62); }
+.login-foot { text-align: center; margin-top: 14px; font-size: 12px; color: var(--text2); }
 
 /* ============================ Topbar ============================ */
 .topbar {
@@ -298,7 +310,7 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .section-nav { max-width: 1120px; margin: 0 auto; display: flex; gap: 6px; padding: 2px 12px 9px; overflow-x: auto; scrollbar-width: none; }
 .section-nav::-webkit-scrollbar { display: none; }
 .nav-chip {
-  flex: 0 0 auto; padding: 7px 13px; border-radius: 999px; border: 1px solid transparent; background: transparent;
+  flex: 0 0 auto; min-height: 40px; padding: 9px 14px; border-radius: 999px; border: 1px solid transparent; background: transparent;
   color: var(--text2); font-size: 12.5px; font-weight: 600; cursor: pointer;
   transition: color .22s var(--ease), background-color .22s var(--ease), box-shadow .25s var(--ease), transform .15s var(--ease);
 }
@@ -334,7 +346,7 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
     align-items: start;
   }
 }
-.footnote { text-align: center; font-size: 11px; color: rgba(148, 163, 184, .55); padding: 0 16px calc(22px + var(--safe-bottom)); }
+.footnote { text-align: center; font-size: 11.5px; color: var(--text2); padding: 0 16px calc(22px + var(--safe-bottom)); }
 
 /* ============================ Status ============================ */
 .deck-hero { display: flex; align-items: center; gap: 10px 12px; margin-bottom: 12px; min-width: 0; flex-wrap: wrap; }
@@ -356,7 +368,7 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   transition: background-color .2s, border-color .2s;
 }
 .tile:hover { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .12); }
-.tile-top { display: flex; align-items: flex-start; gap: 6px; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); line-height: 1.3; }
+.tile-top { display: flex; align-items: flex-start; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); line-height: 1.3; }
 .tile-top svg { width: 14px; height: 14px; flex: none; margin-top: 1px; color: var(--text2); }
 .tile-top span { min-width: 0; overflow-wrap: anywhere; }
 .tile-value { font-size: 21px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; margin-top: 7px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -454,7 +466,7 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .fps-stats { display: flex; gap: 7px; margin-top: 11px; flex-wrap: wrap; }
 .fps-stat { flex: 1 1 60px; min-width: 0; padding: 7px 9px; border-radius: 11px; background: rgba(255, 255, 255, .04); border: 1px solid var(--border); }
 .fps-stat b { display: block; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.fps-stat span { display: block; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-top: 1px; }
+.fps-stat span { display: block; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-top: 1px; }
 
 /* ============================ Actions ============================ */
 .actions-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -503,7 +515,7 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 /* ============================ Files ============================ */
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 1px; margin-bottom: 8px; min-height: 28px; }
 .crumb {
-  display: inline-flex; align-items: center; gap: 4px; padding: 4px 7px; border-radius: 8px; border: none; background: transparent;
+  display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 7px 9px; border-radius: 8px; border: none; background: transparent;
   color: var(--text2); font-size: 12px; font-weight: 600; cursor: pointer; max-width: 100%; line-height: 1.35;
   white-space: normal; overflow-wrap: anywhere; word-break: break-word; text-align: left;
   transition: background-color .16s, color .16s;
@@ -532,8 +544,8 @@ button.file-main { cursor: pointer; }
 .file-text { min-width: 0; flex: 1 1 auto; display: block; }
 .file-name { display: block; font-size: 13.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; word-break: break-word; }
 .file-row.dotfile .file-name { color: var(--text2); }
-.file-meta { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.35; overflow-wrap: anywhere; }
-.file-dl { width: 36px; height: 36px; flex: none; border-radius: 10px; display: grid; place-items: center; border: 1px solid transparent; background: transparent; color: var(--text2); cursor: pointer; transition: background-color .18s, color .18s, border-color .18s, transform .14s var(--ease); }
+.file-meta { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.35; overflow-wrap: anywhere; }
+.file-dl { width: 44px; height: 44px; flex: none; border-radius: 10px; display: grid; place-items: center; border: 1px solid transparent; background: transparent; color: var(--text2); cursor: pointer; transition: background-color .18s, color .18s, border-color .18s, transform .14s var(--ease); }
 .file-dl:hover { background: rgba(59, 130, 246, .16); border-color: rgba(59, 130, 246, .36); color: #93C5FD; }
 .file-dl:active { transform: scale(.92); }
 .file-dl svg { width: 17px; height: 17px; }
@@ -568,7 +580,7 @@ button.file-main { cursor: pointer; }
 .term-err { color: #F87171; }
 .term-meta { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
 .term-meta .chip { padding: 2px 8px; font-size: 10px; }
-.term-pending { display: inline-flex; align-items: center; gap: 7px; margin-top: 5px; font-family: var(--font); font-size: 11.5px; color: var(--muted); }
+.term-pending { display: inline-flex; align-items: center; gap: 7px; margin-top: 5px; font-family: var(--font); font-size: 12px; color: var(--text2); }
 .term-pending i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .18); border-top-color: var(--cyan); animation: spin .8s linear infinite; }
 
 /* ============================ Toasts ============================ */
@@ -639,6 +651,9 @@ button.file-main { cursor: pointer; }
 }
 
 /* ============================ Reduced motion ============================ */
+@media (forced-colors: active) {
+  .brand-name b, .fps-value { background: none !important; -webkit-background-clip: border-box !important; background-clip: border-box !important; color: CanvasText !important; -webkit-text-fill-color: CanvasText !important; }
+}
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto !important; }
   *, *::before, *::after {
@@ -706,7 +721,7 @@ button.file-main { cursor: pointer; }
             <span class="brand-sub" data-i18n="tagline">Управление Steam Deck с телефона</span>
           </div>
         </div>
-        <button id="langBtnLogin" class="icon-btn lang-btn" type="button" aria-label="Switch language">EN</button>
+        <button id="langBtnLogin" class="icon-btn lang-btn" type="button" data-i18n-aria="langSwitch" aria-label="Переключить язык">EN</button>
       </div>
       <h1 data-i18n="loginTitle">Вход в DeckDeck</h1>
       <p class="login-sub" data-i18n="loginSubtitle">Введите 6-значный PIN, который показан в окне «Веб-интерфейс DeckDeck» на компьютере.</p>
@@ -716,8 +731,8 @@ button.file-main { cursor: pointer; }
           <input id="pinInput" class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6"
                  autocomplete="one-time-code" placeholder="••••••" aria-describedby="loginError">
         </div>
-        <div id="loginError" class="form-error hidden" role="alert" aria-live="assertive"><svg class="ic"><use href="#i-alert"/></svg><span id="loginErrorText"></span></div>
-        <div class="keypad" id="keypad" aria-label="PIN keypad">
+        <div id="loginError" class="form-error hidden" role="alert" aria-live="polite"><svg class="ic"><use href="#i-alert"/></svg><span id="loginErrorText"></span></div>
+        <div class="keypad" id="keypad" data-i18n-aria="pinKeypad" aria-label="Клавиатура для ввода PIN">
           <button type="button" class="key" data-key="1">1</button>
           <button type="button" class="key" data-key="2">2</button>
           <button type="button" class="key" data-key="3">3</button>
@@ -750,14 +765,14 @@ button.file-main { cursor: pointer; }
         <div><div class="brand-name">Deck<b>Deck</b></div></div>
       </div>
       <div class="top-actions">
-        <div id="connPill" class="pill" title="Статус подключения">
+        <div id="connPill" class="pill" data-i18n-title="connStatus" title="Статус подключения">
           <span class="dot" id="connDot"></span><span class="pill-text" id="connPillText">…</span>
         </div>
-        <button id="langBtnApp" class="icon-btn lang-btn" type="button" aria-label="Switch language">EN</button>
+        <button id="langBtnApp" class="icon-btn lang-btn" type="button" data-i18n-aria="langSwitch" aria-label="Переключить язык">EN</button>
         <button id="logoutBtn" class="icon-btn" type="button" data-i18n-aria="logout" data-i18n-title="logout" aria-label="Выйти" title="Выйти"><svg class="ic"><use href="#i-logout"/></svg></button>
       </div>
     </div>
-    <nav class="section-nav" id="sectionNav" aria-label="Разделы">
+    <nav class="section-nav" id="sectionNav" data-i18n-aria="sections" aria-label="Разделы">
       <button type="button" class="nav-chip active" data-target="secStatus" data-i18n="navOverview">Обзор</button>
       <button type="button" class="nav-chip" data-target="secScreen" data-i18n="navScreen">Экран</button>
       <button type="button" class="nav-chip" data-target="secFiles" data-i18n="navFiles">Файлы</button>
@@ -882,7 +897,7 @@ button.file-main { cursor: pointer; }
       </div>
       <form id="launchForm" class="launch-row" autocomplete="off">
         <input id="launchInput" class="input mono" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="12"
-               data-i18n-ph="launchPlaceholder" placeholder="AppID игры" aria-label="AppID игры" data-needs-conn>
+               data-i18n-ph="launchPlaceholder" placeholder="AppID игры" data-i18n-aria="launchInputAria" aria-label="AppID игры" data-needs-conn>
         <button id="launchBtn" class="btn grad" type="submit" data-needs-conn data-i18n="launchBtn">Запустить</button>
       </form>
       <div class="danger-row">
@@ -904,14 +919,14 @@ button.file-main { cursor: pointer; }
         <div class="card-title"><span class="card-ico amber"><svg class="ic"><use href="#i-folder"/></svg></span><h2 id="hFiles" data-i18n="filesTitle">Файлы на Deck</h2></div>
         <div class="card-tools">
           <button id="btnFilesUp" class="btn ghost sm" type="button" disabled><svg class="ic"><use href="#i-arrow-up"/></svg><span data-i18n="up">Наверх</span></button>
-          <button id="btnFilesRefresh" class="btn ghost sm" type="button" data-i18n-title="refresh" title="Обновить" aria-label="Обновить"><svg class="ic"><use href="#i-refresh"/></svg></button>
+          <button id="btnFilesRefresh" class="btn ghost sm" type="button" data-i18n-title="refresh" data-i18n-aria="refresh" title="Обновить" aria-label="Обновить"><svg class="ic"><use href="#i-refresh"/></svg></button>
           <label id="uploadLabel" class="btn grad sm" tabindex="0" role="button">
             <svg class="ic"><use href="#i-upload"/></svg><span data-i18n="upload">Загрузить</span>
             <input id="fileInput" type="file" hidden>
           </label>
         </div>
       </div>
-      <nav id="crumbs" class="crumbs" aria-label="Путь"></nav>
+      <nav id="crumbs" class="crumbs" data-i18n-aria="crumbsPath" aria-label="Путь"></nav>
       <div id="uploadBar" class="upload-bar hidden"><i id="uploadFill"></i><span id="uploadText"></span></div>
       <div id="filesList" class="files-list" aria-live="polite"></div>
     </section>
@@ -925,7 +940,7 @@ button.file-main { cursor: pointer; }
       <form id="cmdForm" class="cmd-form" autocomplete="off">
         <span class="cmd-prompt" aria-hidden="true">$</span>
         <input id="cmdInput" class="input mono" type="text" maxlength="4096" autocapitalize="off" autocorrect="off" spellcheck="false"
-               data-i18n-ph="cmdPlaceholder" placeholder="напр. uname -a" aria-label="Команда">
+               data-i18n-ph="cmdPlaceholder" placeholder="напр. uname -a" data-i18n-aria="cmdInputAria" aria-label="Команда">
         <button id="cmdBtn" class="btn grad" type="submit" data-i18n="cmdRun">Выполнить</button>
       </form>
       <div id="cmdOutput" class="terminal" aria-live="polite"></div>
@@ -964,8 +979,15 @@ button.file-main { cursor: pointer; }
       loginTitle: 'Вход в DeckDeck',
       loginSubtitle: 'Введите 6-значный PIN, который показан в окне «Веб-интерфейс DeckDeck» на компьютере.',
       pinLabel: 'PIN-код',
-      keypadClear: 'Сброс',
+      keypadClear: 'Очистить',
       keypadBack: 'Стереть',
+      langSwitch: 'Переключить язык',
+      pinKeypad: 'Клавиатура для ввода PIN',
+      connStatus: 'Статус подключения',
+      sections: 'Разделы',
+      launchInputAria: 'AppID игры',
+      crumbsPath: 'Путь',
+      cmdInputAria: 'Команда',
       loginBtn: 'Войти',
       loginChecking: 'Проверка…',
       loginErrEmpty: 'Введите 6 цифр PIN',
@@ -1106,6 +1128,13 @@ button.file-main { cursor: pointer; }
       pinLabel: 'PIN code',
       keypadClear: 'Clear',
       keypadBack: 'Backspace',
+      langSwitch: 'Switch language',
+      pinKeypad: 'PIN keypad',
+      connStatus: 'Connection status',
+      sections: 'Sections',
+      launchInputAria: 'Game AppID',
+      crumbsPath: 'Path',
+      cmdInputAria: 'Command',
       loginBtn: 'Sign in',
       loginChecking: 'Checking…',
       loginErrEmpty: 'Enter all 6 PIN digits',
@@ -1519,6 +1548,7 @@ button.file-main { cursor: pointer; }
     if (lbl) lbl.textContent = on ? t('loginChecking') : t('loginBtn');
   }
   function showLoginError(message, shake) {
+    loginError.setAttribute('aria-live', 'polite');
     loginErrorText.textContent = message || '';
     loginError.classList.remove('hidden');
     if (shake) {
@@ -1531,6 +1561,7 @@ button.file-main { cursor: pointer; }
     }
   }
   function hideLoginError() {
+    loginError.setAttribute('aria-live', 'polite');
     loginError.classList.add('hidden');
     loginErrorText.textContent = '';
     pinBox.classList.remove('error');
@@ -1543,8 +1574,13 @@ button.file-main { cursor: pointer; }
   }
   function updateLockMessage() {
     var left = Math.max(1, Math.ceil((state.lockUntil - Date.now()) / 1000));
+    var first = loginError.classList.contains('hidden') || state.loginMsgKey !== 'loginErrLocked';
     state.loginMsgKey = 'loginErrLocked';
     state.loginMsgParams = { s: left };
+    // Обратный отсчёт обновляется каждые 500 мс: озвучиваем только первое сообщение,
+    // чтобы скринридер не зачитывал секунды дважды в секунду.
+    if (first) loginError.setAttribute('aria-live', 'polite');
+    else loginError.setAttribute('aria-live', 'off');
     loginErrorText.textContent = t('loginErrLocked', { s: left });
     loginError.classList.remove('hidden');
   }
@@ -2748,6 +2784,13 @@ button.file-main { cursor: pointer; }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
+
+  // PWA: service worker только в защищённом контексте (HTTPS или localhost/127.0.0.1)
+  if (window.isSecureContext && 'serviceWorker' in navigator) {
+    try {
+      navigator.serviceWorker.register('/sw.js').catch(function () {});
+    } catch (e) {}
+  }
 })();
 </script>
 </body>

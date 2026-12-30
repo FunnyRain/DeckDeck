@@ -10,6 +10,7 @@ import os
 import posixpath
 import re
 import socket
+import struct
 import tempfile
 import threading
 import time
@@ -1400,6 +1401,82 @@ class WebPageTests(ServerTestCase):
         path = webui.assets_root() / "webui" / "index.html"
         self.assertTrue(path.is_file(), path)
         self.assertGreater(path.stat().st_size, 20_000)
+
+    def test_pwa_markers_in_html(self) -> None:
+        html = webui.load_webui_html().decode("utf-8", "replace")
+        for marker in (
+            'rel="manifest"',
+            'href="/manifest.webmanifest"',
+            'rel="apple-touch-icon"',
+            'name="mobile-web-app-capable"',
+            'name="apple-mobile-web-app-capable"',
+            "serviceWorker.register('/sw.js')",
+        ):
+            self.assertIn(marker, html)
+
+
+class PwaTests(ServerTestCase):
+    def _ihdr(self, data: bytes) -> tuple[int, int]:
+        self.assertTrue(data.startswith(b"\x89PNG\r\n\x1a\n"))
+        width, height = struct.unpack(">II", data[16:24])
+        return width, height
+
+    def test_manifest_and_icons_without_auth(self) -> None:
+        self.make_server()
+        c = self.client()
+        status, headers, data = c.get("/manifest.webmanifest", cookie=False)
+        self.assertEqual(status, 200)
+        self.assertEqual(headers.get("content-type"), "application/manifest+json; charset=utf-8")
+        self.assertEqual(headers.get("cache-control"), "no-cache")
+        manifest = json.loads(data.decode("utf-8"))
+        self.assertEqual(manifest["display"], "standalone")
+        self.assertEqual(manifest["start_url"], "/")
+        self.assertEqual(manifest["scope"], "/")
+        self.assertEqual(manifest["theme_color"], "#0A0E16")
+        self.assertEqual(manifest["background_color"], "#0A0E16")
+        sizes = {icon["sizes"]: icon for icon in manifest["icons"]}
+        self.assertIn("192x192", sizes)
+        self.assertIn("512x512", sizes)
+        self.assertTrue(any(icon.get("purpose") == "maskable" for icon in manifest["icons"]))
+        for icon in manifest["icons"]:
+            st, hd, img = c.get(icon["src"], cookie=False)
+            self.assertEqual(st, 200, icon["src"])
+            self.assertEqual(hd.get("content-type"), "image/png")
+            w, h = self._ihdr(img)
+            self.assertEqual(f"{w}x{h}", icon["sizes"])
+        st, hd, apple = c.get("/icons/apple-touch-icon.png", cookie=False)
+        self.assertEqual(st, 200)
+        self.assertEqual(self._ihdr(apple), (180, 180))
+        # алиас для iOS-зонда
+        st, _, alias = c.get("/apple-touch-icon.png", cookie=False)
+        self.assertEqual(st, 200)
+        self.assertEqual(alias, apple)
+
+    def test_service_worker_served_at_root(self) -> None:
+        self.make_server()
+        c = self.client()
+        status, headers, data = c.get("/sw.js", cookie=False)
+        self.assertEqual(status, 200)
+        self.assertEqual(headers.get("content-type"), "text/javascript; charset=utf-8")
+        self.assertEqual(headers.get("cache-control"), "no-cache")
+        self.assertEqual(headers.get("service-worker-allowed"), "/")
+        body = data.decode("utf-8")
+        self.assertIn("addEventListener('fetch'", body)
+        self.assertIn("skipWaiting", body)
+        self.assertNotIn("caches.open", body)
+        self.assertNotIn("/api/", body)
+
+    def test_unknown_pwa_paths_404(self) -> None:
+        self.make_server()
+        c = self.client()
+        for path in ("/icons/nope.png", "/icons/../index.html", "/manifest.json", "/sw.js/", "/icons/"):
+            with self.subTest(path=path):
+                status, _, _ = c.get(path, cookie=False)
+                self.assertEqual(status, 404, path)
+        status, _, _ = c.post("/manifest.webmanifest", json_body={}, cookie=False)
+        self.assertEqual(status, 404)
+        self.assertIsNone(webui.load_webui_asset("../index.html"))
+        self.assertIsNone(webui.load_webui_asset("webui/missing.png"))
 
 
 # ---------------------------------------------------------------------------

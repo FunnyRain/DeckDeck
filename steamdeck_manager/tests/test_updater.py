@@ -476,6 +476,48 @@ class DownloadUpdateTests(unittest.TestCase):
         self.assertEqual(path, os.path.join(dest, "evil.exe"))
         self.assertTrue(os.path.isfile(os.path.join(dest, "evil.exe")))
 
+    def test_download_portable_update_verifies_checksum(self) -> None:
+        dest = os.path.join(self.tmp, "updates")
+        os.makedirs(dest, exist_ok=True)
+        with open(os.path.join(dest, INSTALLER_NAME), "wb") as fh:
+            fh.write(b"old installer")
+        portable_calls = []
+
+        def portable_route(req, timeout):
+            portable_calls.append(req.full_url)
+            return FakeResponse(self.data, headers={"Content-Length": str(len(self.data))})
+
+        opener = FakeOpener({
+            PORTABLE_URL: portable_route,
+            CHECKSUMS_URL: lambda req, timeout: FakeResponse(
+                f"{'0' * 64}  {INSTALLER_NAME}\n{self.sha}  SteamDeckManager.exe\n".encode("utf-8")
+            ),
+        })
+        path = updater.download_portable_update(
+            self._release(), dest_dir=dest, opener=opener, progress=lambda d, t: None
+        )
+        self.assertEqual(path, os.path.join(dest, "SteamDeckManager.exe.new"))
+        assert path is not None
+        with open(path, "rb") as fh:
+            self.assertEqual(fh.read(), self.data)
+        self.assertEqual(portable_calls, [PORTABLE_URL])
+        self.assertEqual([r[0] for r in opener.requests], [CHECKSUMS_URL, PORTABLE_URL])
+        # старый установщик подчищен, .part не остался
+        self.assertFalse(os.path.exists(os.path.join(dest, INSTALLER_NAME)))
+        self.assertFalse(os.path.exists(path + ".part"))
+
+    def test_download_portable_update_bad_checksum_or_missing_url(self) -> None:
+        dest = os.path.join(self.tmp, "updates")
+        opener = FakeOpener({
+            PORTABLE_URL: lambda req, timeout: FakeResponse(self.data),
+            CHECKSUMS_URL: lambda req, timeout: FakeResponse(("f" * 64 + "  SteamDeckManager.exe\n").encode()),
+        })
+        self.assertIsNone(updater.download_portable_update(self._release(), dest_dir=dest, opener=opener))
+        self.assertFalse(os.path.exists(os.path.join(dest, "SteamDeckManager.exe.new")))
+        no_portable = updater.ReleaseInfo(version="4.5.0", tag="v4.5.0", installer_url=INSTALLER_URL)
+        self.assertIsNone(updater.download_portable_update(no_portable, dest_dir=dest))
+        self.assertIsNone(updater.download_portable_update(None, dest_dir=dest))
+
 
 class ThrottleTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -640,6 +682,72 @@ class CleanupTests(unittest.TestCase):
                 fh.write(b"MZ")
             self.assertTrue(updater.is_installed_copy(exe))
             self.assertFalse(updater.is_installed_copy(os.path.join(tmp, "missing", "x.exe")))
+
+
+class PortableUpdateTests(unittest.TestCase):
+    def test_runtime_kind(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = os.path.join(tmp, "SteamDeckManager.exe")
+            with open(exe, "wb") as fh:
+                fh.write(b"MZ")
+            self.assertEqual(updater.current_runtime_kind(exe), "portable")
+            with open(os.path.join(tmp, "unins000.exe"), "wb") as fh:
+                fh.write(b"MZ")
+            self.assertEqual(updater.current_runtime_kind(exe), "installed")
+        with mock.patch.object(updater.sys, "frozen", False, create=True):
+            self.assertEqual(updater.current_runtime_kind(), "source")
+
+    def test_build_portable_update_script(self) -> None:
+        script = updater.build_portable_update_script(
+            r"C:\Temp\a'b\SteamDeckManager.exe.new",
+            r"C:\Games\Deck\SteamDeckManager.exe",
+            4242,
+            parent_pid=4241,
+        )
+        self.assertIn("$updatePids = @(4242, 4241)", script)
+        self.assertIn("$procName = 'SteamDeckManager'", script)
+        self.assertIn("Get-Process -Id $procId", script)
+        self.assertIn("$newFile = 'C:\\Temp\\a''b\\SteamDeckManager.exe.new'", script)
+        self.assertIn("Copy-Item -LiteralPath $newFile -Destination $stagedFile -Force", script)
+        self.assertIn("$targetFile = 'C:\\Games\\Deck\\SteamDeckManager.exe'", script)
+        self.assertIn("$stagedFile = $targetFile + '.new'", script)
+        self.assertIn("$backupFile = $targetFile + '.old'", script)
+        self.assertIn("Start-Process -FilePath $targetFile", script)
+        self.assertIn("portable_update_error.txt", script)
+        self.assertNotIn("a'b", script)
+        # без parent_pid — только дочерний PID
+        script2 = updater.build_portable_update_script("C:/n.exe", "C:/app/SteamDeckManager.exe", 5)
+        self.assertIn("$updatePids = @(5, 0)", script2)
+
+    def test_launch_portable_update_encodes_script(self) -> None:
+        import base64
+        seen = []
+        ok = updater.launch_portable_update(
+            r"C:\Temp\new.exe", r"C:\App\SteamDeckManager.exe", pid=777, launcher=seen.append
+        )
+        self.assertTrue(ok)
+        self.assertEqual(len(seen), 1)
+        cmd = seen[0]
+        self.assertEqual(cmd[0], "powershell.exe")
+        self.assertIn("-EncodedCommand", cmd)
+        encoded = cmd[cmd.index("-EncodedCommand") + 1]
+        script = base64.b64decode(encoded).decode("utf-16le")
+        self.assertIn("$updatePids = @(777, ", script)
+        self.assertIn("Move-Item", script)
+        self.assertFalse(updater.launch_portable_update(None, "x"))
+        self.assertFalse(updater.launch_portable_update("x", None))
+        self.assertFalse(
+            updater.launch_portable_update("x", "y", launcher=mock.Mock(side_effect=OSError("no ps")))
+        )
+
+    def test_launch_portable_update_popen_branch(self) -> None:
+        with mock.patch.object(updater.subprocess, "Popen") as popen:
+            self.assertTrue(updater.launch_portable_update("C:/t/new.exe", "C:/app/SteamDeckManager.exe", pid=1))
+        args, kwargs = popen.call_args
+        self.assertEqual(args[0][0], "powershell.exe")
+        self.assertIn("stdin", kwargs)
+        with mock.patch.object(updater.subprocess, "Popen", side_effect=OSError("no powershell")):
+            self.assertFalse(updater.launch_portable_update("C:/t/new.exe", "C:/app/SteamDeckManager.exe", pid=1))
 
 
 class NotesAndFormattingTests(unittest.TestCase):

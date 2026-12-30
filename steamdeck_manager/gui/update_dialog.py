@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+import os
+import sys
 import threading
 import traceback
 from typing import Callable, Optional
@@ -52,8 +54,17 @@ class UpdateDialog(GlassDialog):
         launcher: Optional[Callable[[str], bool]] = None,
         notes_text: Optional[str] = None,
         auto_close_on_launch: bool = False,
+        portable: Optional[bool] = None,
+        target_exe: Optional[str] = None,
     ) -> None:
         super().__init__(parent, accent=CYAN)
+        if portable is None:
+            try:
+                portable = updater_mod.current_runtime_kind() == "portable"
+            except Exception:
+                portable = False
+        self._portable = bool(portable)
+        self._target_exe = str(target_exe or "")
         if release is None:
             release = updater_mod.ReleaseInfo(
                 version=__version__,
@@ -173,10 +184,15 @@ class UpdateDialog(GlassDialog):
         btns.addWidget(self.btn_later)
         root.addLayout(btns)
 
-        if not getattr(release, "installer_url", None):
+        if not self._portable and not getattr(release, "installer_url", None):
             self.btn_install.setEnabled(False)
             self.btn_install.setToolTip(
                 tr("В этом релизе нет установщика — скачайте его вручную со страницы GitHub")
+            )
+        if self._portable and not getattr(release, "portable_url", None):
+            self.btn_install.setEnabled(False)
+            self.btn_install.setToolTip(
+                tr("В этом релизе нет portable-сборки — скачайте её вручную со страницы GitHub")
             )
 
         self.card.setMinimumWidth(580)
@@ -196,9 +212,18 @@ class UpdateDialog(GlassDialog):
         """Начать фоновую загрузку установщика (не блокирует интерфейс)."""
         if self._downloading:
             return
-        if not getattr(self.release, "installer_url", None):
+        required_url = (
+            getattr(self.release, "portable_url", None)
+            if self._portable
+            else getattr(self.release, "installer_url", None)
+        )
+        if not required_url:
             self._show_status(
-                tr("В этом релизе нет установщика — скачайте его вручную со страницы GitHub"),
+                tr(
+                    "В этом релизе нет portable-сборки — скачайте её вручную со страницы GitHub"
+                    if self._portable
+                    else "В этом релизе нет установщика — скачайте его вручную со страницы GitHub"
+                ),
                 DANGER,
             )
             return
@@ -225,11 +250,20 @@ class UpdateDialog(GlassDialog):
             except RuntimeError:
                 raise _DownloadCancelled()
 
+        portable = bool(self._portable)
+
         def worker() -> None:
             path = None
             try:
                 if self._downloader is not None:
                     path = self._downloader(release, on_progress)
+                elif portable:
+                    path = updater_mod.download_portable_update(
+                        release,
+                        progress=on_progress,
+                        opener=self._opener,
+                        verify=True,
+                    )
                 else:
                     path = updater_mod.download_update(
                         release,
@@ -284,20 +318,34 @@ class UpdateDialog(GlassDialog):
                 ),
                 DANGER,
             )
-            self.btn_install.setEnabled(bool(getattr(self.release, "installer_url", None)))
+            self.btn_install.setEnabled(
+                bool(
+                    getattr(self.release, "portable_url", None)
+                    if self._portable
+                    else getattr(self.release, "installer_url", None)
+                )
+            )
             self.btn_install.setText(tr("Скачать и установить"))
             return
         self._installer_path = str(path)
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(100)
-        self._show_status(tr("Загрузка завершена. Запуск установщика…"), TEXT2)
-        started = self._launch_installer(self._installer_path)
+        if self._portable:
+            self._show_status(tr("Загрузка завершена. Подготовка обновления…"), TEXT2)
+        else:
+            self._show_status(tr("Загрузка завершена. Запуск установщика…"), TEXT2)
+        started = self._launch_update(self._installer_path)
         if started:
-            self._show_status(
-                tr("Установщик запущен… Следуйте инструкциям мастера установки."),
-                SUCCESS,
-            )
-            self.btn_install.setText(tr("Установщик запущен"))
+            if self._portable:
+                status_text = tr(
+                    "Обновление готово. DeckDeck закроется и перезапустится с новой версией."
+                )
+                button_text = tr("Обновление запущено")
+            else:
+                status_text = tr("Установщик запущен… Следуйте инструкциям мастера установки.")
+                button_text = tr("Установщик запущен")
+            self._show_status(status_text, SUCCESS)
+            self.btn_install.setText(button_text)
             if self._auto_close_on_launch:
                 self._closed = True
                 super().accept()
@@ -306,14 +354,37 @@ class UpdateDialog(GlassDialog):
             except RuntimeError:
                 pass
         else:
-            self._show_status(
-                tr(f"Не удалось запустить установщик: {self._installer_path}"),
-                DANGER,
+            error_text = (
+                f"Не удалось запустить обновление: {self._installer_path}"
+                if self._portable
+                else f"Не удалось запустить установщик: {self._installer_path}"
             )
+            self._show_status(tr(error_text), DANGER)
             self.btn_install.setEnabled(True)
             self.btn_install.setText(tr("Скачать и установить"))
 
     # ------------------------------------------------------------------ помощники
+    def _launch_update(self, path: str) -> bool:
+        if self._portable:
+            return self._launch_portable(path)
+        return self._launch_installer(path)
+
+    def _launch_portable(self, path: str) -> bool:
+        target = self._target_exe or sys.executable
+        if self._launcher is not None:
+            try:
+                return bool(self._launcher(path, target))
+            except Exception:
+                return False
+        try:
+            return bool(
+                updater_mod.launch_portable_update(
+                    path, target, pid=os.getpid(), parent_pid=os.getppid()
+                )
+            )
+        except Exception:
+            return False
+
     def _launch_installer(self, path: str) -> bool:
         try:
             if self._launcher is not None:

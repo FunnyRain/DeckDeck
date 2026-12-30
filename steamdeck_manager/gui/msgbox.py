@@ -21,6 +21,8 @@ from __future__ import annotations
 
 from typing import Optional
 
+from ..i18n import tr
+
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import (
     QColor,
@@ -344,7 +346,7 @@ def make_close_button(parent: Optional[QWidget] = None, tooltip: str = "Закр
 
 def _make_message_text(text: str, width: int, max_height: int) -> tuple[QWidget, QLabel]:
     """Вернуть (виджет для вставки в layout, QLabel с текстом)."""
-    label = QLabel(str(text or ""))
+    label = QLabel(tr(str(text or "")))
     label.setObjectName("MessageText")
     label.setTextFormat(Qt.TextFormat.PlainText)
     label.setWordWrap(True)

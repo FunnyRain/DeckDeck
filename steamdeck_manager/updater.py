@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -32,10 +33,14 @@ __all__ = [
     "check_latest_release",
     "fetch_checksums",
     "download_update",
+    "download_portable_update",
     "default_updates_dir",
     "cleanup_updates_dir",
     "cleanup_stale_mei",
     "is_installed_copy",
+    "current_runtime_kind",
+    "build_portable_update_script",
+    "launch_portable_update",
     "should_check",
     "mark_checked",
     "launch_installer",
@@ -371,7 +376,12 @@ def cleanup_updates_dir(
             name = entry.name
             if name in keep_names:
                 continue
-            if not (INSTALLER_RE.match(name) or name.lower().endswith(".part")):
+            low = name.lower()
+            if not (
+                INSTALLER_RE.match(name)
+                or low.endswith(".part")
+                or low.startswith("steamdeckmanager.exe")
+            ):
                 continue
             os.remove(entry.path)
             removed.append(entry.path)
@@ -469,6 +479,148 @@ def is_installed_copy(executable: Optional[str] = None) -> bool:
         return False
 
 
+def current_runtime_kind(executable: Optional[str] = None) -> str:
+    """Как запущен DeckDeck: ``"installed"`` (Inno), ``"portable"`` (frozen exe) или ``"source"``."""
+    exe = os.fspath(executable) if executable else sys.executable
+    if is_installed_copy(exe):
+        return "installed"
+    if executable is not None or getattr(sys, "frozen", False):
+        return "portable"
+    return "source"
+
+
+def _ps_quote(path: str) -> str:
+    """Строка в одинарных кавычках PowerShell (``'`` удваивается)."""
+    return "'" + os.fspath(path).replace("'", "''") + "'"
+
+
+def build_portable_update_script(
+    new_exe: str, target_exe: str, pid: int, parent_pid: int = 0
+) -> str:
+    """PowerShell-скрипт безопасной замены portable-exe после выхода DeckDeck.
+
+    Ждёт завершения дочернего (``pid``) и родительского (``parent_pid``)
+    процессов с именем целевого exe, копирует новый файл рядом с целевым
+    (та же файловая система), делает резервную копию ``.old`` и подменяет
+    exe; при ошибке откатывается и не запускает старую/дублирующую копию.
+    """
+    try:
+        pid_int = max(0, int(pid))
+    except (TypeError, ValueError):
+        pid_int = 0
+    try:
+        parent_int = max(0, int(parent_pid))
+    except (TypeError, ValueError):
+        parent_int = 0
+    proc_name = os.path.splitext(os.path.basename(os.fspath(target_exe)))[0] or "SteamDeckManager"
+    new_q = _ps_quote(new_exe)
+    target_q = _ps_quote(target_exe)
+    proc_q = _ps_quote(proc_name)
+    lines = [
+        "$ErrorActionPreference = 'SilentlyContinue'",
+        f"$updatePids = @({pid_int}, {parent_int}) | Where-Object {{ $_ -gt 0 }}",
+        f"$procName = {proc_q}",
+        "$deadline = (Get-Date).AddSeconds(90)",
+        "while ((Get-Date) -lt $deadline) {",
+        "    $alive = $false",
+        "    foreach ($procId in $updatePids) {",
+        "        $proc = Get-Process -Id $procId -ErrorAction SilentlyContinue",
+        "        if ($proc -and $proc.ProcessName -eq $procName) { $alive = $true; break }",
+        "    }",
+        "    if (-not $alive) { break }",
+        "    Start-Sleep -Milliseconds 200",
+        "}",
+        "Start-Sleep -Milliseconds 700",
+        f"$newFile = {new_q}",
+        f"$targetFile = {target_q}",
+        "$stagedFile = $targetFile + '.new'",
+        "$backupFile = $targetFile + '.old'",
+        "$ok = $false",
+        "for ($i = 0; $i -lt 240; $i++) {",
+        "    try {",
+        "        if (-not (Test-Path -LiteralPath $newFile)) { throw 'new file missing' }",
+        "        Copy-Item -LiteralPath $newFile -Destination $stagedFile -Force -ErrorAction Stop",
+        "        if ((Get-Item -LiteralPath $stagedFile).Length -ne (Get-Item -LiteralPath $newFile).Length) { throw 'size mismatch' }",
+        "        if (Test-Path -LiteralPath $targetFile) {",
+        "            Remove-Item -LiteralPath $backupFile -Force -ErrorAction SilentlyContinue",
+        "            Move-Item -LiteralPath $targetFile -Destination $backupFile -Force -ErrorAction Stop",
+        "        }",
+        "        try {",
+        "            Move-Item -LiteralPath $stagedFile -Destination $targetFile -Force -ErrorAction Stop",
+        "        } catch {",
+        "            if (Test-Path -LiteralPath $backupFile) {",
+        "                Move-Item -LiteralPath $backupFile -Destination $targetFile -Force -ErrorAction SilentlyContinue",
+        "            }",
+        "            throw",
+        "        }",
+        "        $ok = $true",
+        "        break",
+        "    } catch {",
+        "        Start-Sleep -Milliseconds 250",
+        "    }",
+        "}",
+        "if ($ok) {",
+        "    Remove-Item -LiteralPath $backupFile -Force -ErrorAction SilentlyContinue",
+        "    Remove-Item -LiteralPath $newFile -Force -ErrorAction SilentlyContinue",
+        "    Start-Process -FilePath $targetFile",
+        "} else {",
+        "    $logDir = Join-Path $env:TEMP 'DeckDeck'",
+        "    New-Item -ItemType Directory -Path $logDir -Force -ErrorAction SilentlyContinue | Out-Null",
+        "    Set-Content -LiteralPath (Join-Path $logDir 'portable_update_error.txt') -Value ('Could not replace ' + $targetFile) -Encoding UTF8 -ErrorAction SilentlyContinue",
+        "}",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def launch_portable_update(
+    new_exe: Optional[str],
+    target_exe: Optional[str],
+    pid: Optional[int] = None,
+    parent_pid: Optional[int] = None,
+    launcher: Optional[Callable[[list[str]], Any]] = None,
+) -> bool:
+    """Запустить фоновый PowerShell-скрипт замены portable-exe (после выхода приложения).
+
+    ``launcher(command)`` можно подменить в тестах; по умолчанию
+    ``subprocess.Popen(command, creationflags=CREATE_NO_WINDOW)``.
+    """
+    if not new_exe or not target_exe:
+        return False
+    try:
+        script = build_portable_update_script(
+            str(new_exe),
+            str(target_exe),
+            os.getpid() if pid is None else int(pid),
+            os.getppid() if parent_pid is None else int(parent_pid),
+        )
+        encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
+        command = [
+            "powershell.exe",
+            "-NoProfile",
+            "-NonInteractive",
+            "-WindowStyle",
+            "Hidden",
+            "-EncodedCommand",
+            encoded,
+        ]
+        if launcher is not None:
+            launcher(command)
+            return True
+        flags = int(getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        subprocess.Popen(
+            command,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=flags,
+            close_fds=True,
+        )
+        return True
+    except Exception:
+        return False
+
+
 def _sha256_file(path: str) -> str:
     digest = hashlib.sha256()
     with open(path, "rb") as fh:
@@ -477,47 +629,37 @@ def _sha256_file(path: str) -> str:
     return digest.hexdigest()
 
 
-def download_update(
+def _download_release_asset(
     release: Optional[ReleaseInfo],
-    dest_dir: Optional[str] = None,
-    progress: Optional[Callable[[int, Optional[int]], None]] = None,
-    timeout: float = 30.0,
-    opener: Optional[Callable[..., Any]] = None,
-    verify: bool = True,
+    asset_url: Optional[str],
+    safe_name: str,
+    checksum_name: str,
+    dest_dir: Optional[str],
+    progress: Optional[Callable[[int, Optional[int]], None]],
+    timeout: float,
+    opener: Optional[Callable[..., Any]],
+    verify: bool,
 ) -> Optional[str]:
-    """Скачать установщик релиза в ``dest_dir`` (по умолчанию ``%TEMP%\\DeckDeck\\updates``).
-
-    Потоковая запись чанками по 64 КБ в ``.part`` с последующим ``os.replace``.
-    Если ``verify`` и у релиза есть ``checksums_url`` — SHA-256 сверяется с
-    ``SHA256SUMS.txt``; при несовпадении (или если контрольная сумма не
-    найдена) файл удаляется и возвращается ``None``. Любая ошибка → ``None``.
-    """
-    if release is None:
-        return None
-    installer_url = getattr(release, "installer_url", None)
-    installer_name = getattr(release, "installer_name", None)
-    if not installer_url or not installer_name:
-        return None
-    safe_name = os.path.basename(str(installer_name).replace("\\", "/")).strip()
-    if not safe_name or safe_name in (".", ".."):
-        return None
     target_dir = os.fspath(dest_dir) if dest_dir else default_updates_dir()
     target_path = os.path.join(target_dir, safe_name)
     part_path = target_path + ".part"
-    # Старые установщики прошлых версий больше не нужны — не копим их в %TEMP%.
+    # Старые установщики/portable-файлы прошлых версий больше не нужны.
     cleanup_updates_dir(target_dir, keep=(safe_name,))
 
     try:
         expected: Optional[str] = None
         if verify and getattr(release, "checksums_url", None):
             checksums = fetch_checksums(release.checksums_url, timeout=timeout, opener=opener)
-            expected = checksums.get(safe_name) or checksums.get(str(installer_name))
+            expected = checksums.get(checksum_name) or checksums.get(safe_name)
+            if not expected:
+                lowered = {str(key).lower(): value for key, value in checksums.items()}
+                expected = lowered.get(checksum_name.lower()) or lowered.get(safe_name.lower())
             if not expected:
                 return None
 
         os.makedirs(target_dir, exist_ok=True)
         request = urllib.request.Request(
-            str(installer_url),
+            str(asset_url),
             headers={"User-Agent": "DeckDeck", "Accept": "application/octet-stream"},
             method="GET",
         )
@@ -561,6 +703,75 @@ def download_update(
     except Exception:
         _remove_quiet(part_path)
         return None
+
+
+def download_update(
+    release: Optional[ReleaseInfo],
+    dest_dir: Optional[str] = None,
+    progress: Optional[Callable[[int, Optional[int]], None]] = None,
+    timeout: float = 30.0,
+    opener: Optional[Callable[..., Any]] = None,
+    verify: bool = True,
+) -> Optional[str]:
+    """Скачать установщик релиза в ``dest_dir`` (по умолчанию ``%TEMP%\\DeckDeck\\updates``).
+
+    Потоковая запись чанками по 64 КБ в ``.part`` с последующим ``os.replace``.
+    Если ``verify`` и у релиза есть ``checksums_url`` — SHA-256 сверяется с
+    ``SHA256SUMS.txt``; при несовпадении (или если контрольная сумма не
+    найдена) файл удаляется и возвращается ``None``. Любая ошибка → ``None``.
+    """
+    if release is None:
+        return None
+    installer_url = getattr(release, "installer_url", None)
+    installer_name = getattr(release, "installer_name", None)
+    if not installer_url or not installer_name:
+        return None
+    safe_name = os.path.basename(str(installer_name).replace("\\", "/")).strip()
+    if not safe_name or safe_name in (".", ".."):
+        return None
+    return _download_release_asset(
+        release,
+        str(installer_url),
+        safe_name,
+        str(installer_name),
+        dest_dir,
+        progress,
+        timeout,
+        opener,
+        verify,
+    )
+
+
+def download_portable_update(
+    release: Optional[ReleaseInfo],
+    dest_dir: Optional[str] = None,
+    progress: Optional[Callable[[int, Optional[int]], None]] = None,
+    timeout: float = 30.0,
+    opener: Optional[Callable[..., Any]] = None,
+    verify: bool = True,
+) -> Optional[str]:
+    """Скачать portable-сборку релиза (``SteamDeckManager.exe``) как ``SteamDeckManager.exe.new``.
+
+    Нужна для самообновления portable-версии: после выхода приложения фоновый
+    скрипт :func:`launch_portable_update` заменит текущий exe и перезапустит его.
+    SHA-256 сверяется с ``SHA256SUMS.txt`` (ключ ``SteamDeckManager.exe``).
+    """
+    if release is None:
+        return None
+    portable_url = getattr(release, "portable_url", None)
+    if not portable_url:
+        return None
+    return _download_release_asset(
+        release,
+        str(portable_url),
+        PORTABLE_ASSET_NAME + ".new",
+        PORTABLE_ASSET_NAME,
+        dest_dir,
+        progress,
+        timeout,
+        opener,
+        verify,
+    )
 
 
 # ---------------------------------------------------------------------------

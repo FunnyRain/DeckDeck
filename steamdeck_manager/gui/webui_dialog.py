@@ -1065,6 +1065,9 @@ class WebUIDialog(GlassDialog):
         conn_card.body.addLayout(url_row)
         self.hint_label = make_label("", 11, 500, TEXT2, wrap=True)
         conn_card.body.addWidget(self.hint_label)
+        self.pwa_hint_label = make_label("", 11, 500, TEXT2, wrap=True)
+        self.pwa_hint_label.setVisible(False)
+        conn_card.body.addWidget(self.pwa_hint_label)
         conn_row.addWidget(conn_card, 1, Qt.AlignmentFlag.AlignTop)
 
         col.addLayout(conn_row)
@@ -1174,7 +1177,22 @@ class WebUIDialog(GlassDialog):
         )
         self.btn_open.setEnabled(running)
         self.hint_label.setText(self._hint_text())
+        if hasattr(self, "pwa_hint_label"):
+            self.pwa_hint_label.setText(self._pwa_hint_text() if running else "")
+            self.pwa_hint_label.setVisible(bool(running))
         self._refresh_qr()
+
+    def _pwa_hint_text(self) -> str:
+        if self._lan:
+            lines = (
+                "iPhone: «Поделиться» → «На экран „Домой“»",
+                "Android (HTTP): меню браузера → «На главный экран»",
+                "Этот ПК: Chrome/Edge → «Установить приложение»",
+            )
+            return "\n".join(tr(line) for line in lines)
+        return tr(
+            "Chrome/Edge: «Установить приложение» в адресной строке — Web UI откроется как приложение."
+        )
 
     def _hint_text(self) -> str:
         if self._lan:

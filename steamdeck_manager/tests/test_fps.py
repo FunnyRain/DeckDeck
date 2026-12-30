@@ -2705,6 +2705,44 @@ class TestExtraFpsSources(unittest.TestCase):
         self.assertEqual(game.reports, [])
         self.assertEqual(game.sources, [])
 
+    def test_community_reports_all_manual_steam_appid_skips_title_lookup(self) -> None:
+        sdhq = [DVReport(report_id=20, title="SDHQ", url="u", device="Valve Steam Deck", target_fps="90 Hz", source="steamdeckhq")]
+        with mock.patch.object(fps_module, "resolve_steam_appid_by_name", side_effect=AssertionError("no lookup")) as m_res, \
+                mock.patch.object(fps_module, "deck_verified_reports", return_value=DVGame(appid="2582320")) as m_dv, \
+                mock.patch.object(fps_module, "sharedeck_reports", return_value=[]), \
+                mock.patch.object(fps_module, "steamdeckhq_reports", return_value=sdhq) as m_sdhq, \
+                mock.patch.object(fps_module, "steamfps_reports", return_value=[]):
+            game = fps_module.community_reports_all(
+                "3322524024", title="Mixtape", cache_dir=self.cache, steam_appid="2582320"
+            )
+        m_res.assert_not_called()
+        self.assertEqual(m_dv.call_args[0][0], "2582320")
+        self.assertEqual(m_sdhq.call_args[0][0], "2582320")
+        self.assertEqual(game.appid, "2582320")
+        self.assertEqual(game.sources, ["steamdeckhq"])
+        # некорректный override (диапазон ярлыка/мусор) игнорируется — работает авто-поиск
+        with mock.patch.object(fps_module, "resolve_steam_appid_by_name", return_value="2582320") as m_res2, \
+                mock.patch.object(fps_module, "deck_verified_reports", return_value=DVGame(appid="2582320")), \
+                mock.patch.object(fps_module, "sharedeck_reports", return_value=[]), \
+                mock.patch.object(fps_module, "steamdeckhq_reports", return_value=[]), \
+                mock.patch.object(fps_module, "steamfps_reports", return_value=[]):
+            game2 = fps_module.community_reports_all(
+                "3322524024", title="Mixtape", cache_dir=self.cache, steam_appid="3322524024"
+            )
+        m_res2.assert_called_once()
+        self.assertEqual(game2.appid, "2582320")
+
+    def test_clear_community_cache(self) -> None:
+        os.makedirs(self.cache, exist_ok=True)
+        names = ["271590.json", "sharedeck_271590.json", "sdhq_271590.json", "steamfps_271590.json", "other.json"]
+        for name in names:
+            with open(os.path.join(self.cache, name), "w", encoding="utf-8") as fh:
+                fh.write("{}")
+        removed = fps_module.clear_community_cache("271590", cache_dir=self.cache)
+        self.assertEqual(removed, 4)
+        self.assertEqual(os.listdir(self.cache), ["other.json"])
+        self.assertEqual(fps_module.clear_community_cache("bad", cache_dir=self.cache), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

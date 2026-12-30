@@ -85,6 +85,7 @@ __all__ = [
     "steamdeckhq_reports",
     "steamfps_reports",
     "resolve_steam_appid_by_name",
+    "clear_community_cache",
     "community_reports_all",
 ]
 
@@ -2557,6 +2558,37 @@ def steamfps_reports(
     return reports
 
 
+def clear_community_cache(
+    appid: Any, cache_dir: Optional[str] = None
+) -> int:
+    """Удалить локальный кэш отчётов сообщества для игры ``appid``.
+
+    Чистит ``<appid>.json`` (Deck Verified), ``sharedeck_<appid>.json``,
+    ``sdhq_<appid>.json`` и ``steamfps_<appid>.json`` в каталоге кэша.
+    Возвращает число удалённых файлов; ошибки игнорируются.
+    """
+    try:
+        app = _normalize_appid(appid)
+    except FpsError:
+        return 0
+    directory = os.fspath(cache_dir) if cache_dir else default_deckverified_cache_dir()
+    removed = 0
+    for name in (
+        f"{app}.json",
+        f"sharedeck_{app}.json",
+        f"sdhq_{app}.json",
+        f"steamfps_{app}.json",
+    ):
+        path = os.path.join(directory, name)
+        try:
+            if os.path.isfile(path):
+                os.remove(path)
+                removed += 1
+        except OSError:
+            continue
+    return removed
+
+
 def community_reports_all(
     appid: str,
     *,
@@ -2564,6 +2596,7 @@ def community_reports_all(
     force: bool = False,
     cache_dir: Optional[str] = None,
     timeout: float = 15.0,
+    steam_appid: str = "",
 ) -> DVGame:
     """Отчёты сообщества сразу из нескольких источников (не fallback, а сумма).
 
@@ -2572,14 +2605,28 @@ def community_reports_all(
     (AppID >= 2^31) AppID ищется по названию в Steam Store (``title``), после
     чего запросы идут по настоящему Steam AppID; если не нашёлся — пустой
     ``DVGame``. В ``DVGame.sources`` — источники, давшие отчёты.
+    ``steam_appid`` — ручное сопоставление ярлыка со Steam AppID: если задано
+    валидное значение (< 2^31), поиск по названию не выполняется.
     """
     app = _normalize_appid(appid)
     lookup = app
     if _is_shortcut_appid(app):
-        mapped = resolve_steam_appid_by_name(title, timeout=max(timeout, 10.0))
-        if not mapped:
-            return DVGame(appid=app, game_name=str(title or ""))
-        lookup = mapped
+        manual = ""
+        raw_manual = str(steam_appid or "").strip()
+        if raw_manual.isascii() and raw_manual.isdigit():
+            try:
+                manual_num = int(raw_manual)
+            except ValueError:
+                manual_num = 0
+            if 0 < manual_num < _NON_STEAM_MIN_APPID:
+                manual = str(manual_num)
+        if manual:
+            lookup = manual
+        else:
+            mapped = resolve_steam_appid_by_name(title, timeout=max(timeout, 10.0))
+            if not mapped:
+                return DVGame(appid=app, game_name=str(title or ""))
+            lookup = mapped
     try:
         dv = deck_verified_reports(
             lookup, force=force, cache_dir=cache_dir, timeout=timeout

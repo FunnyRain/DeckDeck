@@ -8,6 +8,7 @@ import shutil
 import tempfile
 import threading
 import time
+import traceback
 from typing import Optional
 
 from PySide6.QtCore import QRectF, Qt, QTimer
@@ -42,6 +43,7 @@ from steamdeck_manager.core import (
 
 from ..i18n import tr
 from .common import ensure_dir, format_size, shorten_text, user_profile_dir
+from .deck_tools_dialog import DeckToolsDialog
 from .dialogs import ask_password
 from .theme import (
     BLUE,
@@ -413,8 +415,20 @@ class HealthPage(QWidget):
         ah.setSpacing(9)
         ah.addWidget(IconBadge("wrench", ORANGE, 26, 14))
         ah.addWidget(make_label("Обслуживание", 14, 600))
-        ah.addWidget(make_label("быстрые действия на Deck — выполняются в фоне", 11, 500, MUTED))
+        ah.addWidget(make_label("быстрые действия и каталог инструментов Deck", 11, 500, MUTED))
         ah.addStretch(1)
+        self.btn_tools = make_button(
+            "Инструменты Deck…",
+            "secondary",
+            icon_name="package-open",
+            icon_color=CYAN,
+            icon_size=14,
+            height=34,
+            tooltip="Decky Loader, EmuDeck, CryoUtilities, Flatseal: что это, статус на Deck и установка",
+        )
+        self.btn_tools.clicked.connect(self._open_tools)
+        self.btn_tools.setEnabled(False)
+        ah.addWidget(self.btn_tools)
         acard.body.addLayout(ah)
         self.actions_box = QVBoxLayout()
         self.actions_box.setSpacing(4)
@@ -520,7 +534,22 @@ class HealthPage(QWidget):
         self.btn_copy.setEnabled(has_report and not self._checking)
         for key, btn in self._action_rows.items():
             btn.setEnabled(conn and not self._checking and not busy_action)
+        if hasattr(self, "btn_tools"):
+            self.btn_tools.setEnabled(conn and not self._checking and not busy_action)
         self._update_proton_enabled()
+
+    def _open_tools(self) -> None:
+        """Открыть каталог инструментов Deck (Decky Loader, EmuDeck, CryoUtilities, Flatseal)."""
+        if not bool(getattr(self.host, "connected", False)):
+            try:
+                self.host.require_connection()
+            except Exception:  # noqa: BLE001
+                pass
+            return
+        try:
+            DeckToolsDialog(self, self.host).exec()
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
 
     # ================================================================== проверка
     def _run_check(self, manual: bool = True) -> None:

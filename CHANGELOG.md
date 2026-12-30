@@ -4,9 +4,23 @@
 
 Key DeckDeck changes by version. The full list of commits and files for each release is on the **[Releases](https://github.com/FunnyRain/DeckDeck/releases)** page.
 
-**Versions:** [4.4.4](#444) · [4.4.3](#443) · [4.4.2](#442) · [4.4.1](#441) · [4.4.0](#440) · [4.3.0](#430) · [4.2.0](#420) · [4.1.0](#410) · [4.0.0](#400) · [3.4.0](#340) · [3.3.1](#331) · [3.3.0](#330) · [3.2.0](#320) · [3.1.0](#310) · [3.0.0](#300) · [2.0.0](#200)
+**Versions:** [4.5.0](#450) · [4.4.4](#444) · [4.4.3](#443) · [4.4.2](#442) · [4.4.1](#441) · [4.4.0](#440) · [4.3.0](#430) · [4.2.0](#420) · [4.1.0](#410) · [4.0.0](#400) · [3.4.0](#340) · [3.3.1](#331) · [3.3.0](#330) · [3.2.0](#320) · [3.1.0](#310) · [3.0.0](#300) · [2.0.0](#200)
 
 ---
+
+## 4.5.0
+
+**Portable self-update, manual shortcut → Steam AppID mapping, FPS filters, Web UI PWA and Deck tools catalog.**
+
+**Release:** [v4.5.0](https://github.com/FunnyRain/DeckDeck/releases/tag/v4.5.0) · [Compare 4.4.4…4.5.0](https://github.com/FunnyRain/DeckDeck/compare/v4.4.4...v4.5.0)
+
+- **Portable self-update:** when DeckDeck runs as the portable `SteamDeckManager.exe`, auto-update no longer installs a second copy into `%LOCALAPPDATA%\Programs\DeckDeck`. It downloads the portable build (SHA-256 checked against `SHA256SUMS.txt`), closes the app, and a background PowerShell helper waits for exit, replaces the exe and relaunches the new version. Installed copies still update through the setup installer.
+- **Manual Non-Steam shortcut → Steam AppID mapping:** game details now have a "Steam AppID" row with "Set Steam AppID…" / "Change Steam AppID…" and "Reset" buttons; the "FPS and Settings" dialog has a "Set AppID…" button and shows which AppID is used (manual/auto). An auto-matched AppID is remembered, while a manual choice takes priority and is never overwritten; stored as `steam_appid_map_<id>` in `settings.json`.
+- **"Expected FPS": filters and sources:** report block now has a source filter (Deck Verified / ShareDeck / SteamDeckHQ / SteamFPS with report counts) and a target FPS filter (`60+`, `40–59`, `30–39`, `under 30`), a "Clear cache" button (removes the local report cache for this game and reloads) and a "Your average FPS · community target" comparison line. Filters apply to the balanced source output; an explicit placeholder appears when nothing matches.
+- **Web UI PWA mode:** added `manifest.webmanifest`, a network-only service worker `/sw.js` (no API caching), 192/512/maskable icons and apple-touch-icon, iOS/Android meta tags, and an Add to Home Screen hint in the Web UI dialog. On localhost/HTTPS the Web UI installs as an app; over LAN HTTP iOS uses Share → Add to Home Screen and Android uses the browser menu shortcut.
+- **Deck tools catalog:** a "Deck tools…" button on the Maintenance page opens a catalog of **Decky Loader, EmuDeck, CryoUtilities, Flatseal** with clear descriptions ("what and why"), status on the Deck (checked in one SSH command) and actions: Flatseal and Decky Loader install over SSH with confirmation and sudo prompt; EmuDeck and CryoUtilities open the official guide (manual desktop-mode install).
+- **Design, readability and accessibility:** the "Expected FPS" block was rebuilt (single-row header with "Refresh", labels above "Source" / "Target FPS" fields, "Reset filters" and confirmed "Clear cache", AppID next to its label, 11 px source chips, decimal comma in the comparison); Deck tools cards got distinct icons/colors, right-aligned status, one action per card and a collapsible install log; game details use a compact Steam AppID tile and a sticky "Launch" button; the Web UI install hint is split into short iPhone / Android / PC blocks shown only while the server is running; the page subtitle is elided and the footer has a "⋯" menu; `MUTED` was lightened to `#8194AC` (contrast ≥ 4.7:1), `MetricTile` is at least 11 px with two-line wrapping, buttons got focus styles and `SegmentedControl` keyboard control; Web UI touch targets were enlarged and aria labels/contrast fixed.
+- Version **4.5.0**, **1409 tests** (1 skipped); `DeckDeck-Setup-4.5.0.exe`, `SteamDeckManager.exe` and `SHA256SUMS.txt` in the release.
 
 ## 4.4.4
 
