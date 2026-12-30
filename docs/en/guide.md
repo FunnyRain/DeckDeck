@@ -266,7 +266,7 @@ The wizard can be closed or skipped at any time — completion is remembered (`o
 
 ## Auto-Update
 
-1. At startup, DeckDeck checks the latest GitHub release (no more than once every 6 hours; `update_last_check` key in `settings.json`; the check is silent when offline).
+1. At startup, DeckDeck checks the latest GitHub release, and while the app is open it repeats the check about every 30 minutes (no more than once every 30 minutes; `update_last_check` key in `settings.json`; the check is silent when offline). You can check manually at any time: click the **"DeckDeck X.Y.Z"** label in the footer — if an update exists, its window opens right away; otherwise the status shows "You are using the latest DeckDeck version".
 2. If a new version is out, an **"Update X.Y.Z"** button appears in the footer.
 3. Click it — the "DeckDeck update available" window opens: installed and available versions, date, changelog, and **"Download and Install"**, **"Open on GitHub"**, **"Later"** buttons.
 4. **"Download and Install"** downloads `DeckDeck-Setup-<version>.exe` to `%TEMP%\DeckDeck\updates\` with progress, verifies **SHA-256** against `SHA256SUMS.txt` from the release, and runs the installer — Inno Setup updates the app. On failure the file is deleted and an error is shown in the window.

@@ -42,7 +42,11 @@ __all__ = [
 DEFAULT_REPO = "FunnyRain/DeckDeck"
 RELEASES_API_URL = "https://api.github.com/repos/{repo}/releases/latest"
 UPDATE_LAST_CHECK_KEY = "update_last_check"
-DEFAULT_CHECK_TTL = 6 * 3600
+# Проверка обновлений — не чаще раза в 30 минут (раньше было 6 часов: если релиз
+# выходил вскоре после прошлой проверки, кнопка «Обновление» не появлялась часами).
+DEFAULT_CHECK_TTL = 30 * 60
+#: Интервал фоновой перепроверки, пока приложение открыто (мс).
+PERIODIC_CHECK_INTERVAL_MS = 31 * 60 * 1000
 CHUNK_SIZE = 64 * 1024
 
 PORTABLE_ASSET_NAME = "SteamDeckManager.exe"
@@ -211,11 +215,15 @@ def check_latest_release(
     repo: str = DEFAULT_REPO,
     timeout: float = 6.0,
     opener: Optional[Callable[..., Any]] = None,
+    *,
+    raise_errors: bool = False,
 ) -> Optional[ReleaseInfo]:
     """Проверить последний релиз на GitHub и вернуть :class:`ReleaseInfo`.
 
-    Возвращает ``None``, если релиз не новее установленного, является
-    черновиком/пререлизом или при любой сетевой/форматной ошибке.
+    Возвращает ``None``, если релиз не новее установленного или является
+    черновиком/пререлизом. При сетевой/форматной ошибке возвращает ``None``
+    (или пробрасывает исключение, если ``raise_errors=True`` — нужно для
+    ручной проверки, чтобы отличить «нет обновлений» от «нет связи»).
     """
     try:
         version_now = str(current_version or "").strip()
@@ -231,10 +239,14 @@ def check_latest_release(
         )
         data = json.loads(raw.decode("utf-8", errors="replace"))
         if not isinstance(data, dict):
+            if raise_errors:
+                raise ValueError("unexpected releases/latest response")
             return None
         if data.get("draft") or data.get("prerelease"):
             return None
         tag = str(data.get("tag_name") or "").strip()
+        if not tag and raise_errors:
+            raise ValueError("releases/latest response has no tag_name")
         version = tag[1:].strip() if tag[:1] in ("v", "V") else tag
         if not version or not is_newer(version, version_now):
             return None
@@ -276,6 +288,8 @@ def check_latest_release(
             checksums_url=checksums[1] if checksums else None,
         )
     except Exception:
+        if raise_errors:
+            raise
         return None
 
 

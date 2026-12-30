@@ -4,9 +4,20 @@
 
 Key DeckDeck changes by version. The full list of commits and files for each release is on the **[Releases](https://github.com/FunnyRain/DeckDeck/releases)** page.
 
-**Versions:** [4.4.2](#442) · [4.4.1](#441) · [4.4.0](#440) · [4.3.0](#430) · [4.2.0](#420) · [4.1.0](#410) · [4.0.0](#400) · [3.4.0](#340) · [3.3.1](#331) · [3.3.0](#330) · [3.2.0](#320) · [3.1.0](#310) · [3.0.0](#300) · [2.0.0](#200)
+**Versions:** [4.4.3](#443) · [4.4.2](#442) · [4.4.1](#441) · [4.4.0](#440) · [4.3.0](#430) · [4.2.0](#420) · [4.1.0](#410) · [4.0.0](#400) · [3.4.0](#340) · [3.3.1](#331) · [3.3.0](#330) · [3.2.0](#320) · [3.1.0](#310) · [3.0.0](#300) · [2.0.0](#200)
 
 ---
+
+## 4.4.3
+
+**Auto-update checks much more often and can be triggered manually.**
+
+**Release:** [v4.4.3](https://github.com/FunnyRain/DeckDeck/releases/tag/v4.4.3) · [Compare 4.4.2…4.4.3](https://github.com/FunnyRain/DeckDeck/compare/v4.4.2...v4.4.3)
+
+- **Why the update button could be missing:** the startup check was throttled to once every 6 hours (`update_last_check` in `settings.json`). If a release came out shortly after the previous check, DeckDeck did not notice it until the next launch hours later, and there was no way to check manually.
+- **Check at most once every 30 minutes** (`DEFAULT_CHECK_TTL = 30 min` instead of 6 h) and **periodic re-check in the background** (`PERIODIC_CHECK_INTERVAL_MS`, about every 30 minutes) while the application is open — the "Update X.Y.Z" button appears soon after a new release is published.
+- **Manual check:** the version label in the footer ("DeckDeck X.Y.Z") is now clickable (tooltip "Check for updates"). If an update exists, its window opens right away; if not, the status shows "You are using the latest DeckDeck version"; on a network error — "Could not check for updates". `check_latest_release(..., raise_errors=True)` distinguishes "no connection" from "no updates".
+- Version **4.4.3**, **1344 tests** (1 skipped); `DeckDeck-Setup-4.4.3.exe`, `SteamDeckManager.exe` and `SHA256SUMS.txt` in the release.
 
 ## 4.4.2
 

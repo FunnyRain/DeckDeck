@@ -4,7 +4,7 @@ DeckDeck is a portable Windows app: it does not need to be "installed" into the 
 
 | Method | Who it's for | What to download |
 | --- | --- | --- |
-| [Windows Installer](#method-1-windows-installer) | Most users | `DeckDeck-Setup-4.4.2.exe` |
+| [Windows Installer](#method-1-windows-installer) | Most users | `DeckDeck-Setup-4.4.3.exe` |
 | [Portable exe](#method-2-portable-steamdeckmanagerexe) | No installation or system traces | `SteamDeckManager.exe` |
 | [From Source](#method-3-from-source) | Developers and the curious | repository + Python 3.11 |
 
@@ -26,7 +26,7 @@ All files are available on the releases page: **[Releases →](https://github.co
 
 The easiest path for most users.
 
-1. Open the releases page: **[Releases →](https://github.com/FunnyRain/DeckDeck/releases/latest)** and download **`DeckDeck-Setup-4.4.2.exe`** from the Assets section (the same release contains `SteamDeckManager.exe` and `SHA256SUMS.txt` checksums).
+1. Open the releases page: **[Releases →](https://github.com/FunnyRain/DeckDeck/releases/latest)** and download **`DeckDeck-Setup-4.4.3.exe`** from the Assets section (the same release contains `SteamDeckManager.exe` and `SHA256SUMS.txt` checksums).
 2. Run the downloaded file. The setup wizard will offer an install folder and shortcuts (Start menu and desktop).
 3. Installation can be **for the current user only** or **for all users** of the computer — choose the appropriate option.
 4. Click "Install" and wait for it to finish, then launch **DeckDeck** from the shortcut.
@@ -108,7 +108,7 @@ More about profiles, keys, and connection errors — in the [guide](guide.md#con
 
 **Automatically (recommended):**
 
-1. At startup, DeckDeck checks the latest GitHub release no more than once every 6 hours (if there is no network, the check is skipped silently).
+1. At startup, DeckDeck checks the latest GitHub release and repeats the check about every 30 minutes while the app is open (no more than once every 30 minutes; if there is no network, the check is skipped silently). You can also check manually by clicking the version **"DeckDeck X.Y.Z"** in the footer.
 2. If a new version is available, an **"Update X.Y.Z"** button appears in the window footer. Click it to open the "DeckDeck update available" window with the installed and available versions, date, and changelog.
 3. Click **"Download and Install"**: the `DeckDeck-Setup-<version>.exe` installer is downloaded to `%TEMP%\DeckDeck\updates\` with progress, its SHA-256 is verified against `SHA256SUMS.txt` from the release, and then the installer runs and updates the app. If the download or verification fails, the file is deleted and an error is shown. The "Open on GitHub" and "Later" buttons let you open the release or postpone the update.
 

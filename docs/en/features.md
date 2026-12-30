@@ -3,7 +3,7 @@
 DeckDeck (Steam Deck Manager) is a dark Windows app for managing a **Steam Deck over SSH**: from connection and files to a live screen, mods, saves, an FPS meter, and settings presets. Below is a detailed overview of every module. UI screenshots are in the [gallery](screenshots.md), and step-by-step walkthroughs are in the [user guide](guide.md).
 
 > [!NOTE]
-> **New in 4.4.0–4.4.2:** Russian and English interface with an EN/RU switch in the footer, anonymous statistics and the "Statistics" window, a GitHub Pages dashboard, auto-update, the first-run wizard, and a built-in web interface for controlling the Deck from your phone. Version 4.4.2 fixed clipped text in drop-down lists (e.g. "Interval" on the Screen page); version 4.4.1 fixed clipped labels and text in RU/EN (tiles, footer, pages, dialogs, web pages). Details are in the sections below; installation is in [installation](installation.md).
+> **New in 4.4.0–4.4.3:** Russian and English interface with an EN/RU switch in the footer, anonymous statistics and the "Statistics" window, a GitHub Pages dashboard, auto-update, the first-run wizard, and a built-in web interface for controlling the Deck from your phone. Version 4.4.3 makes auto-update check at most once every 30 minutes, periodically while the app is open, and manually by clicking the version in the footer; 4.4.2 fixed drop-down lists ("Interval"); 4.4.1 fixed clipped labels and text in RU/EN. Details are in the sections below; installation is in [installation](installation.md).
 
 ---
 
@@ -251,7 +251,8 @@ DeckDeck (Steam Deck Manager) is a dark Windows app for managing a **Steam Deck 
 
 ## Auto-Update
 
-- **Check at startup**: at most once every 6 hours (`update_last_check` key in `settings.json`), silently when offline, via the GitHub API (`steamdeck_manager/updater.py`).
+- **Check at startup and in the background**: at most once every 30 minutes (`update_last_check` key in `settings.json`), silently when offline, via the GitHub API (`steamdeck_manager/updater.py`). While the app is open, the check repeats automatically (about every 30 minutes), so the update button appears soon after a new release.
+- **Manual check**: click the **"DeckDeck X.Y.Z"** label in the footer — if an update exists, its window opens right away; otherwise the status shows "You are using the latest DeckDeck version", and on a network error — "Could not check for updates".
 - **"Update X.Y.Z" button** appears in the footer when a new version is available. The "DeckDeck update available" window shows the installed and available versions, date, markdown-stripped changelog, and "Download and Install", "Open on GitHub", "Later" buttons.
 - **"Download and Install"**: the `DeckDeck-Setup-<version>.exe` installer is downloaded to `%TEMP%\DeckDeck\updates\` with progress, verified by **SHA-256** against `SHA256SUMS.txt` from the release, and launched — Inno Setup updates the app itself. On a download or verification error the file is deleted and an error is shown in the window.
 

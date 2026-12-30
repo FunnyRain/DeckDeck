@@ -202,6 +202,56 @@ class _ElideLabel(QLabel):
         self._apply()
 
 
+class _LinkLabel(QLabel):
+    """Кликабельная подпись-ссылка (версия в футере — проверка обновлений)."""
+
+    clicked = Signal()
+
+    def __init__(
+        self,
+        text: str = "",
+        size: int = 11,
+        weight: int = 600,
+        color: str = MUTED,
+        hover_color: str = TEXT2,
+        parent=None,
+        mono: bool = True,
+    ) -> None:
+        super().__init__(parent)
+        self._color = color
+        self._hover_color = hover_color
+        self._hover = False
+        self.setFont(font(size, weight, mono=mono))
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self._apply_style()
+        self.setText(text)
+
+    def _apply_style(self) -> None:
+        color = self._hover_color if self._hover else self._color
+        underline = " text-decoration: underline;" if self._hover else ""
+        self.setStyleSheet(f"color: {color}; background: transparent;{underline}")
+
+    def enterEvent(self, event) -> None:
+        self._hover = True
+        self._apply_style()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self._hover = False
+        self._apply_style()
+        super().leaveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        try:
+            inside = self.rect().contains(event.position().toPoint())
+        except Exception:
+            inside = True
+        if event.button() == Qt.MouseButton.LeftButton and inside:
+            self.clicked.emit()
+        super().mouseReleaseEvent(event)
+
+
 class UiBridge(QObject):
     """Переносит вызовы из рабочих потоков в GUI-поток (queued signal)."""
 
@@ -816,7 +866,9 @@ class MainWindow(QMainWindow):
         self.footer_dot.setStyleSheet(f"color: {CYAN}; background: transparent;")
         self.footer_label = _ElideLabel("Готово", 12, 500, TEXT2)
         self.footer_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.footer_right = make_label(f"DeckDeck {__version__}", 11, 600, MUTED, mono=True)
+        self.footer_right = _LinkLabel(f"DeckDeck {__version__}", 11, 600, MUTED, parent=footer)
+        self.footer_right.setToolTip(tr("Проверить обновления"))
+        self.footer_right.clicked.connect(self._on_version_clicked)
         self.lang_btn = make_button(
             self._lang_button_text(),
             kind="footerlink",
@@ -973,9 +1025,26 @@ class MainWindow(QMainWindow):
         except Exception:
             traceback.print_exc()
 
-    def check_updates_async(self, force: bool = False) -> None:
-        """Фоновая проверка обновлений (не чаще раза в 6 ч, если не ``force``)."""
-        if self._closing or self._update_checking:
+    def _on_version_clicked(self) -> None:
+        """Клик по версии в футере: открыть найденное обновление или проверить вручную."""
+        if self._update_release is not None:
+            self._open_update_dialog()
+            return
+        self.check_updates_async(force=True, manual=True)
+
+    def check_updates_async(self, force: bool = False, manual: bool = False) -> None:
+        """Фоновая проверка обновлений (не чаще раза в 30 мин, если не ``force``).
+
+        ``manual=True`` — проверка по клику на версию в футере: показывает
+        статус («Проверка обновлений…», «У вас последняя версия DeckDeck» или
+        «Не удалось проверить обновления») и сразу открывает окно обновления,
+        если новая версия найдена.
+        """
+        if self._closing:
+            return
+        if self._update_checking:
+            if manual:
+                self.set_status(tr("Проверка обновлений…"), "info")
             return
         try:
             from .. import updater as updater_mod
@@ -993,29 +1062,40 @@ class MainWindow(QMainWindow):
             except Exception:
                 pass
         self._update_checking = True
+        if manual:
+            self.set_status(tr("Проверка обновлений…"), "info")
 
         def worker() -> None:
+            ok = False
             release = None
             try:
-                release = updater_mod.check_latest_release(__version__)
+                release = updater_mod.check_latest_release(__version__, raise_errors=True)
+                ok = True
             except Exception:
-                release = None
-            try:
-                if store is not None:
-                    updater_mod.mark_checked(store)
-            except Exception:
-                pass
+                ok = False
+            if ok:
+                try:
+                    if store is not None:
+                        updater_mod.mark_checked(store)
+                except Exception:
+                    pass
 
             def apply_result() -> None:
                 self._update_checking = False
                 if self._closing:
                     return
+                if not ok:
+                    if manual:
+                        self.set_status(tr("Не удалось проверить обновления"), "warning")
+                    return
                 if release is not None:
                     self._set_update_release(release)
+                    if manual:
+                        self._open_update_dialog()
                 else:
-                    btn = getattr(self, "update_btn", None)
-                    if btn is not None:
-                        btn.setVisible(False)
+                    self._set_update_release(None)
+                    if manual:
+                        self.set_status(tr("У вас последняя версия DeckDeck"), "ok")
 
             self.ui_post(apply_result)
 
@@ -2648,6 +2728,18 @@ def main() -> None:
     window.show()
     QTimer.singleShot(500, window.maybe_show_onboarding)
     QTimer.singleShot(800, window.check_updates_async)
+    # Пока приложение открыто, периодически перепроверяем обновления, чтобы
+    # кнопка «Обновление X.Y.Z» появлялась вскоре после выхода нового релиза.
+    try:
+        from .. import updater as updater_mod
+
+        update_timer = QTimer(window)
+        update_timer.setInterval(int(getattr(updater_mod, "PERIODIC_CHECK_INTERVAL_MS", 31 * 60 * 1000)))
+        update_timer.timeout.connect(window.check_updates_async)
+        update_timer.start()
+        window._update_timer = update_timer
+    except Exception:
+        traceback.print_exc()
     sys.exit(app.exec())
 
 

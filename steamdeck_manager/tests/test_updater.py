@@ -206,6 +206,24 @@ class CheckLatestReleaseTests(unittest.TestCase):
             with self.subTest(opener=opener):
                 self.assertIsNone(updater.check_latest_release("4.4.0", opener=opener))
 
+    def test_raise_errors_for_manual_check(self) -> None:
+        """Ручная проверка отличает «нет связи» (исключение) от «нет обновлений» (None)."""
+        for opener in (
+            FakeOpener(errors={API_URL: OSError("offline")}),
+            FakeOpener({API_URL: lambda req, timeout: FakeResponse(b"{not json")}),
+            FakeOpener({}),  # нет маршрута
+        ):
+            with self.subTest(opener=opener):
+                with self.assertRaises(Exception):
+                    updater.check_latest_release("4.4.0", opener=opener, raise_errors=True)
+        # Нет тега (например, ответ с ошибкой API) — тоже ошибка при raise_errors.
+        no_tag = FakeOpener({API_URL: lambda req, timeout: FakeResponse(b'{"message":"rate limit"}')})
+        with self.assertRaises(ValueError):
+            updater.check_latest_release("4.4.0", opener=no_tag, raise_errors=True)
+        # Актуальная версия / пререлиз — не ошибка, а честный None.
+        same = FakeOpener({API_URL: lambda req, timeout: FakeResponse(_release_json(tag_name="v4.4.0"))})
+        self.assertIsNone(updater.check_latest_release("4.4.0", opener=same, raise_errors=True))
+
     def test_installer_fallback_and_optional_assets(self) -> None:
         data = json.loads(_release_json().decode("utf-8"))
         data["assets"] = [
@@ -453,10 +471,12 @@ class ThrottleTests(unittest.TestCase):
         self.assertTrue(updater.should_check(self.store))
         updater.mark_checked(self.store, now=1_000_000)
         self.assertEqual(self.store.get(updater.UPDATE_LAST_CHECK_KEY), 1_000_000)
+        self.assertEqual(updater.DEFAULT_CHECK_TTL, 30 * 60)
+        self.assertLessEqual(updater.PERIODIC_CHECK_INTERVAL_MS, 60 * 60 * 1000)
         self.assertFalse(updater.should_check(self.store, now=1_000_000))
-        self.assertFalse(updater.should_check(self.store, now=1_000_000 + 6 * 3600 - 1))
-        self.assertTrue(updater.should_check(self.store, now=1_000_000 + 6 * 3600))
-        self.assertTrue(updater.should_check(self.store, now=1_000_000 + 6 * 3600 + 5))
+        self.assertFalse(updater.should_check(self.store, now=1_000_000 + updater.DEFAULT_CHECK_TTL - 1))
+        self.assertTrue(updater.should_check(self.store, now=1_000_000 + updater.DEFAULT_CHECK_TTL))
+        self.assertTrue(updater.should_check(self.store, now=1_000_000 + updater.DEFAULT_CHECK_TTL + 5))
         # Часы «ушли назад» — разрешаем проверку, чтобы не застрять без обновлений.
         self.assertTrue(updater.should_check(self.store, now=1_000_000 - 10))
         # Свой TTL.
