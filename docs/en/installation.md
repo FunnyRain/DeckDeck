@@ -4,7 +4,7 @@ DeckDeck is a portable Windows app: it does not need to be "installed" into the 
 
 | Method | Who it's for | What to download |
 | --- | --- | --- |
-| [Windows Installer](#method-1-windows-installer) | Most users | `DeckDeck-Setup-4.4.0.exe` |
+| [Windows Installer](#method-1-windows-installer) | Most users | `DeckDeck-Setup-4.4.1.exe` |
 | [Portable exe](#method-2-portable-steamdeckmanagerexe) | No installation or system traces | `SteamDeckManager.exe` |
 | [From Source](#method-3-from-source) | Developers and the curious | repository + Python 3.11 |
 
@@ -26,7 +26,7 @@ All files are available on the releases page: **[Releases →](https://github.co
 
 The easiest path for most users.
 
-1. Open the releases page: **[Releases →](https://github.com/FunnyRain/DeckDeck/releases/latest)** and download **`DeckDeck-Setup-4.4.0.exe`** from the Assets section (the same release contains `SteamDeckManager.exe` and `SHA256SUMS.txt` checksums).
+1. Open the releases page: **[Releases →](https://github.com/FunnyRain/DeckDeck/releases/latest)** and download **`DeckDeck-Setup-4.4.1.exe`** from the Assets section (the same release contains `SteamDeckManager.exe` and `SHA256SUMS.txt` checksums).
 2. Run the downloaded file. The setup wizard will offer an install folder and shortcuts (Start menu and desktop).
 3. Installation can be **for the current user only** or **for all users** of the computer — choose the appropriate option.
 4. Click "Install" and wait for it to finish, then launch **DeckDeck** from the shortcut.
@@ -68,7 +68,7 @@ Other ways to run:
 - `run.bat` — double-click in Explorer (on error, the window stays open with a pause so you can read the message);
 - `python -m steamdeck_manager` — run as a module.
 
-Dependencies in `requirements.txt`: `paramiko>=3.4`, `PySide6-Essentials>=6.7`, `cryptography>=41`, `qrcode>=7.4` (needed for the QR code in the "Web Interface" window; if the package is not installed, the QR code is simply hidden and the rest of the web interface still works).
+Dependencies in `requirements.txt`: `paramiko>=3.4`, `PySide6-Essentials>=6.7`, `cryptography>=41`, `qrcode>=7.4` (needed for the QR code in the "Web UI" window; if the package is not installed, the QR code is simply hidden and the rest of the web interface still works).
 
 ---
 

@@ -4,9 +4,23 @@
 
 Key DeckDeck changes by version. The full list of commits and files for each release is on the **[Releases](https://github.com/FunnyRain/DeckDeck/releases)** page.
 
-**Versions:** [4.4.0](#440) · [4.3.0](#430) · [4.2.0](#420) · [4.1.0](#410) · [4.0.0](#400) · [3.4.0](#340) · [3.3.1](#331) · [3.3.0](#330) · [3.2.0](#320) · [3.1.0](#310) · [3.0.0](#300) · [2.0.0](#200)
+**Versions:** [4.4.1](#441) · [4.4.0](#440) · [4.3.0](#430) · [4.2.0](#420) · [4.1.0](#410) · [4.0.0](#400) · [3.4.0](#340) · [3.3.1](#331) · [3.3.0](#330) · [3.2.0](#320) · [3.1.0](#310) · [3.0.0](#300) · [2.0.0](#200)
 
 ---
+
+## 4.4.1
+
+**UI visibility fixes for Russian and English: no more clipped labels, web pages and README layout.**
+
+**Release:** [v4.4.1](https://github.com/FunnyRain/DeckDeck/releases/tag/v4.4.1) · [Compare 4.4.0…4.4.1](https://github.com/FunnyRain/DeckDeck/compare/v4.4.0...v4.4.1)
+
+- **Statistics window** — `MetricTile` captions now fit the tile automatically (font size and letter spacing are reduced first, ellipsis only as a last resort, the full text is in the tooltip): "АКТИВНЫ СЕГОДНЯ" / "ACTIVE TODAY" and "ПОДКЛЮЧЕНИЙ К DECK" / "DECK CONNECTIONS" are fully visible even at the minimum 620 px width. The dialog height fits 768p screens (728×716).
+- **Main window** — the footer status is elided with "…" and has a full tooltip; the English footer label is "Web UI"; the Connection page became scrollable and responsive (title, "Setup Wizard" button, device summary card, battery/disk tiles no longer clip at 1040×660 in RU/EN); the "Open in files" button on Disk, Processes and Games columns/summaries, the PTY hint in Commands and the transfer hint in Files no longer clip; mod search placeholders are shorter; `ElidedLabel` translates text before eliding it.
+- **Dialogs** — `MessageDialog` adapts its width to long button captions (e.g. "Синхронизировать и перезаписать все отличающиеся файлы"); `HashDialog`, `EditorDialog`, `GalleryDialog`, `ScanHostsDialog` and `InstallPreviewDialog` fixed (elided paths with tooltips, wrapping status, translated "Your IP" and "game root"); empty-state hints on disconnected pages wrap to full height instead of one clipped line; `MetricCard` captions and the empty FPS chart message are elided gracefully.
+- **Update dialog, Web UI dialog and wizard** — release notes use the available space and scroll; the Web UI window fits without a scrollbar in LAN + running mode; wizard connection errors are translated before shortening and no longer cut words in the middle.
+- **Web pages** (GitHub Pages dashboard, releases page and mobile web UI) — long country names, versions, 7–9-digit numbers, changelog code/URLs, the asset table, long hostnames, file names, breadcrumbs, IP addresses and terminal output wrap or scroll inside their cards instead of breaking the layout at 320–1440 px in RU and EN; chart axis labels and bar values stay inside the chart; the asset table fits 320 px; PIN pad, status, toasts and modals are hardened for long translations.
+- **README** — the features grid on GitHub renders as equal two-column cards again (a single full-width row broke the `td width="50%"` layout); "Statistics DeckDeck" and "Website and dashboard" are now separate cards.
+- Version **4.4.1**, **1343 tests** (1 skipped); `DeckDeck-Setup-4.4.1.exe`, `SteamDeckManager.exe` and `SHA256SUMS.txt` in the release.
 
 ## 4.4.0
 

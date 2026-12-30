@@ -257,8 +257,8 @@ class CommandsPage(QWidget):
         # --- строка управления PTY
         row1 = QHBoxLayout()
         row1.setSpacing(8)
-        self.pty_status_label = make_label("PTY-сессия не активна", 11, 500, MUTED)
-        self.pty_status_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.pty_status_label = make_label("PTY-сессия не активна", 11, 500, MUTED, wrap=True)
+        self.pty_status_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         row1.addWidget(self.pty_status_label, 1)
         self.btn_pty_connect = make_button(
             "Подключить PTY", "secondary", icon_name="link", icon_color=CYAN, height=34
@@ -284,8 +284,9 @@ class CommandsPage(QWidget):
         self.chk_auto_sudo.setFont(font(12, 500))
         row2.addWidget(self.chk_auto_sudo)
         self.pty_hint = make_label(
-            "Enter · Ctrl+C · Ctrl+Shift+V (вставка) · стрелки, Tab, PgUp/PgDn", 11, 500, MUTED
+            "Enter · Ctrl+C · Ctrl+Shift+V (вставка) · стрелки, Tab, PgUp/PgDn", 11, 500, MUTED, wrap=True
         )
+        self.pty_hint.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         row2.addWidget(self.pty_hint, 1)
         self.btn_manual_sudo = make_button(
             "Ввести sudo-пароль", "ghost", icon_name="key", icon_color="#FBBF24", height=32

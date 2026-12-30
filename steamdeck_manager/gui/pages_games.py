@@ -86,8 +86,8 @@ from .widgets import (
 )
 
 #: Размер миниатюры обложки в списке игр (логические px, рисуется с DPR 2)
-GAME_THUMB_W = 76
-GAME_THUMB_H = 36
+GAME_THUMB_W = 64
+GAME_THUMB_H = 32
 SGDB_HINT_NO_KEY = "Авто-обложка: укажите бесплатный API-ключ SteamGridDB"
 SGDB_HINT_HAS_KEY = "Авто-обложка: ключ SteamGridDB сохранён — обложку можно загрузить из диалога"
 
@@ -113,6 +113,8 @@ class GameItem(QTreeWidgetItem):
         if game.is_tool:
             tip = "Служебный компонент\n" + tip
         self.setToolTip(0, tip)
+        if game.appid:
+            self.setToolTip(3, game.appid)
 
     def __lt__(self, other) -> bool:
         if not isinstance(other, GameItem):
@@ -223,7 +225,7 @@ class GamesPage(QWidget):
         # --- панель управления
         tb = QHBoxLayout()
         tb.setSpacing(10)
-        self.search = make_search_edit("Поиск по названию или AppID…", min_width=190)
+        self.search = make_search_edit("Поиск игры…", min_width=190)
         self.search.setMaximumWidth(360)
         self.search.textChanged.connect(self._apply_filter)
         tb.addWidget(self.search)
@@ -283,15 +285,9 @@ class GamesPage(QWidget):
         header.setSectionResizeMode(2, QHeaderView.ResizeMode.Fixed)
         header.setSectionResizeMode(3, QHeaderView.ResizeMode.Fixed)
         header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        self.tree.setColumnWidth(1, 80)
-        self.tree.setColumnWidth(2, 102)
-        self.tree.setColumnWidth(3, 70)
-        self.tree.headerItem().setTextAlignment(
-            1, int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        )
-        self.tree.headerItem().setTextAlignment(
-            3, int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        )
+        self.tree.setColumnWidth(1, 84)
+        self.tree.setColumnWidth(2, 84)
+        self.tree.setColumnWidth(3, 72)
         self.tree.sortByColumn(1, Qt.SortOrder.DescendingOrder)
         self.tree.itemSelectionChanged.connect(self._on_selection)
         self.tree.itemDoubleClicked.connect(lambda _item, _col: self._launch_selected())

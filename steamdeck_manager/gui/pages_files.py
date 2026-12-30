@@ -407,7 +407,8 @@ class FilesPage(QWidget):
             500,
             MUTED,
         )
-        self.transfer_meta.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.transfer_meta.setWordWrap(True)
+        self.transfer_meta.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         col.addWidget(self.transfer_meta)
         tl.addLayout(col, 1)
         self.btn_cancel_transfer = make_button(

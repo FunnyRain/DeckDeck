@@ -45,6 +45,7 @@ from .msgbox import (
     make_close_button,
     show_message,
 )
+from .pages_games_install import ElidedLabel
 from .theme import CYAN, DANGER, DANGER_SOFT, MUTED, PINK, SUCCESS, TEXT, TEXT2, VIOLET, WARNING, font
 from .widgets import (
     Card,
@@ -218,9 +219,9 @@ class ScanHostsDialog(GlassDialog):
         hcol = QVBoxLayout()
         hcol.setSpacing(1)
         hcol.addWidget(make_label("Найденные устройства", 17, 700, TEXT))
-        sub = f"Открыт SSH-порт {port}. Выберите адрес — он подставится в поле «Хост»."
+        sub = tr(f"Открыт SSH-порт {port}. Выберите адрес — он подставится в поле «Хост».")
         if local_ip:
-            sub += f"  Ваш IP: {local_ip}."
+            sub += tr(f"  Ваш IP: {local_ip}.")
         sub_label = make_label(sub, 12, 500, TEXT2, wrap=True)
         sub_label.setTextFormat(Qt.TextFormat.PlainText)
         hcol.addWidget(sub_label)
@@ -431,8 +432,13 @@ class HashDialog(GlassDialog):
         head.addWidget(IconBadge("hash", CYAN, 36, 18), 0, Qt.AlignmentFlag.AlignTop)
         hcol = QVBoxLayout()
         hcol.setSpacing(1)
-        hcol.addWidget(make_label(shorten_text(file_name, 54), 17, 700, TEXT))
-        hcol.addWidget(make_label(remote_path, 11, 500, MUTED, mono=True))
+        title_lbl = make_label(shorten_text(file_name, 54), 17, 700, TEXT)
+        title_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        title_lbl.setToolTip(file_name)
+        hcol.addWidget(title_lbl)
+        path_lbl = ElidedLabel(remote_path, 11, 500, MUTED, mono=True)
+        path_lbl.setToolTip(remote_path)
+        hcol.addWidget(path_lbl)
         head.addLayout(hcol, 1)
         self.close_btn = make_close_button(self.card)
         self.close_btn.clicked.connect(self.accept)
@@ -554,6 +560,7 @@ class HashDialog(GlassDialog):
             self._remote_edit.setPlaceholderText("Нет подключения")
             self._remote_done = True
             self._update_verdict()
+            self._refresh_geometry()
             return
 
         def on_remote(value) -> None:
@@ -573,6 +580,7 @@ class HashDialog(GlassDialog):
             self._remote_edit.setPlaceholderText("Ошибка")
             self._remote_note.setText(f"Не удалось вычислить хэш на Deck: {shorten_text(message, 220)}")
             self._update_verdict()
+            self._refresh_geometry()
 
         def on_local(value, error) -> None:
             if req != self._req:
@@ -588,6 +596,7 @@ class HashDialog(GlassDialog):
                 self._local_edit.setText(value or "")
                 self._local_note.setText(f"Локальный файл: {self._local_path}")
             self._update_verdict()
+            self._refresh_geometry()
 
         try:
             self._host.run_remote(
@@ -612,8 +621,19 @@ class HashDialog(GlassDialog):
 
             threading.Thread(target=local_worker, daemon=True, name="deckdeck-hash-local").start()
 
+    def _refresh_geometry(self) -> None:
+        """Пересчитать размер окна после смены длинных текстов (auto_size-диалоги)."""
+        try:
+            lay = self.layout()
+            if lay is not None:
+                lay.activate()
+            self.adjustSize()
+        except Exception:
+            pass
+
     def _update_verdict(self) -> None:
         if not (self._remote_done and self._local_done):
+            self._refresh_geometry()
             return
         if self._remote_hash and self._local_hash:
             if self._remote_hash == self._local_hash:
@@ -627,6 +647,7 @@ class HashDialog(GlassDialog):
         else:
             self._verdict.set_state("Вердикт: —", dot=True, color=TEXT2)
         self._btn_copy.setEnabled(bool(self._remote_hash))
+        self._refresh_geometry()
 
     def _copy_hash(self) -> None:
         value = (self._remote_hash or self._local_hash or "").strip()
@@ -670,8 +691,13 @@ class EditorDialog(GlassDialog):
         head.addWidget(IconBadge("edit", CYAN, 34, 17), 0, Qt.AlignmentFlag.AlignTop)
         hcol = QVBoxLayout()
         hcol.setSpacing(1)
-        hcol.addWidget(make_label(shorten_text(file_name, 60), 16, 700, TEXT))
-        hcol.addWidget(make_label(remote_path, 11, 500, MUTED, mono=True))
+        ed_title = make_label(shorten_text(file_name, 60), 16, 700, TEXT)
+        ed_title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        ed_title.setToolTip(file_name)
+        hcol.addWidget(ed_title)
+        ed_path = ElidedLabel(remote_path, 11, 500, MUTED, mono=True)
+        ed_path.setToolTip(remote_path)
+        hcol.addWidget(ed_path)
         head.addLayout(hcol, 1)
         self._chip = StatusChip(f"{len(text.splitlines())} строк · {format_size(len(text.encode('utf-8')))}", "file", CYAN, font_size=11)
         head.addWidget(self._chip, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -696,8 +722,7 @@ class EditorDialog(GlassDialog):
 
         foot = QHBoxLayout()
         foot.setSpacing(10)
-        self._status = make_label("", 11, 500, MUTED, mono=True)
-        self._status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self._status = ElidedLabel("", 11, 500, MUTED, mono=True)
         foot.addWidget(self._status, 1)
         self._btn_cancel = make_button("Отмена", "ghost", height=40)
         self._btn_cancel.clicked.connect(self.reject)
@@ -883,8 +908,8 @@ class GalleryDialog(GlassDialog):
 
         foot = QHBoxLayout()
         foot.setSpacing(8)
-        self._status = make_label("", 12, 500, TEXT2)
-        self._status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self._status = make_label("", 12, 500, TEXT2, wrap=True)
+        self._status.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         foot.addWidget(self._status, 1)
         self._btn_refresh = make_button("Обновить", "secondary", icon_name="refresh", icon_color=TEXT2, height=38)
         self._btn_refresh.clicked.connect(self._load_list)

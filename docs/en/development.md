@@ -17,7 +17,7 @@ Everything you need to work on DeckDeck: the stack, project structure, tests, bu
 | Statistics and website | Cloudflare Worker + D1 (`stats/worker/`), static GitHub Pages (`docs/`) |
 | exe build | PyInstaller (onefile, windowed) |
 | Installer | Inno Setup 6 (`installer/DeckDeck.iss`) |
-| Tests | `unittest` (standard library), 1319 tests without network (1 skipped) |
+| Tests | `unittest` (standard library), 1343 tests without network (1 skipped) |
 | CI/CD | GitHub Actions (`.github/workflows/ci.yml`, `release.yml`) |
 
 ---
@@ -65,7 +65,7 @@ steamdeck_manager/
                                 localization, statistics, restart, updater, wizard, web server
     core/                       core (no network in tests)
     gui/                        PySide6 UI (12 pages)
-    tests/                      1319 unittest tests + fakes.py
+    tests/                      1343 unittest tests + fakes.py
 ```
 
 ### Core: steamdeck_manager/core/
@@ -113,7 +113,7 @@ steamdeck_manager/
 
 ### Interface: steamdeck_manager/gui/
 
-- `app.py` — main window, 12-page sidebar, header, footer (status, version, "Update X", "Statistics", "Web Interface", EN/RU, **GitHub** buttons), tray, glue logic, and background tasks.
+- `app.py` — main window, 12-page sidebar, header, footer (status, version, "Update X", "Statistics", "Web UI", EN/RU, **GitHub** buttons), tray, glue logic, and background tasks.
 - `theme.py`, `widgets.py`, `common.py` — dark theme, shared widgets, icons, glass cards.
 - `pages_connect` (part of `app.py`), `pages_screen.py`, `pages_files.py`, `pages_games.py`, `pages_games_install.py`, `pages_mods.py`, `pages_monitor.py`, `pages_disk.py`, `pages_processes.py`, `pages_network.py`, `pages_commands.py`, `pages_device.py`, `pages_health.py` — 12 pages.
 - `covers.py` — loading and on-disk caching of Steam CDN covers.
@@ -126,7 +126,7 @@ steamdeck_manager/
 
 ### Tests: steamdeck_manager/tests/
 
-1319 unit tests (1 skipped; `test_core.py`, `test_mods.py`, `test_fps.py`, `test_community_presets.py`, `test_game_settings.py`, `test_health.py`, `test_saves.py`, `test_storage.py`, `test_proton.py`, `test_thunderstore.py`, `test_i18n.py`, `test_stats.py`, `test_updater.py`, `test_wizard.py`, `test_webui.py`, etc.) and `fakes.py` with fake SSH/Deck objects. **Tests do not use the network and do not connect to a real Steam Deck.**
+1343 unit tests (1 skipped; `test_core.py`, `test_mods.py`, `test_fps.py`, `test_community_presets.py`, `test_game_settings.py`, `test_health.py`, `test_saves.py`, `test_storage.py`, `test_proton.py`, `test_thunderstore.py`, `test_i18n.py`, `test_stats.py`, `test_updater.py`, `test_wizard.py`, `test_webui.py`, `test_visibility_ui.py`, `test_visibility_classic.py`, etc.) and `fakes.py` with fake SSH/Deck objects. **Tests do not use the network and do not connect to a real Steam Deck.**
 
 ```powershell
 $env:PYTHONIOENCODING = "utf-8"
@@ -178,7 +178,7 @@ Also: `run.bat` (double-click; on error the window stays open with a pause) or `
 build_exe.bat
 ```
 
-The script installs PyInstaller if needed (`python -m pip install pyinstaller`), builds a onefile windowed bundle with the `assets\icon.ico` icon and bundled `assets/` resources (including `locales/en.json` and `webui/index.html`), removes `build/`, and leaves the ready-to-use **`dist\SteamDeckManager.exe`** — no Python needed on the target PC. The `qrcode` package from `requirements.txt` is used for the QR code in the "Web Interface" window (if it is not installed, the QR code is hidden). Manual command:
+The script installs PyInstaller if needed (`python -m pip install pyinstaller`), builds a onefile windowed bundle with the `assets\icon.ico` icon and bundled `assets/` resources (including `locales/en.json` and `webui/index.html`), removes `build/`, and leaves the ready-to-use **`dist\SteamDeckManager.exe`** — no Python needed on the target PC. The `qrcode` package from `requirements.txt` is used for the QR code in the "Web UI" window (if it is not installed, the QR code is hidden). Manual command:
 
 ```bat
 python -m PyInstaller --noconfirm --clean --onefile --windowed ^
@@ -197,8 +197,8 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed ^
 The installer is built **after** the exe:
 
 1. Install [Inno Setup 6](https://jrsoftware.org/isinfo.php) (in CI it is installed via `choco install innosetup -y`, locally via `winget install JRSoftware.InnoSetup`) and make sure `dist\SteamDeckManager.exe` has already been built.
-2. Run `build_installer.bat` (you can pass a version as an argument: `build_installer.bat 4.4.0`; without an argument the version is taken from `#define MyAppVersion` in `installer\DeckDeck.iss`). Manually: `ISCC.exe /DMyAppVersion=4.4.0 installer\DeckDeck.iss`.
-3. The result is **`dist\DeckDeck-Setup-<version>.exe`** (for 4.4.0 — `dist\DeckDeck-Setup-4.4.0.exe`). The installer bundles `dist\SteamDeckManager.exe` and `LICENSE`, creates a Start menu shortcut and (optionally) a desktop shortcut, installs for the current user by default (`PrivilegesRequired=lowest`) with an option to install for all users, and uninstalls cleanly via "Settings → Apps".
+2. Run `build_installer.bat` (you can pass a version as an argument: `build_installer.bat 4.4.1`; without an argument the version is taken from `#define MyAppVersion` in `installer\DeckDeck.iss`). Manually: `ISCC.exe /DMyAppVersion=4.4.1 installer\DeckDeck.iss`.
+3. The result is **`dist\DeckDeck-Setup-<version>.exe`** (for 4.4.1 — `dist\DeckDeck-Setup-4.4.1.exe`). The installer bundles `dist\SteamDeckManager.exe` and `LICENSE`, creates a Start menu shortcut and (optionally) a desktop shortcut, installs for the current user by default (`PrivilegesRequired=lowest`) with an option to install for all users, and uninstalls cleanly via "Settings → Apps".
 
 The installer script is `installer\DeckDeck.iss` (branding — `installer\branding\`, generator — `installer\make_branding.py`).
 

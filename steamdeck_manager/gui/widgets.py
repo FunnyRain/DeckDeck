@@ -24,7 +24,9 @@ from PySide6.QtCore import (
 from PySide6.QtGui import (
     QBrush,
     QColor,
+    QFont,
     QFontMetrics,
+    QFontMetricsF,
     QIcon,
     QLinearGradient,
     QPainter,
@@ -1151,6 +1153,74 @@ class BatteryRing(QWidget):
         p.end()
 
 
+# --- адаптивная подгонка подписи MetricTile ---------------------------------
+# Кегли в пикселях (QFont.setPixelSize принимает целые значения; шаг 1 px),
+# внутри каждого кегля перебираем межбуквенный интервал от 0.9 до 0.
+CAPTION_SIZES: tuple[float, ...] = (10.0, 9.0, 8.0)
+CAPTION_SPACINGS: tuple[float, ...] = (0.9, 0.6, 0.3, 0.0)
+CAPTION_MIN_SIZE = 8.0
+CAPTION_INDENT = 33.0
+CAPTION_COMPACT_INDENT = 31.0
+CAPTION_RIGHT_PAD = 10.0
+
+_CAPTION_FONTS: dict[tuple[float, float], QFont] = {}
+
+
+def _metric_caption_font(size: float, spacing: float) -> QFont:
+    """Шрифт подписи MetricTile из кеша (кегль не ниже 8 px)."""
+    key = (float(size), max(0.0, float(spacing)))
+    f = _CAPTION_FONTS.get(key)
+    if f is None:
+        f = font(max(int(round(size)), int(CAPTION_MIN_SIZE)), 700, spacing=key[1])
+        _CAPTION_FONTS[key] = f
+    return f
+
+
+def choose_metric_caption_fit(
+    width: float,
+    measure,
+    *,
+    sizes=CAPTION_SIZES,
+    spacings=CAPTION_SPACINGS,
+    indent: float = CAPTION_INDENT,
+    compact_indent: float = CAPTION_COMPACT_INDENT,
+    right_pad: float = CAPTION_RIGHT_PAD,
+) -> tuple[float, float, float, bool]:
+    """Подобрать ``(кегль, интервал, отступ, помещается)`` для подписи MetricTile.
+
+    Чистая логика без Qt: ``measure(size, spacing)`` возвращает ширину текста.
+    Сначала перебираются кегли от большего к меньшему и интервалы от большего
+    к нулю при обычном отступе после иконки (33 px), затем то же самое при
+    компактном отступе (31 px). Если ничего не помещается, возвращается
+    минимальный кегль с интервалом 0 и пометкой ``fits=False`` — вызывающий
+    код применяет эллипсис как крайний случай.
+    """
+    for ind in (float(indent), float(compact_indent)):
+        avail = float(width) - ind - float(right_pad)
+        if avail <= 1.0:
+            continue
+        for size in sizes:
+            for spacing in spacings:
+                try:
+                    text_w = float(measure(float(size), float(spacing)))
+                except Exception:
+                    text_w = float("inf")
+                if text_w <= avail + 1e-6:
+                    return float(size), float(spacing), ind, True
+    return float(min(sizes)), 0.0, float(compact_indent), False
+
+
+def format_metric_tooltip(caption: str, value: str, tooltip: Optional[str] = None) -> str:
+    """Полная подсказка плитки: подпись, значение и дополнительный ``tooltip``."""
+    cap = tr(caption or "").strip()
+    val = tr(value or "").strip()
+    head = f"{cap}: {val}" if cap and val else (cap or val)
+    extra = tr(tooltip).strip() if tooltip else ""
+    if extra and extra not in (head, val):
+        return f"{head}\n{extra}" if head else extra
+    return head
+
+
 class MetricTile(QWidget):
     """Мини-плитка метрики: иконка, UPPERCASE-подпись и значение."""
 
@@ -1166,14 +1236,37 @@ class MetricTile(QWidget):
         self._color = color
         self._caption = caption
         self._value = "—"
+        self._tooltip_extra: Optional[str] = None
+        self._caption_cache_key: Optional[tuple[str, int]] = None
+        self._caption_cache_plan: Optional[tuple[float, float, float, bool]] = None
         self.setFixedHeight(70)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setMinimumWidth(118)
+        self._sync_tooltip()
+
+    def _sync_tooltip(self) -> None:
+        self.setToolTip(format_metric_tooltip(self._caption, self._value, self._tooltip_extra))
 
     def set_value(self, text: Optional[str], tooltip: Optional[str] = None) -> None:
         self._value = (text or "—").strip() or "—"
-        self.setToolTip(tooltip if tooltip is not None else self._value)
+        self._tooltip_extra = tooltip
+        self._sync_tooltip()
         self.update()
+
+    def _caption_plan(self, text: str) -> tuple[float, float, float, bool]:
+        """План отрисовки подписи для текущей ширины (кешируется по тексту и ширине)."""
+        width = int(self.width())
+        key = (text, width)
+        if key == self._caption_cache_key and self._caption_cache_plan is not None:
+            return self._caption_cache_plan
+
+        def measure(size: float, spacing: float) -> float:
+            return QFontMetricsF(_metric_caption_font(size, spacing)).horizontalAdvance(text)
+
+        plan = choose_metric_caption_fit(float(width), measure)
+        self._caption_cache_key = key
+        self._caption_cache_plan = plan
+        return plan
 
     def paintEvent(self, event) -> None:
         p = QPainter(self)
@@ -1187,12 +1280,20 @@ class MetricTile(QWidget):
         p.drawPath(path)
         pm = make_pixmap(self._icon_name, self._color, 15)
         p.drawPixmap(12, 11, pm)
-        p.setFont(font(10, 700, spacing=0.9))
+        caption_text = tr(self._caption)
+        size, spacing, indent, fits = self._caption_plan(caption_text)
+        caption_font = _metric_caption_font(size, spacing)
+        caption_w = max(1.0, float(self.width()) - indent - CAPTION_RIGHT_PAD)
+        if not fits:
+            # Крайний случай: даже минимальный кегль не помещается — эллипсис.
+            fm_cap = QFontMetricsF(caption_font)
+            caption_text = fm_cap.elidedText(caption_text, Qt.TextElideMode.ElideRight, caption_w)
+        p.setFont(caption_font)
         p.setPen(QColor(MUTED))
         p.drawText(
-            QRectF(33.0, 8.0, max(1.0, rect.width() - 42.0), 20.0),
+            QRectF(indent, 8.0, caption_w, 20.0),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            tr(self._caption),
+            caption_text,
         )
         value_font = font(15, 600)
         fm = QFontMetrics(value_font)
@@ -1474,6 +1575,7 @@ class EmptyState(QWidget):
         self._hint.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         self._hint.setMaximumWidth(460)
         self._hint.setContentsMargins(20, 0, 20, 0)
+        self._hint.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(24, 24, 24, 24)
         lay.setSpacing(0)
@@ -1482,8 +1584,27 @@ class EmptyState(QWidget):
         lay.addSpacing(16)
         lay.addWidget(self._title)
         lay.addSpacing(8)
-        lay.addWidget(self._hint, 0, Qt.AlignmentFlag.AlignHCenter)
+        # Подсказка с переносом слов: без stretch-строк по бокам QVBoxLayout
+        # с флагом выравнивания не применяет heightForWidth, и QLabel
+        # обрезается до одной строки. Вложенный QHBoxLayout со stretch по
+        # краям центрирует подсказку и даёт ей занять нужную высоту.
+        hint_row = QHBoxLayout()
+        hint_row.setContentsMargins(0, 0, 0, 0)
+        hint_row.setSpacing(0)
+        hint_row.addStretch(1)
+        hint_row.addWidget(self._hint)
+        hint_row.addStretch(1)
+        lay.addLayout(hint_row)
         lay.addStretch(1)
+        self._hint.setFixedWidth(460)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        # Ширина подсказки — до 460 px, но не шире самой заглушки: фиксированная
+        # ширина заставляет QLabel с wordWrap отдать правильную высоту.
+        avail = max(120, min(460, int(self.width()) - 48))
+        if self._hint.width() != avail:
+            self._hint.setFixedWidth(avail)
 
     def set_state(self, title: Optional[str] = None, hint: Optional[str] = None) -> None:
         if title is not None:
@@ -1608,12 +1729,17 @@ class MetricCard(QWidget):
         p.drawPath(path)
         pm = make_pixmap(self._icon_name, self._color, 16)
         p.drawPixmap(14, 12, pm)
-        p.setFont(font(10, 700, spacing=0.9))
+        cap_font = font(10, 700, spacing=0.9)
+        p.setFont(cap_font)
         p.setPen(QColor(MUTED))
+        cap_w = max(1.0, rect.width() - 46.0)
+        cap_text = QFontMetrics(cap_font).elidedText(
+            tr(self._caption), Qt.TextElideMode.ElideRight, int(max(10.0, cap_w))
+        )
         p.drawText(
-            QRectF(36.0, 9.0, max(1.0, rect.width() - 46.0), 20.0),
+            QRectF(36.0, 9.0, cap_w, 20.0),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            tr(self._caption),
+            cap_text,
         )
         value_font = font(20, 700, spacing=-0.2)
         fm = QFontMetrics(value_font)
@@ -1758,9 +1884,15 @@ class LineChart(QWidget):
         for item in self._series:
             all_values.extend(v for v in item["values"] if v is not None)
         if not all_values:
-            p.setFont(font(12, 500))
+            empty_font = font(12, 500)
+            p.setFont(empty_font)
             p.setPen(QColor(MUTED))
-            p.drawText(area, Qt.AlignmentFlag.AlignCenter, tr("Нет данных — ожидание первых замеров…"))
+            empty_text = QFontMetrics(empty_font).elidedText(
+                tr("Нет данных — ожидание первых замеров…"),
+                Qt.TextElideMode.ElideRight,
+                int(max(10.0, area.width() - 8.0)),
+            )
+            p.drawText(area, Qt.AlignmentFlag.AlignCenter, empty_text)
             self._draw_axis_labels(p, rect, area, None, None)
             p.end()
             return

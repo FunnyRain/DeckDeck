@@ -622,18 +622,20 @@ class ElidedLabel(QLabel):
         color: str = TEXT,
         parent: Optional[QWidget] = None,
         mode: Qt.TextElideMode = Qt.TextElideMode.ElideRight,
+        mono: bool = False,
     ) -> None:
         super().__init__(parent)
         self._full = text or ""
         self._mode = mode
         self._size = int(size)
         self._weight = int(weight)
-        self.setFont(font(size, weight))
+        self.setFont(font(size, weight, mono=mono))
         self._color = color
         self.setStyleSheet(f"color: {color}; background: transparent;")
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.setMinimumWidth(20)
         self._apply()
+        self.setToolTip(self._full)
 
     def set_color(self, color: str) -> None:
         self._color = color
@@ -649,7 +651,8 @@ class ElidedLabel(QLabel):
 
     def _apply(self) -> None:
         fm = QFontMetrics(self.font())
-        elided = fm.elidedText(self._full, self._mode, max(10, self.width()))
+        shown = tr(self._full)
+        elided = fm.elidedText(shown, self._mode, max(10, self.width()))
         super().setText(elided)
 
     def resizeEvent(self, event) -> None:

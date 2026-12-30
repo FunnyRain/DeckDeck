@@ -906,7 +906,7 @@ class DiskPage(QWidget):
             "Извлечение…" if self._ejecting == key else "Извлечь",
             "secondary", icon_name="up", icon_color=WARNING, icon_size=13, height=30,
         )
-        btn_eject.setFixedWidth(148)
+        btn_eject.setFixedWidth(160)
         btn_eject.setToolTip(
             f"Безопасно размонтировать «{name}» (точка монтирования: {mountpoint})"
             if mounted
@@ -919,7 +919,7 @@ class DiskPage(QWidget):
             btn_open = make_button(
                 "Открыть в файлах", "ghost", icon_name="folder", icon_color=CYAN, icon_size=13, height=28
             )
-            btn_open.setFixedWidth(148)
+            btn_open.setFixedWidth(160)
             btn_open.setToolTip(f"Открыть {mountpoint} на странице «Файлы»")
             btn_open.clicked.connect(lambda checked=False, mp=mountpoint: self._open_in_files(mp))
             self._storage_open_buttons[key] = btn_open

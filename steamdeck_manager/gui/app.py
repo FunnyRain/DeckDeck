@@ -14,7 +14,17 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from PySide6.QtCore import QEasingCurve, QEvent, QObject, QProcess, QPropertyAnimation, QRectF, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QBrush, QColor, QDesktopServices, QIcon, QLinearGradient, QPainter, QPainterPath, QPixmap
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QDesktopServices,
+    QFontMetrics,
+    QIcon,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPixmap,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -161,6 +171,35 @@ NAV_ITEMS = (
     ("Устройство", "deck"),
     ("Обслуживание", "shield-check"),
 )
+
+
+class _ElideLabel(QLabel):
+    """QLabel с многоточием при нехватке ширины (полный текст — в подсказке)."""
+
+    def __init__(self, text: str = "", size: int = 12, weight: int = 500, color: str = TEXT2, parent=None) -> None:
+        super().__init__(parent)
+        self._full = ""
+        self.setFont(font(size, weight))
+        self.setStyleSheet(f"color: {color}; background: transparent;")
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.setText(text)
+
+    def full_text(self) -> str:
+        return self._full
+
+    def setText(self, text: str) -> None:  # noqa: N802 (Qt API)
+        self._full = str(text or "")
+        self._apply()
+
+    def _apply(self) -> None:
+        fm = QFontMetrics(self.font())
+        shown = tr(self._full)
+        elided = fm.elidedText(shown, Qt.TextElideMode.ElideRight, max(10, self.width() - 1))
+        super().setText(elided)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._apply()
 
 
 class UiBridge(QObject):
@@ -775,7 +814,7 @@ class MainWindow(QMainWindow):
         self.footer_dot = QLabel("●")
         self.footer_dot.setFont(font(9, 700))
         self.footer_dot.setStyleSheet(f"color: {CYAN}; background: transparent;")
-        self.footer_label = make_label("Готово", 12, 500, TEXT2)
+        self.footer_label = _ElideLabel("Готово", 12, 500, TEXT2)
         self.footer_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.footer_right = make_label(f"DeckDeck {__version__}", 11, 600, MUTED, mono=True)
         self.lang_btn = make_button(
@@ -1264,12 +1303,32 @@ class MainWindow(QMainWindow):
     # ================================================================== страница «Подключение»
     def _build_connect_page(self) -> QWidget:
         page = QWidget()
-        root = QHBoxLayout(page)
-        root.setContentsMargins(24, 8, 24, 14)
-        root.setSpacing(16)
+        page_layout = QVBoxLayout(page)
+        page_layout.setContentsMargins(0, 0, 0, 0)
+        page_layout.setSpacing(0)
+
+        scroll = QScrollArea(page)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        scroll.setStyleSheet(
+            "QScrollArea { background: transparent; border: none; }"
+            "QScrollArea > QWidget > QWidget { background: transparent; }"
+        )
+        scroll.viewport().setAutoFillBackground(False)
+        page_layout.addWidget(scroll)
+
+        content = QWidget()
+        content.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
+        root = QHBoxLayout(content)
+        root.setContentsMargins(24, 6, 24, 10)
+        root.setSpacing(12)
+        scroll.setWidget(content)
 
         # ---------------- левая карточка
-        card = Card(page, padding=(22, 18, 22, 18))
+        card = Card(content, padding=(22, 12, 22, 12))
+        card.setMinimumWidth(396)
         left = card.body
         left.setSpacing(0)
 
@@ -1280,46 +1339,51 @@ class MainWindow(QMainWindow):
         hcol.setSpacing(1)
         hcol.addWidget(make_label("Подключение к Steam Deck", 17, 600))
         hcol.addWidget(make_label("Параметры SSH-соединения и профили", 12, 500, TEXT2))
-        head.addLayout(hcol)
-        head.addStretch(1)
+        head.addLayout(hcol, 1)
+        left.addLayout(head)
+        left.addSpacing(4)
+
         self.btn_wizard = make_button(
             "Мастер настройки", "ghost", icon_name="settings", icon_color=CYAN,
             icon_size=14, height=32,
             tooltip="Пошаговая настройка SSH и подключения к Steam Deck",
         )
         self.btn_wizard.clicked.connect(lambda _checked=False: self.open_setup_wizard())
-        head.addWidget(self.btn_wizard, 0, Qt.AlignmentFlag.AlignTop)
-        left.addLayout(head)
-        left.addSpacing(14)
-
-        left.addWidget(make_label("ПРОФИЛЬ", 10, 700, MUTED, spacing=1.4))
+        phead = QHBoxLayout()
+        phead.setSpacing(8)
+        phead.addWidget(make_label("ПРОФИЛЬ", 10, 700, MUTED, spacing=1.4))
+        phead.addStretch(1)
+        phead.addWidget(self.btn_wizard, 0, Qt.AlignmentFlag.AlignVCenter)
+        left.addLayout(phead)
         left.addSpacing(6)
+
+        self.profile_combo = ComboBox()
+        self.profile_combo.setFixedHeight(38)
+        self.profile_combo.currentIndexChanged.connect(self._on_profile_selected)
+        self.btn_save_profile = make_button("", "icon", "save", icon_color=TEXT2, size=38, tooltip="Сохранить профиль")
+        self.btn_save_profile.clicked.connect(self._on_save_profile)
+        self.btn_delete_profile = make_button("", "icon", "trash", icon_color="#F87171", size=38, tooltip="Удалить профиль")
+        self.btn_delete_profile.clicked.connect(self._on_delete_profile)
         prow = QHBoxLayout()
         prow.setSpacing(8)
-        self.profile_combo = ComboBox()
-        self.profile_combo.setFixedHeight(40)
-        self.profile_combo.currentIndexChanged.connect(self._on_profile_selected)
-        self.btn_save_profile = make_button("", "icon", "save", icon_color=TEXT2, size=40, tooltip="Сохранить профиль")
-        self.btn_save_profile.clicked.connect(self._on_save_profile)
-        self.btn_delete_profile = make_button("", "icon", "trash", icon_color="#F87171", size=40, tooltip="Удалить профиль")
-        self.btn_delete_profile.clicked.connect(self._on_delete_profile)
         prow.addWidget(self.profile_combo, 1)
         prow.addWidget(self.btn_save_profile)
         prow.addWidget(self.btn_delete_profile)
         left.addLayout(prow)
-        left.addSpacing(12)
+        left.addSpacing(8)
 
         # хост + порт + поиск + WoL
         row = QHBoxLayout()
         row.setSpacing(8)
         host_col = QVBoxLayout()
-        host_col.setSpacing(6)
+        host_col.setSpacing(4)
         host_col.addWidget(make_label("ХОСТ", 10, 700, MUTED, spacing=1.4))
         hrow = QHBoxLayout()
-        hrow.setSpacing(6)
+        hrow.setSpacing(4)
         self.host_edit = QLineEdit()
         self.host_edit.setPlaceholderText("steamdeck.local или 192.168.1.50")
         self.host_edit.setMinimumHeight(40)
+        self.host_edit.setMinimumWidth(96)
         hrow.addWidget(self.host_edit, 1)
         self.btn_discover = make_button(
             "Найти Deck", "ghost", icon_name="search", icon_color=CYAN, icon_size=15, height=40,
@@ -1336,43 +1400,45 @@ class MainWindow(QMainWindow):
         host_col.addLayout(hrow)
         row.addLayout(host_col, 1)
         port_col = QVBoxLayout()
-        port_col.setSpacing(6)
+        port_col.setSpacing(4)
         port_col.addWidget(make_label("ПОРТ", 10, 700, MUTED, spacing=1.4))
         self.port_edit = QLineEdit()
         self.port_edit.setPlaceholderText("22")
-        self.port_edit.setFixedWidth(80)
+        self.port_edit.setFixedWidth(56)
+        self.port_edit.setStyleSheet("QLineEdit { padding: 8px 4px; }")
         self.port_edit.setMinimumHeight(40)
         self.port_edit.setMaxLength(5)
         self.port_edit.setAlignment(Qt.AlignmentFlag.AlignCenter)
         port_col.addWidget(self.port_edit)
         row.addLayout(port_col)
         left.addLayout(row)
-        left.addSpacing(10)
+        left.addSpacing(8)
 
         ucol = QVBoxLayout()
-        ucol.setSpacing(6)
+        ucol.setSpacing(4)
         ucol.addWidget(make_label("ПОЛЬЗОВАТЕЛЬ", 10, 700, MUTED, spacing=1.4))
         self.user_edit = QLineEdit()
         self.user_edit.setPlaceholderText("deck")
         self.user_edit.setMinimumHeight(40)
         ucol.addWidget(self.user_edit)
         left.addLayout(ucol)
-        left.addSpacing(10)
+        left.addSpacing(8)
 
         acol = QVBoxLayout()
-        acol.setSpacing(6)
+        acol.setSpacing(4)
         acol.addWidget(make_label("СПОСОБ АВТОРИЗАЦИИ", 10, 700, MUTED, spacing=1.4))
         self.auth_seg = SegmentedControl(["Пароль", "SSH-ключ"])
+        self.auth_seg.setFixedHeight(38)
         self.auth_seg.changed.connect(self._on_auth_mode_changed)
         acol.addWidget(self.auth_seg)
         left.addLayout(acol)
-        left.addSpacing(10)
+        left.addSpacing(8)
 
         # пароль
         self.password_block = QWidget()
         pb = QVBoxLayout(self.password_block)
         pb.setContentsMargins(0, 0, 0, 0)
-        pb.setSpacing(8)
+        pb.setSpacing(6)
         pb.addWidget(make_label("ПАРОЛЬ", 10, 700, MUTED, spacing=1.4))
         self.password_edit = QLineEdit()
         self.password_edit.setEchoMode(QLineEdit.EchoMode.Password)
@@ -1393,13 +1459,13 @@ class MainWindow(QMainWindow):
             make_label("Шифруется через Windows DPAPI и не покидает этот компьютер.", 11, 500, MUTED, wrap=True)
         )
         left.addWidget(self.password_block)
-        left.addSpacing(10)
+        left.addSpacing(8)
 
         # ключ
         self.key_block = QWidget()
         kb = QVBoxLayout(self.key_block)
         kb.setContentsMargins(0, 0, 0, 0)
-        kb.setSpacing(8)
+        kb.setSpacing(6)
         kb.addWidget(make_label("ПУТЬ К ФАЙЛУ КЛЮЧА", 10, 700, MUTED, spacing=1.4))
         krow = QHBoxLayout()
         krow.setSpacing(8)
@@ -1434,7 +1500,7 @@ class MainWindow(QMainWindow):
             )
         )
         left.addWidget(self.key_block)
-        left.addSpacing(12)
+        left.addSpacing(8)
 
         self.connect_progress = QProgressBar()
         self.connect_progress.setObjectName("ThinBar")
@@ -1443,7 +1509,7 @@ class MainWindow(QMainWindow):
         self.connect_progress.setFixedHeight(4)
         self.connect_progress.setVisible(False)
         left.addWidget(self.connect_progress)
-        left.addSpacing(6)
+        left.addSpacing(2)
 
         brow = QHBoxLayout()
         brow.setSpacing(10)
@@ -1459,22 +1525,22 @@ class MainWindow(QMainWindow):
         root.addWidget(card, 6)
 
         # ---------------- правая карточка «Устройство»
-        right = Card(page, padding=(22, 18, 22, 18))
+        right = Card(content, padding=(22, 12, 22, 12))
+        right.setMinimumWidth(338)
         rl = right.body
         rl.setSpacing(0)
         rhead = QHBoxLayout()
-        rhead.setSpacing(12)
+        rhead.setSpacing(10)
         rhead.addWidget(IconBadge("deck", VIOLET, 36, 18))
         rhcol = QVBoxLayout()
         rhcol.setSpacing(1)
         rhcol.addWidget(make_label("Устройство", 17, 600))
-        rhcol.addWidget(make_label("Сводка о подключённом Steam Deck", 12, 500, TEXT2))
-        rhead.addLayout(rhcol)
-        rhead.addStretch(1)
+        rhcol.addWidget(make_label("Сводка о подключённом Steam Deck", 12, 500, TEXT2, wrap=True))
+        rhead.addLayout(rhcol, 1)
         self.conn_state_chip = StatusChip("Ожидание", "wifi", TEXT2)
         rhead.addWidget(self.conn_state_chip, 0, Qt.AlignmentFlag.AlignVCenter)
         rl.addLayout(rhead)
-        rl.addSpacing(14)
+        rl.addSpacing(10)
 
         self.conn_stack = QStackedWidget()
         self.conn_stack.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
@@ -1482,11 +1548,11 @@ class MainWindow(QMainWindow):
 
         ph = QWidget()
         pl = QVBoxLayout(ph)
-        pl.setContentsMargins(0, 6, 0, 6)
+        pl.setContentsMargins(0, 4, 0, 4)
         pl.setSpacing(0)
         pl.addStretch(1)
         pl.addWidget(DevicePlaceholder(112), 0, Qt.AlignmentFlag.AlignHCenter)
-        pl.addSpacing(16)
+        pl.addSpacing(12)
         ph_title = make_label("Steam Deck не подключён", 17, 600)
         ph_title.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         pl.addWidget(ph_title)
@@ -1494,12 +1560,14 @@ class MainWindow(QMainWindow):
         hint = make_label("Введите адрес Deck и нажмите «Подключиться».", 13, 500, TEXT2, wrap=True)
         hint.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         pl.addWidget(hint)
-        pl.addSpacing(14)
-        code_tile = Tile(padding=(14, 9, 14, 9), radius=11)
-        cl2 = QHBoxLayout()
-        cl2.setSpacing(8)
+        pl.addSpacing(12)
+        code_tile = Tile(padding=(12, 8, 12, 8), radius=11)
+        cl2 = QVBoxLayout()
+        cl2.setSpacing(3)
         cl2.addWidget(make_label("SSH на Deck:", 11, 600, MUTED))
-        cl2.addWidget(make_label("sudo systemctl enable --now sshd", 12, 500, CYAN, mono=True))
+        _ssh_cmd = make_label("sudo systemctl enable --now sshd", 12, 500, CYAN, mono=True)
+        _ssh_cmd.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        cl2.addWidget(_ssh_cmd)
         code_tile.body.addLayout(cl2)
         pl.addWidget(code_tile, 0, Qt.AlignmentFlag.AlignHCenter)
         pl.addSpacing(10)
@@ -1508,7 +1576,7 @@ class MainWindow(QMainWindow):
             11, 500, MUTED, wrap=True,
         )
         hint2.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        hint2.setContentsMargins(14, 0, 14, 0)
+        hint2.setContentsMargins(8, 0, 8, 0)
         pl.addWidget(hint2)
         pl.addStretch(1)
         self.conn_stack.addWidget(ph)
@@ -1524,7 +1592,7 @@ class MainWindow(QMainWindow):
         idcol.addWidget(self.dev_name)
         idcol.addWidget(self.dev_target)
         dl.addLayout(idcol)
-        dl.addSpacing(10)
+        dl.addSpacing(8)
 
         grid = QGridLayout()
         grid.setHorizontalSpacing(10)
@@ -1540,13 +1608,15 @@ class MainWindow(QMainWindow):
         grid.addWidget(self.metric_mode, 1, 0)
         grid.addWidget(self.metric_uptime, 1, 1)
         dl.addLayout(grid)
-        dl.addSpacing(10)
+        dl.addSpacing(8)
 
-        bd = Tile(padding=(14, 10, 14, 10), radius=14)
-        bdl = QHBoxLayout()
-        bdl.setSpacing(12)
-        self.small_ring = BatteryRing(size=70, thickness=7)
-        bdl.addWidget(self.small_ring)
+        bd = Tile(padding=(12, 8, 12, 8), radius=14)
+        bdl = QVBoxLayout()
+        bdl.setSpacing(6)
+        brow2 = QHBoxLayout()
+        brow2.setSpacing(12)
+        self.small_ring = BatteryRing(size=62, thickness=6)
+        brow2.addWidget(self.small_ring)
         bcol = QVBoxLayout()
         bcol.setSpacing(1)
         bcol.addStretch(1)
@@ -1555,32 +1625,24 @@ class MainWindow(QMainWindow):
         bcol.addWidget(self.dev_battery_text)
         bcol.addWidget(self.dev_battery_sub)
         bcol.addStretch(1)
-        bdl.addLayout(bcol)
-        sep = QFrame()
-        sep.setFixedWidth(1)
-        sep.setStyleSheet("background: rgba(255,255,255,18); border: none;")
-        bdl.addWidget(sep)
-        dcol2 = QVBoxLayout()
-        dcol2.setSpacing(5)
-        dcol2.addStretch(1)
+        brow2.addLayout(bcol, 1)
+        bdl.addLayout(brow2)
         dhead = QHBoxLayout()
         dhead.setSpacing(6)
         dhead.addWidget(make_label("Диск", 11, 600, MUTED))
         dhead.addStretch(1)
         self.dev_disk_text = make_label("—", 12, 600, TEXT)
         dhead.addWidget(self.dev_disk_text)
-        dcol2.addLayout(dhead)
+        bdl.addLayout(dhead)
         self.dev_disk_bar = QProgressBar()
         self.dev_disk_bar.setObjectName("VioletBar")
         self.dev_disk_bar.setRange(0, 100)
         self.dev_disk_bar.setValue(0)
         self.dev_disk_bar.setTextVisible(False)
         self.dev_disk_bar.setFixedHeight(10)
-        dcol2.addWidget(self.dev_disk_bar)
-        self.dev_disk_sub = make_label("—", 11, 500, TEXT2)
-        dcol2.addWidget(self.dev_disk_sub)
-        dcol2.addStretch(1)
-        bdl.addLayout(dcol2, 1)
+        bdl.addWidget(self.dev_disk_bar)
+        self.dev_disk_sub = make_label("—", 11, 500, TEXT2, wrap=True)
+        bdl.addWidget(self.dev_disk_sub)
         bd.body.addLayout(bdl)
         dl.addWidget(bd)
         dl.addStretch(1)

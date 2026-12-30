@@ -3,7 +3,7 @@
 DeckDeck (Steam Deck Manager) is a dark Windows app for managing a **Steam Deck over SSH**: from connection and files to a live screen, mods, saves, an FPS meter, and settings presets. Below is a detailed overview of every module. UI screenshots are in the [gallery](screenshots.md), and step-by-step walkthroughs are in the [user guide](guide.md).
 
 > [!NOTE]
-> **New in 4.4.0:** Russian and English interface with an EN/RU switch in the footer, anonymous statistics and the "Statistics" window, a GitHub Pages dashboard, auto-update, the first-run wizard, and a built-in web interface for controlling the Deck from your phone. Details are in the sections below; installation is in [installation](installation.md).
+> **New in 4.4.0–4.4.1:** Russian and English interface with an EN/RU switch in the footer, anonymous statistics and the "Statistics" window, a GitHub Pages dashboard, auto-update, the first-run wizard, and a built-in web interface for controlling the Deck from your phone. Version 4.4.1 fixed clipped labels and text in RU/EN (tiles, footer, pages, dialogs, web pages). Details are in the sections below; installation is in [installation](installation.md).
 
 ---
 
@@ -16,7 +16,7 @@ DeckDeck (Steam Deck Manager) is a dark Windows app for managing a **Steam Deck 
 - **Device card on the right** — name, OS, IP, mode, battery level, and free space right after connecting.
 - **Automatic Deck discovery on the network** (button next to the "Host" field), **Wake-on-LAN** (magic packet to wake the Deck over the network).
 - **One-click SSH keys**: generate an Ed25519 key and install its public part into `authorized_keys` on the Deck.
-- **Footer buttons** — GitHub (opens the repository), "Statistics", "Web Interface", the EN/RU language switch, and an "Update X.Y.Z" button that appears when a new version is available.
+- **Footer buttons** — GitHub (opens the repository), "Statistics", "Web UI", the EN/RU language switch, and an "Update X.Y.Z" button that appears when a new version is available.
 
 ![Connecting to Steam Deck](../screenshots/01-connect.png)
 
@@ -225,7 +225,7 @@ DeckDeck (Steam Deck Manager) is a dark Windows app for managing a **Steam Deck 
 
 ## Web Interface: Controlling the Deck from Your Phone
 
-- **"DeckDeck Web Interface" window**: the **"Web Interface"** button in the footer opens the built-in web server control window (`steamdeck_manager/webui.py`, Python standard library only). The server runs while the window/app is open and stops when closed.
+- **"DeckDeck Web Interface" window**: the **"Web UI"** button in the footer opens the built-in web server control window (`steamdeck_manager/webui.py`, Python standard library only). The server runs while the window/app is open and stops when closed.
 - **Access modes**: "This computer only (127.0.0.1)" or "Local network (phone access)" — the latter shows the PC's IP address and a home-network warning.
 - **PIN and address**: a 6-digit PIN is shown large; you can copy it or generate a new one. The address is `http://<IP>:<port>/` (default port `8765`, the next free port is used if it is busy).
 - **QR code**: encodes only the URL (not the PIN), updates on start, mode, or port changes; caption "Point your phone camera at the QR code". A QR code requires the `qrcode` package (if it is not installed, the QR code is hidden). The "Open in browser" button opens the page on the PC.

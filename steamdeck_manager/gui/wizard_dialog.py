@@ -87,7 +87,9 @@ def probe_ssh_connection(
         return True, ""
     except Exception as exc:
         message = str(exc).strip() or type(exc).__name__
-        return False, shorten_error(message)
+        # Полный (сжатый в строку) текст: окончательно переводит и сокращает его
+        # GUI-поток уже после перевода, чтобы «…» не резала английские слова.
+        return False, shorten_error(message, limit=600)
     finally:
         if ssh is not None:
             try:
@@ -578,7 +580,7 @@ class SetupWizardDialog(GlassDialog):
                     data["host"], data["port"], data["username"], data["password"]
                 )
             except Exception as exc:
-                ok_res, message = False, shorten_error(str(exc) or type(exc).__name__)
+                ok_res, message = False, shorten_error(str(exc) or type(exc).__name__, limit=600)
             try:
                 self._bridge.finished.emit(bool(ok_res), str(message or ""), key)
             except RuntimeError:
@@ -606,8 +608,8 @@ class SetupWizardDialog(GlassDialog):
             else:
                 self._verified = False
                 self._verified_key = None
-                short = shorten_error(message) or tr("неизвестная ошибка")
-                self._set_probe_status(tr(f"Не удалось подключиться: {short}"), DANGER)
+                short = shorten_error(tr(str(message or ""))) or tr("неизвестная ошибка")
+                self._set_probe_status(tr("Не удалось подключиться: {0}").format(short), DANGER)
             if self._step == TOTAL_STEPS - 1:
                 self._refresh_summary()
         except RuntimeError:
@@ -632,7 +634,9 @@ class SetupWizardDialog(GlassDialog):
             self._scan_busy = False
             self.btn_scan.setEnabled(True)
             self._set_scan_status(
-                tr(f"Не удалось выполнить поиск: {shorten_error(str(exc))}"), DANGER
+                tr("Не удалось выполнить поиск: {0}").format(
+                    shorten_error(tr(str(exc) or type(exc).__name__))
+                ), DANGER
             )
             return
         if isinstance(result, str) and result.strip():
@@ -660,7 +664,7 @@ class SetupWizardDialog(GlassDialog):
             self._scan_selected = False
             if error:
                 self._set_scan_status(
-                    tr(f"Поиск не удался: {shorten_error(error)}"), WARNING
+                    tr("Поиск не удался: {0}").format(shorten_error(tr(str(error)))), WARNING
                 )
             elif selected:
                 self._set_scan_status(tr(f"Выбран хост: {selected}"), SUCCESS)

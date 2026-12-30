@@ -15,7 +15,7 @@ The **"Connection"** page configures the SSH connection parameters for your Deck
 - **SSH key** — select the "SSH key" method and specify a private OpenSSH/PEM key **without a passphrase** (passphrases are not supported). The "Generate Key" and "Install on Deck" buttons generate an Ed25519 key and add its public part to `authorized_keys` on the Deck in one click.
 - **Find and wake the Deck** — the auto-discovery button finds SSH hosts on the local network, and the Wake-on-LAN button sends a magic packet to wake the Deck.
 - **Connection** — all network operations run in the background: the UI never freezes, a connection can be cancelled or disconnected, and the app reconnects if the connection drops. After connecting, a device card appears on the right: name, OS, IP, mode, battery level, and free space.
-- **Window footer buttons**: **GitHub** opens the [FunnyRain/DeckDeck](https://github.com/FunnyRain/DeckDeck) repository in your browser, **Statistics** opens the DeckDeck statistics window, **Web Interface** controls the Deck from your phone, **EN/RU** switches the language, and **Update X.Y.Z** appears when a new version is available.
+- **Window footer buttons**: **GitHub** opens the [FunnyRain/DeckDeck](https://github.com/FunnyRain/DeckDeck) repository in your browser, **Statistics** opens the DeckDeck statistics window, **Web UI** controls the Deck from your phone, **EN/RU** switches the language, and **Update X.Y.Z** appears when a new version is available.
 
 **Moving a profile to another PC:** `profiles.json` can be copied, but a saved password will not decrypt on another computer or under another Windows account — you will need to enter it again. The other fields (host, port, user, key path) carry over as usual.
 
@@ -25,7 +25,7 @@ The **"Connection"** page configures the SSH connection parameters for your Deck
 
 ## Overview of the 12 Pages
 
-The left navigation contains 12 pages. The header on the right shows the current Deck mode (Gaming / Desktop), battery level, and refresh buttons, while the footer shows the status line, version, the **Statistics**, **Web Interface**, **EN/RU**, and **GitHub** buttons, and (when a new version is available) **Update X.Y.Z**.
+The left navigation contains 12 pages. The header on the right shows the current Deck mode (Gaming / Desktop), battery level, and refresh buttons, while the footer shows the status line, version, the **Statistics**, **Web UI**, **EN/RU**, and **GitHub** buttons, and (when a new version is available) **Update X.Y.Z**.
 
 | # | Page | What's on it and how to use it |
 | --- | --- | --- |
@@ -247,7 +247,7 @@ The wizard can be closed or skipped at any time — completion is remembered (`o
 
 ## Web Interface from Your Phone
 
-1. Click **"Web Interface"** in the DeckDeck window footer — the "DeckDeck Web Interface" window opens.
+1. Click **"Web UI"** in the DeckDeck window footer — the "DeckDeck Web Interface" window opens.
 2. Choose the access mode: **"This computer only (127.0.0.1)"** or **"Local network (phone access)"**. For a phone, you need the second mode: it shows the PC's IP address and a home-network warning.
 3. Start the server. The window shows the address `http://<IP>:<port>/` (default port `8765`, the next free one if busy), a 6-digit **PIN** ("Copy" and "New PIN" buttons), and a **QR code** (it encodes only the URL, not the PIN).
 4. Open the page on your phone: scan the QR code with the camera or type the address manually. If Windows Firewall asks for permission, allow access for **private networks**.

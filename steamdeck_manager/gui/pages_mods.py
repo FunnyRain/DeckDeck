@@ -793,7 +793,7 @@ class ModsPage(QWidget):
 
         srow = QHBoxLayout()
         srow.setSpacing(8)
-        self.search_edit = make_search_edit("Поиск модов на Nexus Mods…", min_width=140)
+        self.search_edit = make_search_edit("Поиск модов…", min_width=140)
         self.search_edit.setFixedHeight(36)
         self.search_edit.returnPressed.connect(self._on_search_clicked)
         srow.addWidget(self.search_edit, 1)
@@ -2749,7 +2749,7 @@ class ModsPage(QWidget):
         self.nexus_bind_host.setVisible(not ts)
         self.ts_bind_host.setVisible(ts)
         self.search_edit.setPlaceholderText(
-            "Поиск в каталоге Thunderstore…" if ts else "Поиск модов на Nexus Mods…"
+            "Поиск в Thunderstore…" if ts else "Поиск модов…"
         )
         self._fill_sort_options(source)
         game = self._game

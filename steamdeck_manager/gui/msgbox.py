@@ -24,6 +24,7 @@ from typing import Optional
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import (
     QColor,
+    QFontMetrics,
     QGuiApplication,
     QLinearGradient,
     QPainter,
@@ -418,6 +419,26 @@ class MessageDialog(GlassDialog):
         icon_name, accent = kind_style(kind_key)
         if confirm_mode and danger:
             icon_name, accent = "alert", DANGER
+        primary_text = str(confirm_text) if confirm_mode else str(button_text or "ОК")
+        cancel_label = str(cancel_text or "Отмена") if confirm_mode else ""
+        # Ширина карточки подстраивается под длинные подписи кнопок,
+        # чтобы текст на кнопке не обрезался (минимум — MESSAGE_CARD_W).
+        card_w = MESSAGE_CARD_W
+        btn_primary_w = BUTTON_MIN_W
+        btn_cancel_w = BUTTON_MIN_W
+        try:
+            from ..i18n import tr as _tr
+
+            btn_primary_w = max(BUTTON_MIN_W, QFontMetrics(font(13, 700)).horizontalAdvance(_tr(primary_text)) + 40)
+            if confirm_mode:
+                btn_cancel_w = max(BUTTON_MIN_W, QFontMetrics(font(13, 600)).horizontalAdvance(_tr(cancel_label)) + 32)
+                btns_need = btn_primary_w + 8 + btn_cancel_w
+            else:
+                btns_need = btn_primary_w
+            card_w = int(max(MESSAGE_CARD_W, min(760, btns_need + MESSAGE_PAD_X * 2 + 2)))
+        except Exception:
+            pass
+        text_w = max(160, card_w - MESSAGE_PAD_X * 2 - MESSAGE_TEXT_INDENT)
         super().__init__(
             parent,
             accent=accent,
@@ -431,7 +452,7 @@ class MessageDialog(GlassDialog):
         self.icon_name = icon_name
         self.accent_color = accent
         self.setWindowTitle(str(title or ""))
-        self.card.setFixedWidth(MESSAGE_CARD_W)
+        self.card.setFixedWidth(card_w)
 
         body = self.body
         body.setSpacing(0)
@@ -456,7 +477,7 @@ class MessageDialog(GlassDialog):
         text_row = QHBoxLayout()
         text_row.setSpacing(0)
         text_row.addSpacing(MESSAGE_TEXT_INDENT)
-        text_host, self.text_label = _make_message_text(str(text or ""), MESSAGE_TEXT_W, MESSAGE_TEXT_MAX_H)
+        text_host, self.text_label = _make_message_text(str(text or ""), text_w, MESSAGE_TEXT_MAX_H)
         self.scroll_area: Optional[QScrollArea] = text_host if isinstance(text_host, QScrollArea) else None
         self.text_host = text_host
         text_row.addWidget(text_host, 0, Qt.AlignmentFlag.AlignTop)
@@ -469,17 +490,14 @@ class MessageDialog(GlassDialog):
         btns.addStretch(1)
         self.btn_cancel: Optional[QPushButton] = None
         if confirm_mode:
-            self.btn_cancel = make_button(str(cancel_text or "Отмена"), "ghost", height=BUTTON_H, parent=self.card)
-            self.btn_cancel.setMinimumWidth(BUTTON_MIN_W)
+            self.btn_cancel = make_button(cancel_label, "ghost", height=BUTTON_H, parent=self.card)
+            self.btn_cancel.setMinimumWidth(btn_cancel_w)
             self.btn_cancel.setAutoDefault(False)
             self.btn_cancel.setDefault(False)
             self.btn_cancel.clicked.connect(self._on_cancel)
             btns.addWidget(self.btn_cancel)
-            primary_text = str(confirm_text)
-        else:
-            primary_text = str(button_text or "ОК")
         self.btn_primary = make_button(primary_text, "primary", height=BUTTON_H, parent=self.card)
-        self.btn_primary.setMinimumWidth(BUTTON_MIN_W)
+        self.btn_primary.setMinimumWidth(btn_primary_w)
         self.btn_primary.setAutoDefault(False)
         self.btn_primary.setDefault(False)
         if confirm_mode and danger:

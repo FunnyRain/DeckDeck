@@ -13,7 +13,7 @@ from typing import Callable, Optional
 
 from PySide6.QtCore import QObject, QProcess, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QHBoxLayout, QProgressBar, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QProgressBar, QSizePolicy, QVBoxLayout, QWidget
 
 from .. import __version__
 from .. import updater as updater_mod
@@ -128,9 +128,12 @@ class UpdateDialog(GlassDialog):
         notes_lay.addStretch(1)
         self.notes_scroll = wrap_scroll(notes_holder)
         self.notes_scroll.setMinimumHeight(120)
-        self.notes_scroll.setMaximumHeight(190)
+        # Список изменений занимает всё свободное место карточки: заголовок
+        # «ЧТО НОВОГО» остаётся у верхнего края, а длинный текст прокручивается.
+        self.notes_scroll.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        notes_card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
         notes_card.body.addWidget(self.notes_scroll)
-        root.addWidget(notes_card)
+        root.addWidget(notes_card, 1)
 
         # --- прогресс загрузки (скрыт до начала)
         self.progress_box = QWidget()

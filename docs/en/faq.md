@@ -42,7 +42,7 @@ DeckDeck executables **are not digitally signed**, so on first launch SmartScree
 <details>
 <summary><b>5. Do I need Python on Windows?</b></summary>
 
-- For the **installer** `DeckDeck-Setup-4.4.0.exe` and the **portable** `SteamDeckManager.exe` — **no**, Python is not required.
+- For the **installer** `DeckDeck-Setup-4.4.1.exe` and the **portable** `SteamDeckManager.exe` — **no**, Python is not required.
 - Python 3.11+ is only needed to run from source (`python run.py`) and to build. Details — in [installation](installation.md).
 
 </details>
@@ -197,7 +197,7 @@ Click the **EN** button in the window footer (globe icon) — DeckDeck saves `la
 <details>
 <summary><b>21. How do I control the Deck from my phone? Why doesn't the web interface open / the QR code scan / the screen show?</b></summary>
 
-1. DeckDeck must be running on the PC; open **"Web Interface"** in the footer and start the server in **"Local network (phone access)"** mode ("This computer only" listens on `127.0.0.1` and is not reachable from the phone).
+1. DeckDeck must be running on the PC; open **"Web UI"** in the footer and start the server in **"Local network (phone access)"** mode ("This computer only" listens on `127.0.0.1` and is not reachable from the phone).
 2. The PC and the phone must be on the **same Wi-Fi/local network**. The window shows the address `http://<IP>:<port>/` and a QR code — scan it with the camera or type the address manually.
 3. If the page does not open, **Windows Firewall** is probably blocking incoming connections: allow the app on **private networks** (or add a rule for the port, default `8765`). Also check that Wi-Fi client isolation is not enabled on the router.
 4. **The QR code is not shown** if the `qrcode` package is not installed (`pip install -r requirements.txt`) — in that case type the address and PIN manually (copy the PIN with "Copy" or generate a new one with "New PIN").

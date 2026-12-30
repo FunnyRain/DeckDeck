@@ -113,4 +113,11 @@ def shorten_error(message: Any, limit: int = 160) -> str:
         lim = 160
     if len(text) <= lim:
         return text
-    return text[: max(1, lim - 1)].rstrip() + "…"
+    cut = text[: max(1, lim - 1)].rstrip()
+    # По возможности не режем слово посередине: отступаем к последнему пробелу,
+    # если перед ним остаётся достаточно текста.
+    if " " in cut and not text[len(cut): len(cut) + 1].isspace():
+        head = cut.rsplit(" ", 1)[0].rstrip()
+        if len(head) >= max(8, lim // 3):
+            cut = head
+    return cut + "…"

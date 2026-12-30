@@ -109,6 +109,11 @@ class ShortenErrorTests(unittest.TestCase):
         self.assertEqual(wu.shorten_error("abcdefghijklmnopqrstuvwxyz", limit=20), "abcdefghijklmnopqrs…")
         # слишком маленький лимит поднимается до 16
         self.assertEqual(wu.shorten_error("a" * 30, limit=2), "a" * 15 + "…")
+        # слова по возможности не режутся посередине
+        self.assertEqual(
+            wu.shorten_error("Could not connect: connection refused by the remote host", limit=40),
+            "Could not connect: connection refused…",
+        )
 
 
 if __name__ == "__main__":

@@ -186,7 +186,9 @@ class StatsDialog(GlassDialog):
         root.addLayout(btns)
 
         self.card.setMinimumWidth(620)
-        self.set_content_size(680, 700)
+        # Высота подобрана так, чтобы окно целиком помещалось на 768p-экранах
+        # (рабочая область ~728 px с учётом панели задач), с запасом по скроллу.
+        self.set_content_size(680, 668)
         self._render_local()
         if auto_load:
             self.start_load(force=False)

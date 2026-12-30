@@ -907,7 +907,7 @@ class WebUIDialog(GlassDialog):
     # -- построение интерфейса -------------------------------------------------
     def _build_ui(self) -> None:
         root = self.body
-        root.setSpacing(10)
+        root.setSpacing(8)
 
         # Шапка
         head = QHBoxLayout()
@@ -929,7 +929,9 @@ class WebUIDialog(GlassDialog):
         content = QWidget()
         col = QVBoxLayout(content)
         col.setContentsMargins(0, 0, 6, 0)
-        col.setSpacing(10)
+        # Компактнее по вертикали, чтобы в состоянии «запущен + локальная сеть»
+        # содержимое целиком помещалось в окне по умолчанию без прокрутки.
+        col.setSpacing(8)
 
         # --- Сервер
         server_card = Card(padding=(14, 11, 14, 11), radius=14)

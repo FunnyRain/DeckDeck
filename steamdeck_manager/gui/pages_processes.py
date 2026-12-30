@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
     QHeaderView,
+    QSizePolicy,
     QStackedWidget,
     QStyle,
     QStyledItemDelegate,
@@ -154,7 +155,7 @@ class ProcessesPage(QWidget):
         # --- строка 1: поиск, автообновление, обновить
         row1 = QHBoxLayout()
         row1.setSpacing(10)
-        self.search = make_search_edit("Поиск по имени, команде или пользователю…", min_width=180)
+        self.search = make_search_edit("Поиск процессов…", min_width=180)
         self.search.setMaximumWidth(330)
         self.search.textChanged.connect(lambda _t: self._rebuild())
         row1.addWidget(self.search)
@@ -172,8 +173,9 @@ class ProcessesPage(QWidget):
         row2 = QHBoxLayout()
         row2.setSpacing(8)
         self.summary = make_label("—", 12, 600, TEXT2)
-        row2.addWidget(self.summary)
-        row2.addStretch(1)
+        self.summary.setWordWrap(True)
+        self.summary.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        row2.addWidget(self.summary, 1)
         self.btn_term = make_button(
             "Завершить (SIGTERM)",
             "danger",
@@ -215,16 +217,12 @@ class ProcessesPage(QWidget):
         header = self.tree.header()
         header.setStretchLastSection(False)
         header.setMinimumSectionSize(48)
-        widths = {0: 62, 1: 128, 2: 88, 3: 62, 4: 78, 5: 76, 6: 74}
+        widths = {0: 62, 1: 128, 2: 92, 3: 68, 4: 78, 5: 76, 6: 74}
         for col, width in widths.items():
             header.setSectionResizeMode(col, QHeaderView.ResizeMode.Interactive)
             self.tree.setColumnWidth(col, width)
         header.setSectionResizeMode(7, QHeaderView.ResizeMode.Stretch)
         header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        for col in (0, 3, 4, 5, 6):
-            self.tree.headerItem().setTextAlignment(
-                col, int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            )
         self.tree.sortByColumn(3, Qt.SortOrder.DescendingOrder)
         self.tree.itemSelectionChanged.connect(self._on_selection_changed)
         card.body.addWidget(self.tree, 1)

@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..i18n import tr
 from .common import format_mtime, format_size, plural_ru
 from .msgbox import GlassDialog, make_close_button
 from .pages_games_install import ElidedLabel
@@ -209,7 +210,7 @@ class InstallPreviewDialog(GlassDialog):
             ver = getattr(step, "version", None)
             is_dep = bool(getattr(step, "is_dependency", False))
             subdir = str(getattr(step, "target_subdir", "") or "")
-            target_text = subdir if subdir else "корень игры"
+            target_text = subdir if subdir else tr("корень игры")
             pkg_name = str(getattr(pkg, "name", "") or getattr(pkg, "full_name", "") or "пакет")
             pkg_full = str(getattr(pkg, "full_name", "") or "")
             ver_text = str(getattr(ver, "version_number", "") or "")
@@ -223,9 +224,8 @@ class InstallPreviewDialog(GlassDialog):
             num_lbl.setFixedWidth(18)
             row.addWidget(num_lbl, 0, Qt.AlignmentFlag.AlignVCenter)
             title_text = f"{pkg_name} {ver_text}".strip()
-            name_lbl = make_label(title_text, 12, 600, TEXT)
-            name_lbl.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
-            row.addWidget(name_lbl, 0, Qt.AlignmentFlag.AlignVCenter)
+            name_lbl = ElidedLabel(title_text, 12, 600, TEXT)
+            row.addWidget(name_lbl, 1, Qt.AlignmentFlag.AlignVCenter)
             arrow_lbl = make_label(f"→ {target_text}", 11, 500, TEXT2)
             row.addWidget(arrow_lbl, 0, Qt.AlignmentFlag.AlignVCenter)
             dep_lbl = None
@@ -245,7 +245,6 @@ class InstallPreviewDialog(GlassDialog):
                 )
                 ow_lbl.setToolTip(f"Будут перезаписаны {overwritten} {_plural_files(overwritten)} игры (с резервной копией)")
                 row.addWidget(ow_lbl, 0, Qt.AlignmentFlag.AlignVCenter)
-            row.addStretch(1)
             host = QWidget(tile)
             host.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
             host.setLayout(row)
