@@ -137,6 +137,30 @@ from .widgets import (
 APP_TITLE = "Steam Deck Manager"
 APP_SIZE = (1240, 780)
 APP_MIN_SIZE = (1040, 660)
+#: Периодический опрос статуса Deck (батарея в шапке обновляется на любой вкладке), мс.
+STATUS_POLL_INTERVAL_MS = 30_000
+#: Минимальный интервал между опросами статуса, сек (защита от лишних SSH-запросов).
+STATUS_MIN_GAP_SEC = 4.0
+
+
+def should_poll_status(
+    connected: bool,
+    busy: bool,
+    closing: bool,
+    reconnecting: bool = False,
+    last_ts: float = 0.0,
+    now: Optional[float] = None,
+    min_gap: float = STATUS_MIN_GAP_SEC,
+) -> bool:
+    """Пора ли фоново опросить статус Deck (батарея и пр.)."""
+    if not connected or busy or closing or reconnecting:
+        return False
+    current = time.monotonic() if now is None else float(now)
+    try:
+        elapsed = current - float(last_ts or 0.0)
+    except (TypeError, ValueError):
+        return True
+    return elapsed >= float(min_gap) or elapsed < 0
 
 #: Порядок страниц и пунктов сайдбара (v3.2: 12 пунктов)
 PAGES = (
@@ -299,6 +323,7 @@ class MainWindow(QMainWindow):
 
         self._init_tray()
         self._load_profiles()
+        self._start_status_polling()
         self._update_connection_ui()
         self._update_chips()
         self._update_sidebar_status()
@@ -327,6 +352,7 @@ class MainWindow(QMainWindow):
         self._awake = False
         self._status_busy = False
         self._last_status_ts = 0.0
+        self._status_poll_timer: Optional[QTimer] = None
         self._remote_lock = threading.Lock()
         self._reconnect_lock = threading.Lock()
         self._reconnecting = False
@@ -1021,9 +1047,35 @@ class MainWindow(QMainWindow):
             except Exception:
                 store = None
             dlg = UpdateDialog(self, release, store)
+            try:
+                dlg.installer_launched.connect(
+                    lambda path, d=dlg: self._on_installer_launched(d, path)
+                )
+            except Exception:
+                pass
             dlg.exec()
         except Exception:
             traceback.print_exc()
+
+    def _on_installer_launched(self, dialog, _path: str = "") -> None:
+        """Закрыть DeckDeck перед работой установщика, чтобы старая версия не осталась висеть."""
+        try:
+            dialog.reject()
+        except Exception:
+            pass
+
+        def finish() -> None:
+            if self._closing:
+                return
+            try:
+                self.close()
+            except Exception:
+                traceback.print_exc()
+            app = QApplication.instance()
+            if app is not None:
+                app.quit()
+
+        QTimer.singleShot(0, finish)
 
     def _on_version_clicked(self) -> None:
         """Клик по версии в футере: открыть найденное обновление или проверить вручную."""
@@ -2448,7 +2500,31 @@ class MainWindow(QMainWindow):
         self._disconnect(reason)
 
     # ================================================================== статус Deck
-    def refresh_status(self, manual: bool = False) -> None:
+    def _start_status_polling(self) -> None:
+        """Фоновый опрос статуса Deck, чтобы батарея в шапке обновлялась на любой вкладке."""
+        if self._status_poll_timer is not None:
+            return
+        timer = QTimer(self)
+        timer.setInterval(STATUS_POLL_INTERVAL_MS)
+        timer.timeout.connect(self._poll_status)
+        timer.start()
+        self._status_poll_timer = timer
+
+    def _poll_status(self) -> None:
+        """Тик таймера статуса: опросить Deck, если есть связь и не идёт другой опрос."""
+        ready = should_poll_status(
+            bool(self.connected and self.ssh is not None and self.ops is not None),
+            bool(self._status_busy),
+            bool(self._closing),
+            bool(self._reconnecting),
+            self._last_status_ts,
+            time.monotonic(),
+        )
+        if not ready:
+            return
+        self.refresh_status(manual=False, periodic=True)
+
+    def refresh_status(self, manual: bool = False, *, periodic: bool = False) -> None:
         if not self.connected or self.ssh is None or self.ops is None:
             if manual:
                 self.require_connection()
@@ -2472,8 +2548,8 @@ class MainWindow(QMainWindow):
             "status",
             work,
             on_ok=lambda res, m=manual: self._on_status_loaded(res, m),
-            on_err=lambda msg, m=manual: self._on_status_error(msg, m),
-            auto_reconnect=True,
+            on_err=lambda msg, m=manual, q=bool(periodic): self._on_status_error(msg, m, quiet=q),
+            auto_reconnect=not periodic,
         )
 
     def _on_status_loaded(self, res, manual: bool) -> None:
@@ -2493,9 +2569,11 @@ class MainWindow(QMainWindow):
         if manual:
             self._set_status("Статус Deck обновлён.", "ok")
 
-    def _on_status_error(self, message: str, manual: bool) -> None:
+    def _on_status_error(self, message: str, manual: bool, quiet: bool = False) -> None:
         self._status_busy = False
         self.device_page.update_buttons()
+        if quiet and not manual:
+            return
         self._set_status("Не удалось получить статус Deck", "error")
         if manual:
             self.msg_error("Статус Deck", f"Не удалось получить статус Steam Deck.\n\n{message}")
@@ -2628,6 +2706,11 @@ class MainWindow(QMainWindow):
         if not self._closing:
             self._closing = True
             try:
+                if self._status_poll_timer is not None:
+                    self._status_poll_timer.stop()
+            except Exception:
+                pass
+            try:
                 elapsed = max(0.0, min(7 * 86400.0, time.time() - float(getattr(self, "_started_at", time.time()))))
                 if elapsed > 0:
                     self._usage_store.add_time(elapsed)
@@ -2698,6 +2781,23 @@ def restart_application(window: Optional[QWidget] = None) -> bool:
     return True
 
 
+def startup_maintenance() -> None:
+    """Очистить временные файлы обновлений и старые распаковки PyInstaller ``_MEI*``."""
+    try:
+        from .. import updater as updater_mod
+    except Exception:
+        return
+    try:
+        updater_mod.cleanup_updates_dir()
+    except Exception:
+        traceback.print_exc()
+    try:
+        current = getattr(sys, "_MEIPASS", "") or ""
+        updater_mod.cleanup_stale_mei(current=current)
+    except Exception:
+        traceback.print_exc()
+
+
 def main() -> None:
     init_language()
     QApplication.setHighDpiScaleFactorRoundingPolicy(
@@ -2709,6 +2809,7 @@ def main() -> None:
     app.setOrganizationName("DeckDeck")
     install_qt_hooks()
     apply_theme(app)
+    startup_maintenance()
 
     try:
         UsageStore().record_launch()

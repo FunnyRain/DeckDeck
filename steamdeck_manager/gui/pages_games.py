@@ -30,6 +30,7 @@ from steamdeck_manager.core import (
     SettingsStore,
     SteamGame,
     SteamGridDBError,
+    fetch_shortcut_stats,
     get_proton_mapping,
     launch_game,
     list_games,
@@ -170,6 +171,8 @@ class GamesPage(QWidget):
         self._proton_error = False
         self._proton_loading = False
         self._proton_seq = 0
+        # --- размеры и дата обновления ярлыков Non-Steam (SSH find/awk)
+        self._stats_seq = 0
         # --- обложки (Steam CDN + локальный арт Non-Steam через SFTP + авто SteamGridDB)
         self._cover_pixmaps: dict[str, QPixmap] = {}
         self._local_cover_requested: set[str] = set()
@@ -803,6 +806,7 @@ class GamesPage(QWidget):
         self._covers_shutdown = True
         self._env_seq += 1
         self._proton_seq += 1
+        self._stats_seq += 1
         try:
             self._covers.ready.disconnect(self._on_cover_ready)
         except Exception:
@@ -834,6 +838,7 @@ class GamesPage(QWidget):
         """Сбросить кэш носителей, библиотек и Proton (подключение/отключение)."""
         self._env_seq += 1
         self._proton_seq += 1
+        self._stats_seq += 1
         self._devices = []
         self._devices_loaded = False
         self._libraries = None
@@ -964,9 +969,51 @@ class GamesPage(QWidget):
         self.loading_label.setText(self._updated_text)
         self._apply_filter()
         self._request_covers()
+        self._load_shortcut_stats()
         visible = self._filtered_games()
         self.install_view.on_installed_changed()
         self.host.set_status(f"Игры Steam: загружено {len(self._all_games)}, показано {len(visible)}", "ok")
+
+    def _load_shortcut_stats(self) -> None:
+        """Догрузить размер и дату обновления для ярлыков Non-Steam (в фоне)."""
+        if self._covers_shutdown or not getattr(self.host, "connected", False):
+            return
+        targets = [g for g in self._all_games if getattr(g, "is_non_steam", False) and not g.is_tool]
+        if not targets:
+            return
+        self._stats_seq += 1
+        seq = self._stats_seq
+        try:
+            self.host.run_remote(
+                "games-shortcut-stats",
+                lambda ssh, ops: fetch_shortcut_stats(ssh, targets),
+                on_ok=lambda stats, s=seq: self._on_shortcut_stats(s, stats),
+                on_err=lambda *_args, s=seq: None,
+                auto_reconnect=False,
+            )
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _on_shortcut_stats(self, seq: int, stats) -> None:
+        if self._covers_shutdown or seq != self._stats_seq or not getattr(self.host, "connected", False):
+            return
+        if not stats:
+            return
+        changed = False
+        for game in self._all_games:
+            entry = (stats or {}).get(game.appid)
+            if not entry:
+                continue
+            try:
+                size, updated = int(entry[0]), int(entry[1])
+            except (TypeError, ValueError, IndexError):
+                continue
+            if game.size_bytes != size or game.last_updated != updated:
+                game.size_bytes = size
+                game.last_updated = updated
+                changed = True
+        if changed:
+            self._apply_filter()
 
     def _on_games_err(self, message: str) -> None:
         self._loading = False

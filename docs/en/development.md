@@ -17,7 +17,7 @@ Everything you need to work on DeckDeck: the stack, project structure, tests, bu
 | Statistics and website | Cloudflare Worker + D1 (`stats/worker/`), static GitHub Pages (`docs/`) |
 | exe build | PyInstaller (onefile, windowed) |
 | Installer | Inno Setup 6 (`installer/DeckDeck.iss`) |
-| Tests | `unittest` (standard library), 1344 tests without network (1 skipped) |
+| Tests | `unittest` (standard library), 1381 tests without network (1 skipped) |
 | CI/CD | GitHub Actions (`.github/workflows/ci.yml`, `release.yml`) |
 
 ---
@@ -65,7 +65,7 @@ steamdeck_manager/
                                 localization, statistics, restart, updater, wizard, web server
     core/                       core (no network in tests)
     gui/                        PySide6 UI (12 pages)
-    tests/                      1344 unittest tests + fakes.py
+    tests/                      1381 unittest tests + fakes.py
 ```
 
 ### Core: steamdeck_manager/core/
@@ -91,7 +91,7 @@ steamdeck_manager/
 | `saves.py` | Finding save candidates, zip backups with `manifest.json`, restore, and backup list |
 | `storage.py` | Removable drives (microSD/USB), Steam libraries, game transfer plan and execution |
 | `proton.py` | Proton list, `CompatToolMapping`, latest GE-Proton from GitHub, SHA-512, install/remove |
-| `fps.py` | FPS meter (`stats.pipe`), session history `fps_history.json`, Deck Verified and ShareDeck reports, 12 h cache |
+| `fps.py` | FPS meter (`stats.pipe`), session history `fps_history.json`, Deck Verified, ShareDeck, SteamDeckHQ and SteamFPS reports (aggregation + matching Non-Steam shortcuts to Steam), 12 h cache |
 | `community_presets.py` | Building settings presets from community reports (ShareDeck, Deck Verified) |
 | `game_settings.py` | Reading/parsing `GameUserSettings.ini`, UE presets, change preview, `.deckdeck.bak` backup, revert |
 | `monitor.py` | Monitoring: CPU, GPU, temperatures, RAM, fan, battery, Wi-Fi, network |
@@ -107,7 +107,7 @@ steamdeck_manager/
 | `i18n.py` | RU/EN localization: `tr()`, loading `assets/locales/en.json` (`exact`/`patterns`), `init_language()`, debug output for untranslated strings with `DECK_I18N_DEBUG=1` |
 | `stats.py` | Anonymous statistics (`POST /hit`, at most once a day UTC), local usage statistics (`usage_stats.json`), `anonymous_stats` setting |
 | `restart.py` | Restarting the app after a language change |
-| `updater.py` | Latest GitHub release check (6-hour throttle, `update_last_check`), installer download to `%TEMP%\DeckDeck\updates\`, SHA-256 check against `SHA256SUMS.txt` |
+| `updater.py` | Latest GitHub release check (30-minute throttle, `update_last_check`; `raise_errors=True` for manual checks), installer download to `%TEMP%\DeckDeck\updates\`, SHA-256 check against `SHA256SUMS.txt`, cleanup of old installers (`cleanup_updates_dir`) and unpacked `_MEI*` copies (`cleanup_stale_mei`) |
 | `wizard_utils.py` | Pure logic of the first-run wizard (field validation, summary, `onboarding_done`) |
 | `webui.py` | Built-in web server on the standard library: PIN, cookie, CSRF, files in `/home/deck`, MJPEG screen, commands, power; default port 8765 |
 
@@ -126,7 +126,7 @@ steamdeck_manager/
 
 ### Tests: steamdeck_manager/tests/
 
-1344 unit tests (1 skipped; `test_core.py`, `test_mods.py`, `test_fps.py`, `test_community_presets.py`, `test_game_settings.py`, `test_health.py`, `test_saves.py`, `test_storage.py`, `test_proton.py`, `test_thunderstore.py`, `test_i18n.py`, `test_stats.py`, `test_updater.py`, `test_wizard.py`, `test_webui.py`, `test_visibility_ui.py`, `test_visibility_classic.py`, etc.) and `fakes.py` with fake SSH/Deck objects. **Tests do not use the network and do not connect to a real Steam Deck.**
+1381 unit tests (1 skipped; `test_core.py`, `test_mods.py`, `test_fps.py`, `test_community_presets.py`, `test_game_settings.py`, `test_health.py`, `test_saves.py`, `test_storage.py`, `test_proton.py`, `test_thunderstore.py`, `test_i18n.py`, `test_stats.py`, `test_updater.py`, `test_wizard.py`, `test_webui.py`, `test_visibility_ui.py`, `test_visibility_classic.py`, etc.) and `fakes.py` with fake SSH/Deck objects. **Tests do not use the network and do not connect to a real Steam Deck.**
 
 ```powershell
 $env:PYTHONIOENCODING = "utf-8"
@@ -197,8 +197,8 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed ^
 The installer is built **after** the exe:
 
 1. Install [Inno Setup 6](https://jrsoftware.org/isinfo.php) (in CI it is installed via `choco install innosetup -y`, locally via `winget install JRSoftware.InnoSetup`) and make sure `dist\SteamDeckManager.exe` has already been built.
-2. Run `build_installer.bat` (you can pass a version as an argument: `build_installer.bat 4.4.3`; without an argument the version is taken from `#define MyAppVersion` in `installer\DeckDeck.iss`). Manually: `ISCC.exe /DMyAppVersion=4.4.3 installer\DeckDeck.iss`.
-3. The result is **`dist\DeckDeck-Setup-<version>.exe`** (for 4.4.3 — `dist\DeckDeck-Setup-4.4.3.exe`). The installer bundles `dist\SteamDeckManager.exe` and `LICENSE`, creates a Start menu shortcut and (optionally) a desktop shortcut, installs for the current user by default (`PrivilegesRequired=lowest`) with an option to install for all users, and uninstalls cleanly via "Settings → Apps".
+2. Run `build_installer.bat` (you can pass a version as an argument: `build_installer.bat 4.4.4`; without an argument the version is taken from `#define MyAppVersion` in `installer\DeckDeck.iss`). Manually: `ISCC.exe /DMyAppVersion=4.4.4 installer\DeckDeck.iss`.
+3. The result is **`dist\DeckDeck-Setup-<version>.exe`** (for 4.4.4 — `dist\DeckDeck-Setup-4.4.4.exe`). The installer bundles `dist\SteamDeckManager.exe` and `LICENSE`, creates a Start menu shortcut and (optionally) a desktop shortcut, installs for the current user by default (`PrivilegesRequired=lowest`) with an option to install for all users, and uninstalls cleanly via "Settings → Apps".
 
 The installer script is `installer\DeckDeck.iss` (branding — `installer\branding\`, generator — `installer\make_branding.py`).
 

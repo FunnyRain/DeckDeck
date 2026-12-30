@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -348,6 +349,23 @@ class DownloadUpdateTests(unittest.TestCase):
         # Обращения: сначала SHA256SUMS.txt, затем установщик.
         self.assertEqual([r[0] for r in opener.requests], [CHECKSUMS_URL, INSTALLER_URL])
 
+    def test_download_prunes_old_installers_and_parts(self) -> None:
+        dest = os.path.join(self.tmp, "updates")
+        os.makedirs(dest, exist_ok=True)
+        old = os.path.join(dest, "DeckDeck-Setup-4.4.2.exe")
+        old_part = os.path.join(dest, "DeckDeck-Setup-4.4.1.exe.part")
+        other = os.path.join(dest, "notes.txt")
+        for path, data in ((old, b"old"), (old_part, b"part"), (other, b"keep")):
+            with open(path, "wb") as fh:
+                fh.write(data)
+        opener, _ = self._opener("")
+        path = updater.download_update(self._release(checksums_url=None), dest_dir=dest, opener=opener)
+        self.assertEqual(path, os.path.join(dest, INSTALLER_NAME))
+        self.assertFalse(os.path.exists(old))
+        self.assertFalse(os.path.exists(old_part))
+        self.assertTrue(os.path.exists(other))
+        self.assertEqual(sorted(os.listdir(dest)), sorted([INSTALLER_NAME, "notes.txt"]))
+
     def test_download_checksum_mismatch_removes_file(self) -> None:
         opener, _ = self._opener(f"{'0' * 64}  {INSTALLER_NAME}\n")
         dest = os.path.join(self.tmp, "updates")
@@ -529,6 +547,99 @@ class LaunchInstallerTests(unittest.TestCase):
             self.assertFalse(updater.launch_installer(os.path.join(tmp, "missing.exe")))
             with mock.patch.object(updater.subprocess, "Popen", side_effect=OSError("denied")):
                 self.assertFalse(updater.launch_installer(exe))
+
+
+class CleanupTests(unittest.TestCase):
+    def test_cleanup_updates_dir_removes_only_installers_and_parts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = os.path.join(tmp, "updates")
+            os.makedirs(dest)
+            names = [
+                "DeckDeck-Setup-4.4.2.exe",
+                "DeckDeck-Setup-4.4.3.exe",
+                "DeckDeck-Setup-4.5.0.exe.part",
+                "notes.txt",
+            ]
+            for name in names:
+                with open(os.path.join(dest, name), "wb") as fh:
+                    fh.write(b"x")
+            removed = updater.cleanup_updates_dir(
+                dest, keep=("DeckDeck-Setup-4.4.3.exe",)
+            )
+            self.assertEqual(len(removed), 2)
+            self.assertEqual(
+                sorted(os.listdir(dest)), ["DeckDeck-Setup-4.4.3.exe", "notes.txt"]
+            )
+            self.assertEqual(updater.cleanup_updates_dir(os.path.join(tmp, "nope")), [])
+
+    def test_cleanup_updates_dir_removes_empty_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = os.path.join(tmp, "updates")
+            os.makedirs(dest)
+            with open(os.path.join(dest, "DeckDeck-Setup-4.4.1.exe"), "wb") as fh:
+                fh.write(b"x")
+            removed = updater.cleanup_updates_dir(dest)
+            self.assertEqual(len(removed), 1)
+            self.assertFalse(os.path.exists(dest))
+
+    def test_cleanup_updates_dir_ignores_remove_errors(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            old = os.path.join(tmp, "DeckDeck-Setup-4.4.1.exe")
+            with open(old, "wb") as fh:
+                fh.write(b"x")
+            with mock.patch.object(updater.os, "remove", side_effect=PermissionError("locked")):
+                self.assertEqual(updater.cleanup_updates_dir(tmp), [])
+            self.assertTrue(os.path.isfile(old))
+
+    def _make_mei(self, root: str, name: str, *, markers: bool, old: bool, now: float) -> str:
+        path = os.path.join(root, name)
+        os.makedirs(path)
+        if markers:
+            os.makedirs(os.path.join(path, "assets"))
+            for fn in ("icon.ico", "icon.png"):
+                with open(os.path.join(path, "assets", fn), "wb") as fh:
+                    fh.write(b"x")
+            os.makedirs(os.path.join(path, "paramiko-5.1.0.dist-info"))
+            with open(os.path.join(path, "python311.dll"), "wb") as fh:
+                fh.write(b"x")
+        else:
+            os.makedirs(os.path.join(path, "PySide6"))
+        stamp = now - 7200 if old else now
+        os.utime(path, (stamp, stamp))
+        return path
+
+    def test_cleanup_stale_mei(self) -> None:
+        now = time.time()
+        with tempfile.TemporaryDirectory() as tmp:
+            old = self._make_mei(tmp, "_MEIold_deck", markers=True, old=True, now=now)
+            current = self._make_mei(tmp, "_MEIcurrent", markers=True, old=True, now=now)
+            fresh = self._make_mei(tmp, "_MEIfresh", markers=True, old=False, now=now)
+            other = self._make_mei(tmp, "_MEIother", markers=False, old=True, now=now)
+            plain_file = os.path.join(tmp, "_MEIfile")
+            with open(plain_file, "wb") as fh:
+                fh.write(b"x")
+            os.utime(plain_file, (now - 7200, now - 7200))
+            removed = updater.cleanup_stale_mei(
+                tmp, current=current, min_age_sec=3600, now=now
+            )
+            self.assertEqual(removed, [old])
+            self.assertFalse(os.path.exists(old))
+            self.assertTrue(os.path.isdir(current))
+            self.assertTrue(os.path.isdir(fresh))
+            self.assertTrue(os.path.isdir(other))
+            self.assertTrue(os.path.isfile(plain_file))
+            self.assertEqual(updater.cleanup_stale_mei(os.path.join(tmp, "nope")), [])
+
+    def test_is_installed_copy(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = os.path.join(tmp, "SteamDeckManager.exe")
+            with open(exe, "wb") as fh:
+                fh.write(b"MZ")
+            self.assertFalse(updater.is_installed_copy(exe))
+            with open(os.path.join(tmp, "unins000.exe"), "wb") as fh:
+                fh.write(b"MZ")
+            self.assertTrue(updater.is_installed_copy(exe))
+            self.assertFalse(updater.is_installed_copy(os.path.join(tmp, "missing", "x.exe")))
 
 
 class NotesAndFormattingTests(unittest.TestCase):

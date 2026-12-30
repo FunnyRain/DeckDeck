@@ -42,7 +42,7 @@ DeckDeck executables **are not digitally signed**, so on first launch SmartScree
 <details>
 <summary><b>5. Do I need Python on Windows?</b></summary>
 
-- For the **installer** `DeckDeck-Setup-4.4.3.exe` and the **portable** `SteamDeckManager.exe` — **no**, Python is not required.
+- For the **installer** `DeckDeck-Setup-4.4.4.exe` and the **portable** `SteamDeckManager.exe` — **no**, Python is not required.
 - Python 3.11+ is only needed to run from source (`python run.py`) and to build. Details — in [installation](installation.md).
 
 </details>
@@ -209,7 +209,7 @@ Click the **EN** button in the window footer (globe icon) — DeckDeck saves `la
 <details>
 <summary><b>22. How does DeckDeck update itself?</b></summary>
 
-- **Auto-update:** at startup and then about every 30 minutes while the app is open, DeckDeck checks the latest GitHub release (no more than once every 30 minutes; `update_last_check` key in `settings.json`; silently when offline). You can check manually by clicking the version **"DeckDeck X.Y.Z"** in the footer: if an update exists, its window opens right away; otherwise the status shows "You are using the latest DeckDeck version". If a new version is available, an **"Update X.Y.Z"** button appears in the footer: the window shows the versions, date, and changelog. "Download and Install" downloads `DeckDeck-Setup-<version>.exe` to `%TEMP%\DeckDeck\updates\`, verifies **SHA-256** against `SHA256SUMS.txt` from the release, and runs the installer; on failure the file is deleted.
+- **Auto-update:** at startup and then about every 30 minutes while the app is open, DeckDeck checks the latest GitHub release (no more than once every 30 minutes; `update_last_check` key in `settings.json`; silently when offline). You can check manually by clicking the version **"DeckDeck X.Y.Z"** in the footer: if an update exists, its window opens right away; otherwise the status shows "You are using the latest DeckDeck version". If a new version is available, an **"Update X.Y.Z"** button appears in the footer: the window shows the versions, date, and changelog. "Download and Install" downloads `DeckDeck-Setup-<version>.exe` to `%TEMP%\DeckDeck\updates\`, verifies **SHA-256** against `SHA256SUMS.txt` from the release, and runs the installer; on failure the file is deleted. After the installer starts, DeckDeck closes itself, and on the next launch it removes the old installer from `%TEMP%\DeckDeck\updates\` and unpacked copies of previous versions (`_MEI*`) from `%TEMP%`.
 - **Manually:** download the new release from the [Releases](https://github.com/FunnyRain/DeckDeck/releases/latest) page — the `DeckDeck-Setup-<version>.exe` installer runs over the old version, and the portable `SteamDeckManager.exe` is replaced with the new file. Profiles, settings, FPS history, local statistics, and backups are preserved.
 
 </details>

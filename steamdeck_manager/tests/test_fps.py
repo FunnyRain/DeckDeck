@@ -1802,8 +1802,28 @@ def _sd_card(
     )
 
 
+def _sd_tabs(appid: str = "271590") -> str:
+    """Вкладки фильтра ShareDeck с app_id — есть только у страницы конкретной игры."""
+    return (
+        f'<nav><a href="/reports?app_id={appid}">All</a>'
+        f'<a href="/reports?app_id={appid}&amp;average_framerate=60">60fps</a></nav>\n'
+    )
+
+
+def _sd_page(appid: str = "271590", *cards: str) -> str:
+    return (
+        "<html><body><div class=\"container\">"
+        + _sd_tabs(appid)
+        + "<turbo-frame id=\"reports\"><section>\n"
+        + "".join(cards)
+        + "</section></turbo-frame></div></body></html>"
+    )
+
+
 SHAREDECK_HTML = (
-    "<html><body><div class=\"container\"><turbo-frame id=\"reports\"><section>\n"
+    "<html><body><div class=\"container\">"
+    + _sd_tabs("271590")
+    + "<turbo-frame id=\"reports\"><section>\n"
     + _sd_card(
         255,
         badge="LCD",
@@ -2029,7 +2049,7 @@ class TestShareDeckReports(unittest.TestCase):
         self.assertEqual(cached, reports)
 
         # force=True → сеть, кэш обновляется
-        new_html = _sd_card(777, badge="OLED", preset="low", average="30fps")
+        new_html = _sd_page("271590", _sd_card(777, badge="OLED", preset="low", average="30fps"))
         with _Web(lambda req, timeout: new_html) as web2:
             forced = sharedeck_reports("271590", cache_dir=self.cache, force=True)
         self.assertEqual(len(web2.requests), 1)
@@ -2039,7 +2059,7 @@ class TestShareDeckReports(unittest.TestCase):
             self.assertEqual([r.report_id for r in sharedeck_reports("271590", cache_dir=self.cache)], [777])
 
     def test_empty_html_cached_as_empty_list(self) -> None:
-        with _Web(lambda req, timeout: "<html>no reports</html>"):
+        with _Web(lambda req, timeout: _sd_page("271590")):
             self.assertEqual(sharedeck_reports("271590", cache_dir=self.cache), [])
         self.assertTrue(os.path.isfile(os.path.join(self.cache, "sharedeck_271590.json")))
         with open(os.path.join(self.cache, "sharedeck_271590.json"), "r", encoding="utf-8") as fh:
@@ -2062,7 +2082,7 @@ class TestShareDeckReports(unittest.TestCase):
 
         # устаревший кэш → сеть и обновление
         make_stale()
-        html2 = _sd_card(888, badge="LCD", preset="medium", average="45fps")
+        html2 = _sd_page("271590", _sd_card(888, badge="LCD", preset="medium", average="45fps"))
         with _Web(lambda req, timeout: html2) as web:
             refreshed = sharedeck_reports("271590", cache_dir=self.cache)
         self.assertEqual(len(web.requests), 1)
@@ -2326,6 +2346,364 @@ class TestCommunityReports(unittest.TestCase):
         self.assertEqual(game4.source, "deckverified")
         self.assertEqual(game4.reports, [])
         self.assertEqual(len(web4.requests), 2)
+
+
+class TestShareDeckScopeAndShortcuts(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.dir = self._tmp.name
+        self.cache = os.path.join(self.dir, "cache")
+
+    def test_scope_helper(self) -> None:
+        matches = fps_module.sharedeck_html_matches_appid
+        self.assertTrue(matches(SHAREDECK_HTML, "271590"))
+        self.assertTrue(matches(_sd_page("570"), "570"))
+        self.assertFalse(matches(SHAREDECK_HTML, "440"))
+        self.assertFalse(matches(SHAREDECK_HTML, "27159"))
+        self.assertFalse(matches(SHAREDECK_HTML.replace("271590", "2715900"), "271590"))
+        self.assertFalse(matches("<html>no reports</html>", "271590"))
+        self.assertFalse(matches("", "271590"))
+        self.assertFalse(matches(None, "271590"))
+        self.assertFalse(matches(SHAREDECK_HTML, "abc"))
+
+    def test_global_fallback_not_shown_and_not_cached(self) -> None:
+        global_html = (
+            "<html><body>" + "".join(_sd_card(i) for i in range(100, 125)) + "</body></html>"
+        )
+        self.assertFalse(fps_module.sharedeck_html_matches_appid(global_html, "271590"))
+        # глобальная лента в ответ на страницу игры не превращается в «отчёты игры»
+        with _Web(lambda req, timeout: global_html) as web:
+            self.assertEqual(sharedeck_reports("271590", cache_dir=self.cache), [])
+        self.assertEqual(len(web.requests), 1)
+        self.assertFalse(os.path.exists(os.path.join(self.cache, "sharedeck_271590.json")))
+        # ярлык Non-Steam вообще не ходит в сеть, даже если ShareDeck отдал бы ленту
+        with _Web(lambda req, timeout: global_html) as web2:
+            reports = sharedeck_reports("3322524024", cache_dir=self.cache)
+        self.assertEqual(reports, [])
+        self.assertEqual(web2.requests, [])
+        self.assertFalse(os.path.exists(os.path.join(self.cache, "sharedeck_3322524024.json")))
+
+    def test_cross_app_page_rejected(self) -> None:
+        html = _sd_page("440", _sd_card(255))
+        with _Web(lambda req, timeout: html):
+            self.assertEqual(sharedeck_reports("271590", cache_dir=self.cache), [])
+        self.assertFalse(os.path.exists(os.path.join(self.cache, "sharedeck_271590.json")))
+
+    def test_shortcut_appids_no_network_and_ignore_poisoned_cache(self) -> None:
+        os.makedirs(self.cache, exist_ok=True)
+        poisoned = {
+            "appid": "3322524024",
+            "fetched_at": time.time(),
+            "reports": [
+                {"report_id": 1171, "title": "x", "url": "u", "source": "sharedeck"}
+            ],
+        }
+        with open(os.path.join(self.cache, "sharedeck_3322524024.json"), "w", encoding="utf-8") as fh:
+            json.dump(poisoned, fh)
+        with _Web() as web:
+            for app in ("3322524024", "2147483648", "4294967295"):
+                with self.subTest(app=app):
+                    self.assertEqual(sharedeck_reports(app, cache_dir=self.cache, force=True), [])
+                    dv = deck_verified_reports(app, cache_dir=self.cache, force=True)
+                    self.assertEqual(dv.reports, [])
+                    full = community_reports(app, cache_dir=self.cache, force=True)
+                    self.assertEqual(full.reports, [])
+                    self.assertEqual(full.source, "deckverified")
+            self.assertEqual(web.requests, [])
+
+    def test_legacy_cache_without_schema_ignored(self) -> None:
+        os.makedirs(self.cache, exist_ok=True)
+        path = os.path.join(self.cache, "sharedeck_271590.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(
+                {
+                    "appid": "271590",
+                    "fetched_at": time.time(),
+                    "reports": [
+                        {"report_id": 1171, "title": "x", "url": "u", "source": "sharedeck"}
+                    ],
+                },
+                fh,
+            )
+        with _Web(lambda req, timeout: SHAREDECK_HTML) as web:
+            reports = sharedeck_reports("271590", cache_dir=self.cache)
+        self.assertEqual(len(web.requests), 1)
+        self.assertEqual([r.report_id for r in reports], [255, 1495])
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        self.assertEqual(data["schema"], fps_module._SHAREDECK_CACHE_SCHEMA)
+
+    def test_unscoped_response_keeps_valid_scoped_cache(self) -> None:
+        with _Web(lambda req, timeout: SHAREDECK_HTML):
+            first = sharedeck_reports("271590", cache_dir=self.cache)
+        self.assertEqual(len(first), 2)
+        with _Web(lambda req, timeout: "<html>global</html>"):
+            second = sharedeck_reports("271590", cache_dir=self.cache, force=True)
+        self.assertEqual([r.report_id for r in second], [255, 1495])
+        with open(os.path.join(self.cache, "sharedeck_271590.json"), encoding="utf-8") as fh:
+            self.assertEqual(len(json.load(fh)["reports"]), 2)
+
+
+class TestExtraFpsSources(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.dir = self._tmp.name
+        self.cache = os.path.join(self.dir, "cache")
+
+    def _sdhq_item(self, appid="2582320", **setting_overrides):
+        setting = {
+            "device": "Steam Deck",
+            "fps_cap": "N/A",
+            "fps_refresh_rate": 90,
+            "scaling_filter": "Linear",
+            "gpu_clock_frequency": "Disabled",
+            "tdp_limit": "No",
+            "proton_version": "No Forced Compatibility",
+            "game_settings": "<p>No changes needed!</p>",
+            "projected_battery_usage_and_temperature": {
+                "wattage": "18W - 24W",
+                "temperatures": "75C - 81C",
+                "gameplay_time": "~2.5 Hours",
+            },
+        }
+        setting.update(setting_overrides)
+        return {
+            "id": 12345,
+            "link": "https://steamdeckhq.com/game-reviews/steam-deck/mixtape/",
+            "title": {"rendered": "Mixtape"},
+            "excerpt": {"rendered": "<p>Great game &amp; sound.</p>"},
+            "date": "2026-01-01T00:00:00",
+            "modified": "2026-01-02T00:00:00",
+            "acf": {
+                "steam_app_id": int(appid),
+                "sdhq_rating": 4,
+                "steamos_settings": [{"steamos_setting": setting}],
+                "sdhq_rating_categories": {"performance": 3, "visuals": 4},
+            },
+        }
+
+    def test_sdhq_parse_mixtape_like_review(self) -> None:
+        reports = fps_module._parse_sdhq_item(self._sdhq_item(), "2582320")
+        self.assertEqual(len(reports), 1)
+        rep = reports[0]
+        self.assertEqual(rep.source, "steamdeckhq")
+        self.assertEqual(rep.target_fps, "90 Hz")
+        self.assertEqual(rep.graphics_settings, "Изменения не нужны")
+        self.assertEqual(rep.display_settings, "Экран: 90 Гц · Масштаб: Linear")
+        self.assertEqual(rep.performance_rating, "4/5")
+        self.assertEqual(rep.summary, "")
+        self.assertEqual(rep.proton, "")
+        self.assertEqual(rep.tdp_limit, "")
+        self.assertIn("~2.5 Hours", rep.battery_life)
+        self.assertIn("Great game & sound.", rep.notes)
+        self.assertIn("Оценки SDHQ", rep.notes)
+        self.assertTrue(rep.url.endswith("/mixtape/"))
+        self.assertGreater(rep.report_id, 0)
+
+    def test_sdhq_parse_numeric_fps_cap_and_settings(self) -> None:
+        item = self._sdhq_item(
+            "1222680",
+            fps_cap="30",
+            fps_refresh_rate=60,
+            tdp_limit="8",
+            gpu_clock_frequency="1200",
+            proton_version="GE-Proton 9-20",
+            game_settings="<p>Resolution: 1152x720</p><p>Quality: Medium</p>",
+        )
+        rep = fps_module._parse_sdhq_item(item, "1222680")[0]
+        self.assertEqual(rep.target_fps, "30 FPS")
+        self.assertEqual(rep.frame_limit, "30")
+        self.assertEqual(rep.tdp_limit, "8 Вт")
+        self.assertEqual(rep.proton, "GE-Proton 9-20")
+        self.assertEqual(rep.display_settings, "Экран: 60 Гц · Масштаб: Linear · GPU: 1200")
+        self.assertEqual(rep.graphics_settings, "Resolution: 1152x720\nQuality: Medium")
+        # чужой appid / не-Steam Deck устройство пропускаются
+        self.assertEqual(fps_module._parse_sdhq_item(item, "999"), [])
+        other = self._sdhq_item("1222680", device="ROG Ally")
+        self.assertEqual(fps_module._parse_sdhq_item(other, "1222680"), [])
+
+    def test_sdhq_reports_fetch_parse_cache(self) -> None:
+        item = self._sdhq_item()
+        with _Web(lambda req, timeout: [item]) as web:
+            reports = fps_module.steamdeckhq_reports("2582320", cache_dir=self.cache)
+        self.assertEqual(len(reports), 1)
+        self.assertEqual(len(web.requests), 1)
+        url = web.requests[0]["url"]
+        self.assertIn("meta_key=steam_app_id", url)
+        self.assertIn("meta_value=2582320", url)
+        self.assertTrue(os.path.isfile(os.path.join(self.cache, "sdhq_2582320.json")))
+        with _Web():  # свежий кэш — без сети
+            cached = fps_module.steamdeckhq_reports("2582320", cache_dir=self.cache)
+        self.assertEqual([r.report_id for r in cached], [r.report_id for r in reports])
+        with _Web():
+            self.assertEqual(fps_module.steamdeckhq_reports("3322524024", cache_dir=self.cache), [])
+
+    def test_steamfps_parse_and_reports(self) -> None:
+        search = {"games": [{"slug": "hogwarts-legacy", "title": "Hogwarts Legacy", "appid": 990080}]}
+        game = {
+            "slug": "hogwarts-legacy",
+            "title": "Hogwarts Legacy",
+            "appid": 990080,
+            "steamDeck": {
+                "category": "verified",
+                "fps": None,
+                "resolution": "800p",
+                "provenance": "community",
+                "targetFps": "60+ FPS",
+                "targetReports": [
+                    {"band": "60+ FPS", "count": 3},
+                    {"band": "30–39 FPS", "count": 1},
+                ],
+            },
+        }
+
+        def handler(req, timeout):
+            if "/api/v1/search" in req.full_url:
+                return search
+            if "/api/v1/games/hogwarts-legacy" in req.full_url:
+                return game
+            raise AssertionError(req.full_url)
+
+        with _Web(handler) as web:
+            reports = fps_module.steamfps_reports(
+                "990080", title="Hogwarts Legacy", cache_dir=self.cache
+            )
+        self.assertEqual(len(reports), 1)
+        rep = reports[0]
+        self.assertEqual(rep.source, "steamfps")
+        self.assertEqual(rep.target_fps, "60+ FPS")
+        self.assertEqual(rep.url, "https://steamfps.com/games/hogwarts-legacy")
+        self.assertIn("verified", rep.summary)
+        self.assertIn("800p", rep.summary)
+        self.assertIn("60+ FPS ×3", rep.summary)
+        self.assertIn("30–39 FPS ×1", rep.summary)
+        self.assertIn("CC BY 4.0", rep.notes)
+        self.assertEqual(len(web.requests), 2)
+        self.assertTrue(os.path.isfile(os.path.join(self.cache, "steamfps_990080.json")))
+        with _Web():
+            self.assertEqual(
+                len(fps_module.steamfps_reports("990080", title="Hogwarts Legacy", cache_dir=self.cache)), 1
+            )
+
+    def test_steamfps_no_match_or_no_fps(self) -> None:
+        with _Web(lambda req, timeout: {"games": [{"slug": "other", "title": "Other", "appid": 1}]}) as web:
+            self.assertEqual(
+                fps_module.steamfps_reports("990080", title="Hogwarts Legacy", cache_dir=self.cache), []
+            )
+        self.assertEqual(len(web.requests), 1)
+        # нет цели/измерений FPS → отчёт не создаётся
+        empty = {"appid": 990080, "steamDeck": {"category": "verified", "fps": None, "targetFps": None, "targetReports": []}}
+        self.assertEqual(fps_module._parse_steamfps_game(empty, "990080", "hogwarts-legacy"), [])
+        # без названия источника не ищем
+        with _Web() as web2:
+            self.assertEqual(fps_module.steamfps_reports("990080", cache_dir=os.path.join(self.dir, "c2")), [])
+        self.assertEqual(web2.requests, [])
+
+    def test_steamfps_measured_fps_without_target(self) -> None:
+        data = {
+            "appid": 123,
+            "title": "Game",
+            "steamDeck": {"category": "playable", "fps": 45, "provenance": "measured", "targetFps": None},
+        }
+        rep = fps_module._parse_steamfps_game(data, "123", "game")[0]
+        self.assertEqual(rep.target_fps, "45 FPS")
+        self.assertIn("измерено", rep.summary)
+        self.assertIn("FPS: 45", rep.summary)
+
+    def test_resolve_steam_appid_by_name(self) -> None:
+        items = {
+            "Mixtape": {"items": [{"type": "app", "id": 2582320, "name": "Mixtape"}, {"type": "app", "id": 3046540, "name": "10 Second Mixtape"}]},
+            "Need for Speed Heat": {"items": [{"type": "app", "id": 1222680, "name": "Need for Speed™ Heat"}]},
+            "Nothing": {"items": []},
+        }
+
+        def handler(req, timeout):
+            from urllib.parse import parse_qs, urlparse
+
+            term = parse_qs(urlparse(req.full_url).query).get("term", [""])[0]
+            return items.get(term, {"items": []})
+
+        with _Web(handler):
+            self.assertEqual(fps_module.resolve_steam_appid_by_name("Mixtape"), "2582320")
+            self.assertEqual(fps_module.resolve_steam_appid_by_name("Need for Speed Heat"), "1222680")
+            self.assertEqual(fps_module.resolve_steam_appid_by_name("Nothing"), "")
+            self.assertEqual(fps_module.resolve_steam_appid_by_name(""), "")
+
+        def alias_handler(req, timeout):
+            from urllib.parse import parse_qs, urlparse
+
+            term = parse_qs(urlparse(req.full_url).query).get("term", [""])[0]
+            if term == "Need for Speed Most Wanted":
+                return {"items": [{"type": "app", "id": 1262560, "name": "Need for Speed™ Most Wanted"}]}
+            return {"items": []}
+
+        with _Web(alias_handler) as web:
+            self.assertEqual(fps_module.resolve_steam_appid_by_name("NFS Most Wanted"), "1262560")
+        self.assertEqual(len(web.requests), 2)
+        with _Web(lambda req, timeout: urllib.error.URLError("offline")):
+            self.assertEqual(fps_module.resolve_steam_appid_by_name("Mixtape"), "")
+
+    def test_community_reports_all_combines_sources(self) -> None:
+        def rep(rid, src, target="40 FPS"):
+            return DVReport(report_id=rid, title=src, url="u", device="Valve Steam Deck", target_fps=target, source=src)
+
+        dv = DVGame(appid="271590", game_name="GTA V", reports=[rep(1, "deckverified"), rep(2, "deckverified")], other_reports=4)
+        sd = [rep(10, "sharedeck"), rep(11, "sharedeck"), rep(12, "sharedeck")]
+        sdhq = [rep(20, "steamdeckhq", "60 FPS")]
+        sfps = [rep(30, "steamfps", "60+ FPS")]
+        with mock.patch.object(fps_module, "deck_verified_reports", return_value=dv), \
+                mock.patch.object(fps_module, "sharedeck_reports", return_value=sd), \
+                mock.patch.object(fps_module, "steamdeckhq_reports", return_value=sdhq), \
+                mock.patch.object(fps_module, "steamfps_reports", return_value=sfps) as m_sfps:
+            game = fps_module.community_reports_all("271590", title="GTA V", cache_dir=self.cache)
+        self.assertEqual(game.source, "mixed")
+        self.assertEqual(game.sources, ["deckverified", "sharedeck", "steamdeckhq", "steamfps"])
+        self.assertEqual([r.report_id for r in game.reports], [1, 2, 10, 11, 12, 20, 30])
+        self.assertEqual(game.other_reports, 4)
+        self.assertEqual(game.game_name, "GTA V")
+        self.assertEqual(game.appid, "271590")
+        m_sfps.assert_called_once()
+
+    def test_community_reports_all_tolerates_failures(self) -> None:
+        dv = DVGame(appid="990080", game_name="Hogwarts Legacy", reports=[])
+        sdhq = [DVReport(report_id=20, title="SDHQ", url="u", device="Valve Steam Deck", target_fps="30 FPS", source="steamdeckhq")]
+        with mock.patch.object(fps_module, "deck_verified_reports", return_value=dv), \
+                mock.patch.object(fps_module, "sharedeck_reports", side_effect=fps_module.FpsError("down")), \
+                mock.patch.object(fps_module, "steamdeckhq_reports", return_value=sdhq), \
+                mock.patch.object(fps_module, "steamfps_reports", side_effect=RuntimeError("boom")):
+            game = fps_module.community_reports_all("990080", title="Hogwarts Legacy", cache_dir=self.cache)
+        self.assertEqual(game.source, "steamdeckhq")
+        self.assertEqual(game.sources, ["steamdeckhq"])
+        self.assertEqual(len(game.reports), 1)
+
+    def test_community_reports_all_resolves_shortcut_appid_by_title(self) -> None:
+        sdhq = [DVReport(report_id=20, title="SDHQ", url="https://steamdeckhq.com/x", device="Valve Steam Deck", target_fps="90 Hz", source="steamdeckhq")]
+        with mock.patch.object(fps_module, "resolve_steam_appid_by_name", return_value="2582320") as m_res, \
+                mock.patch.object(fps_module, "deck_verified_reports", return_value=DVGame(appid="2582320")) as m_dv, \
+                mock.patch.object(fps_module, "sharedeck_reports", return_value=[]), \
+                mock.patch.object(fps_module, "steamdeckhq_reports", return_value=sdhq) as m_sdhq, \
+                mock.patch.object(fps_module, "steamfps_reports", return_value=[]):
+            game = fps_module.community_reports_all("3322524024", title="Mixtape", cache_dir=self.cache)
+        m_res.assert_called_once()
+        self.assertEqual(m_res.call_args[0][0], "Mixtape")
+        self.assertEqual(game.appid, "2582320")
+        self.assertEqual(game.sources, ["steamdeckhq"])
+        self.assertEqual(m_dv.call_args[0][0], "2582320")
+        self.assertEqual(m_sdhq.call_args[0][0], "2582320")
+        self.assertEqual(game.reports[0].source, "steamdeckhq")
+
+    def test_community_reports_all_unresolved_shortcut_empty(self) -> None:
+        with mock.patch.object(fps_module, "resolve_steam_appid_by_name", return_value=""), \
+                mock.patch.object(fps_module, "deck_verified_reports", side_effect=AssertionError("no calls")), \
+                mock.patch.object(fps_module, "sharedeck_reports", side_effect=AssertionError("no calls")), \
+                mock.patch.object(fps_module, "steamdeckhq_reports", side_effect=AssertionError("no calls")), \
+                mock.patch.object(fps_module, "steamfps_reports", side_effect=AssertionError("no calls")):
+            game = fps_module.community_reports_all("3322524024", title="Unknown Shortcut", cache_dir=self.cache)
+        self.assertEqual(game.appid, "3322524024")
+        self.assertEqual(game.reports, [])
+        self.assertEqual(game.sources, [])
 
 
 if __name__ == "__main__":

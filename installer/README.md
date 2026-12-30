@@ -48,10 +48,10 @@ dist\DeckDeck-Setup-4.3.0.exe
 
 ```powershell
 # Inno Setup напрямую (так делает CI)
-& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=4.4.3" "installer\DeckDeck.iss"
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=4.4.4" "installer\DeckDeck.iss"
 
 # Или через bat-файл
-build_installer.bat 4.4.3
+build_installer.bat 4.4.4
 ```
 
 Результат: `dist\DeckDeck-Setup-<версия>.exe`. Для отдельного каталога вывода можно добавить `/O"путь"` (каталог задаётся относительно `installer\` или абсолютным путём).

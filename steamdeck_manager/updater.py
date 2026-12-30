@@ -10,13 +10,15 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.request
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Iterable, Optional
 
 __all__ = [
     "ReleaseInfo",
@@ -31,6 +33,9 @@ __all__ = [
     "fetch_checksums",
     "download_update",
     "default_updates_dir",
+    "cleanup_updates_dir",
+    "cleanup_stale_mei",
+    "is_installed_copy",
     "should_check",
     "mark_checked",
     "launch_installer",
@@ -339,6 +344,131 @@ def default_updates_dir() -> str:
     return os.path.join(base, "DeckDeck", "updates")
 
 
+def cleanup_updates_dir(
+    dest_dir: Optional[str] = None, keep: Iterable[str] = ()
+) -> list[str]:
+    """Удалить старые скачанные установщики и ``.part`` из каталога обновлений.
+
+    ``keep`` — имена файлов, которые трогать нельзя (например, только что
+    скачанный установщик). Удаляются только обычные файлы
+    ``DeckDeck-Setup-*.exe`` и ``*.part``; пустой каталог тоже убирается.
+    Ошибки (файл занят, нет прав) игнорируются. Возвращает список удалённых путей.
+    """
+    directory = os.fspath(dest_dir) if dest_dir else default_updates_dir()
+    try:
+        keep_names = {os.path.basename(str(name)) for name in (keep or ())}
+    except Exception:
+        keep_names = set()
+    removed: list[str] = []
+    try:
+        entries = list(os.scandir(directory))
+    except OSError:
+        return removed
+    for entry in entries:
+        try:
+            if not entry.is_file(follow_symlinks=False):
+                continue
+            name = entry.name
+            if name in keep_names:
+                continue
+            if not (INSTALLER_RE.match(name) or name.lower().endswith(".part")):
+                continue
+            os.remove(entry.path)
+            removed.append(entry.path)
+        except OSError:
+            continue
+    try:
+        os.rmdir(directory)
+    except OSError:
+        pass
+    return removed
+
+
+_MEI_MARKER_NAME = "icon.ico"
+_MEI_MARKER_ASSET = "icon.png"
+
+
+def _looks_like_deckdeck_mei(directory: str) -> bool:
+    """Узнать распаковку PyInstaller именно DeckDeck (assets/icon.*, paramiko, python*.dll)."""
+    assets = os.path.join(directory, "assets")
+    if not (
+        os.path.isfile(os.path.join(assets, _MEI_MARKER_NAME))
+        and os.path.isfile(os.path.join(assets, _MEI_MARKER_ASSET))
+    ):
+        return False
+    try:
+        entries = os.listdir(directory)
+    except OSError:
+        return False
+    has_paramiko = any(
+        name.lower().startswith("paramiko-") and name.lower().endswith(".dist-info")
+        for name in entries
+    )
+    has_python = any(
+        name.lower().startswith("python") and name.lower().endswith(".dll")
+        for name in entries
+    )
+    return has_paramiko and has_python
+
+
+def cleanup_stale_mei(
+    tmp_dir: Optional[str] = None,
+    current: Optional[str] = None,
+    min_age_sec: float = 3600.0,
+    now: Optional[float] = None,
+) -> list[str]:
+    """Удалить старые распаковки PyInstaller ``_MEI*`` от прошлых версий DeckDeck.
+
+    Однофайловый exe распаковывает себя в ``%TEMP%\\_MEIxxxx`` и удаляет
+    каталог только при штатном выходе. После принудительного закрытия старой
+    версии установщиком (или падения) каталоги копятся (~110–125 МБ каждый).
+    Удаляем только каталоги с признаками DeckDeck, старше ``min_age_sec`` и не
+    совпадающие с ``current`` (текущий ``sys._MEIPASS``). Ошибки игнорируются.
+    """
+    base = os.fspath(tmp_dir) if tmp_dir else tempfile.gettempdir()
+    now_ts = time.time() if now is None else float(now)
+    current_path = os.fspath(current) if current else ""
+    current_norm = os.path.normcase(os.path.abspath(current_path)) if current_path else ""
+    removed: list[str] = []
+    try:
+        entries = list(os.scandir(base))
+    except OSError:
+        return removed
+    for entry in entries:
+        try:
+            if not entry.name.startswith("_MEI"):
+                continue
+            if not entry.is_dir(follow_symlinks=False):
+                continue
+            full = os.path.abspath(entry.path)
+            if current_norm and os.path.normcase(full) == current_norm:
+                continue
+            try:
+                mtime = float(entry.stat(follow_symlinks=False).st_mtime)
+            except OSError:
+                continue
+            if now_ts - mtime < float(min_age_sec):
+                continue
+            if not _looks_like_deckdeck_mei(full):
+                continue
+            shutil.rmtree(full, ignore_errors=True)
+            if not os.path.exists(full):
+                removed.append(full)
+        except Exception:
+            continue
+    return removed
+
+
+def is_installed_copy(executable: Optional[str] = None) -> bool:
+    """True, если exe установлен установщиком Inno Setup (рядом есть ``unins000.exe``)."""
+    exe = os.fspath(executable) if executable else sys.executable
+    try:
+        directory = os.path.dirname(os.path.abspath(exe))
+        return os.path.isfile(os.path.join(directory, "unins000.exe"))
+    except Exception:
+        return False
+
+
 def _sha256_file(path: str) -> str:
     digest = hashlib.sha256()
     with open(path, "rb") as fh:
@@ -374,6 +504,8 @@ def download_update(
     target_dir = os.fspath(dest_dir) if dest_dir else default_updates_dir()
     target_path = os.path.join(target_dir, safe_name)
     part_path = target_path + ".part"
+    # Старые установщики прошлых версий больше не нужны — не копим их в %TEMP%.
+    cleanup_updates_dir(target_dir, keep=(safe_name,))
 
     try:
         expected: Optional[str] = None

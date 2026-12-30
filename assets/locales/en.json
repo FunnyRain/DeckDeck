@@ -456,7 +456,6 @@
   "Загрузка на Deck: подготовка…": "Uploading to Deck: preparing…",
   "Загрузка описания…": "Loading description…",
   "Загрузка отменена": "Upload canceled",
-  "Загрузка отчётов сообщества (Deck Verified / ShareDeck)…": "Loading community reports (Deck Verified / ShareDeck)…",
   "Загрузка отчётов сообщества…": "Loading community reports…",
   "Загрузка превью…": "Loading preview…",
   "Загрузка прервана: получено меньше данных, чем заявлено": "Upload interrupted: less data received than declared",
@@ -1152,7 +1151,6 @@
   "Поиск уже выполняется, подождите.": "A search is already running, please wait.",
   "Поиск…": "Searching…",
   "Пока нет отчётов сообщества для этой игры (проверены Deck Verified и ShareDeck)": "No community reports yet for this game (Deck Verified and ShareDeck checked)",
-  "Пока нет отчётов сообщества для этой игры (проверены Deck Verified и ShareDeck).": "No community reports for this game yet (checked Deck Verified and ShareDeck).",
   "Показать": "Show",
   "Показать или скрыть API-ключ": "Show or hide API key",
   "Показать пароль": "Show password",
@@ -1765,7 +1763,11 @@
   "• Файлы, архивы, игры, моды и сохранения": "• Files, archives, games, mods, and saves",
   "← Синхронизация": "← Sync",
   "← Синхронизировать": "← Sync",
-  "← Скачать с Deck": "← Download from Deck"
+  "← Скачать с Deck": "← Download from Deck",
+  "Загрузка отчётов сообщества (Deck Verified, ShareDeck, SteamDeckHQ, SteamFPS)…": "Loading community reports (Deck Verified, ShareDeck, SteamDeckHQ, SteamFPS)…",
+  "Пока нет отчётов сообщества для этой игры (проверены Deck Verified, ShareDeck, SteamDeckHQ и SteamFPS).": "No community reports for this game yet (checked Deck Verified, ShareDeck, SteamDeckHQ and SteamFPS).",
+  "Это ярлык Non-Steam: не удалось сопоставить его с игрой в Steam, поэтому отчёты сообщества (Deck Verified, ShareDeck, SteamDeckHQ, SteamFPS) недоступны.": "This is a Non-Steam shortcut: it could not be matched to a Steam game, so community reports (Deck Verified, ShareDeck, SteamDeckHQ, SteamFPS) are unavailable.",
+  "Изменения не нужны": "No changes needed"
  },
  "patterns": {
   "\nЕсть обновление: v{0} (установлено v{1})": "\nUpdate available: v{0} (installed v{1})",
@@ -2808,6 +2810,11 @@
   "Скопировано: {0}": "Copied: {0}",
   "Не удалось подключиться: {0}": "Could not connect: {0}",
   "Не удалось выполнить поиск: {0}": "Search failed: {0}",
-  "Поиск не удался: {0}": "Search failed: {0}"
+  "Поиск не удался: {0}": "Search failed: {0}",
+  "Оценки SDHQ: {0}": "SDHQ scores: {0}",
+  "цели: {0}": "targets: {0}",
+  "цель: {0}": "target: {0}",
+  "Deck: {0}": "Deck: {0}",
+  "Экран: {0}": "Screen: {0}"
  }
 }

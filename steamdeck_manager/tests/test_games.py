@@ -14,15 +14,20 @@ from steamdeck_manager.core import (
     list_games,
     list_non_steam_games,
     parse_acf,
+    parse_shortcut_stats,
     parse_shortcuts_vdf,
     parse_vdf,
+    shortcut_stats_path,
     total_size,
 )
 from steamdeck_manager.core.games import (
     ACF_BEGIN,
     ACF_END,
+    SHORTCUT_STATS_MARKER,
     build_manifest_dump_command,
+    build_shortcut_stats_command,
     collect_games_from_manifests,
+    fetch_shortcut_stats,
     game_from_manifest,
     is_tool_game,
     parse_library_folders,
@@ -838,6 +843,113 @@ class TestListGamesWithNonSteam(unittest.TestCase):
         )
         games = list_games(ssh, include_non_steam=True)  # type: ignore[arg-type]
         self.assertEqual([g.name for g in games], ["Portal 2", "Team Fortress 2"])
+
+
+def _ns_game(appid: str, name: str, path: str, *, non_steam: bool = True, is_tool: bool = False) -> SteamGame:
+    return SteamGame(
+        appid=appid,
+        name=name,
+        installdir="",
+        library_path="",
+        full_path=path,
+        size_bytes=0,
+        last_updated=0,
+        last_played=0,
+        buildid="",
+        is_tool=is_tool,
+        is_non_steam=non_steam,
+    )
+
+
+class TestShortcutStats(unittest.TestCase):
+    def test_shortcut_stats_path_guards(self) -> None:
+        home = "/home/deck"
+        self.assertEqual(shortcut_stats_path("/home/deck/Games/NFS Heat/", home), "/home/deck/Games/NFS Heat")
+        self.assertEqual(shortcut_stats_path("/home/deck/MyGame", home), "/home/deck/MyGame")
+        self.assertEqual(
+            shortcut_stats_path("/run/media/mmcblk0p1/Games/Game", home), "/run/media/mmcblk0p1/Games/Game"
+        )
+        for bad in (
+            "",
+            "relative/path",
+            "/",
+            "/home",
+            "/home/deck",
+            "/home/deck/",
+            "/usr/bin/",
+            "/opt/game",
+            "/home/deck/Downloads",
+            "/home/deck/Documents",
+            "/home/deck/.local/share/game",
+            "/home/deck/.steam/steam",
+            "/home/deck/.config/x",
+            "/run/media",
+            "/run/media/",
+            "/run/media/mmcblk0p1",
+            "/home/deck/Games/Bad\tTab",
+            "/home/deck/Games/Bad\nLine",
+        ):
+            self.assertEqual(shortcut_stats_path(bad, home), "", bad)
+
+    def test_build_command_quotes_paths(self) -> None:
+        cmd = build_shortcut_stats_command(["/home/deck/Games/NFS Heat", "/run/media/a b/Game's"])
+        self.assertIn("'/home/deck/Games/NFS Heat'", cmd)
+        self.assertIn("'/run/media/a b/Game'\"'\"'s'", cmd)
+        self.assertIn('find "$__dd_p" -type f', cmd)
+        self.assertIn(SHORTCUT_STATS_MARKER, cmd)
+        self.assertEqual(build_shortcut_stats_command([]), "")
+        self.assertEqual(build_shortcut_stats_command(["", "  "]), "")
+
+    def test_parse_shortcut_stats(self) -> None:
+        out = (
+            f"{SHORTCUT_STATS_MARKER}123456\t1700000000\t/home/deck/Games/My Game\n"
+            f"{SHORTCUT_STATS_MARKER}0\t0\t/home/deck/Games/Empty\n"
+            "garbage\n"
+            f"{SHORTCUT_STATS_MARKER}bad\n"
+            f"{SHORTCUT_STATS_MARKER}-5\t10\t/x\n"
+            f"{SHORTCUT_STATS_MARKER}10\t12.9\t/ok\n"
+            f"{SHORTCUT_STATS_MARKER}10\t20\trelative\n"
+        )
+        stats = parse_shortcut_stats(out)
+        self.assertEqual(stats["/home/deck/Games/My Game"], (123456, 1700000000))
+        self.assertEqual(stats["/home/deck/Games/Empty"], (0, 0))
+        self.assertEqual(stats["/ok"], (10, 12))
+        self.assertNotIn("/x", stats)
+        self.assertEqual(parse_shortcut_stats(""), {})
+        self.assertEqual(parse_shortcut_stats(None), {})
+
+    def test_fetch_shortcut_stats_fills_only_eligible_shortcuts(self) -> None:
+        ssh = RecordingSSH(
+            [CommandResult("", f"{SHORTCUT_STATS_MARKER}100\t1700000000\t/home/deck/Games/My Game\n", "", 0)]
+        )
+        games = [
+            _ns_game("3322524024", "Mixtape", "/home/deck/Games/My Game"),
+            _ns_game("955897780", "Google Chrome", "/usr/bin/"),
+            _ns_game("2157864599", "Minecraft", "/home/deck"),
+            _ns_game("620", "Portal 2", "/home/deck/.local/share/Steam/steamapps/common/Portal 2", non_steam=False),
+            _ns_game("424242", "Tool", "/home/deck/Games/Tool", non_steam=True, is_tool=True),
+        ]
+        stats = fetch_shortcut_stats(ssh, games)
+        self.assertEqual(stats, {"3322524024": (100, 1700000000)})
+        self.assertEqual(len(ssh.commands), 1)
+        self.assertEqual(ssh.commands[0][1], 20.0)
+        cmd = ssh.commands[0][0]
+        self.assertIn("'/home/deck/Games/My Game'", cmd)
+        self.assertNotIn("/usr/bin", cmd)
+        self.assertNotIn("Tool", cmd)
+
+    def test_fetch_shortcut_stats_no_targets_or_errors(self) -> None:
+        ssh = RecordingSSH()
+        games = [_ns_game("955897780", "Chrome", "/usr/bin/"), _ns_game("2157864599", "MC", "/home/deck")]
+        self.assertEqual(fetch_shortcut_stats(ssh, games), {})
+        self.assertEqual(ssh.commands, [])
+
+        target = [_ns_game("3322524024", "Mixtape", "/home/deck/Games/Mixtape")]
+        ssh_err = RecordingSSH([DeckSSHError("timeout")])
+        self.assertEqual(fetch_shortcut_stats(ssh_err, target), {})
+
+        ssh_empty = RecordingSSH([CommandResult("", "", "", 1)])
+        self.assertEqual(fetch_shortcut_stats(ssh_empty, target), {})
 
 
 if __name__ == "__main__":

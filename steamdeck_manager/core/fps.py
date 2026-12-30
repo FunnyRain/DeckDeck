@@ -40,6 +40,7 @@ Deck Verified (сообщество, без API-ключа)
 
 from __future__ import annotations
 
+import html
 import json
 import math
 import os
@@ -49,7 +50,9 @@ import socket
 import tempfile
 import threading
 import time
+import unicodedata
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
@@ -76,8 +79,13 @@ __all__ = [
     "deck_verified_reports",
     "default_deckverified_cache_dir",
     "parse_sharedeck_html",
+    "sharedeck_html_matches_appid",
     "sharedeck_reports",
     "community_reports",
+    "steamdeckhq_reports",
+    "steamfps_reports",
+    "resolve_steam_appid_by_name",
+    "community_reports_all",
 ]
 
 #: Путь к FIFO статистики gamescope в Gaming Mode (симлинк каталога сессии).
@@ -94,6 +102,12 @@ _DV_MAX_REPORTS = 10
 _SHAREDECK_REPORTS_URL = "https://sharedeck.games/reports"
 _SHAREDECK_MAX_REPORTS = 12
 _SHAREDECK_NOTES_MAX_CHARS = 400
+#: Ссылки с app_id в HTML ShareDeck (вкладки фильтра); глобальная лента их не содержит.
+_SHAREDECK_SCOPE_RE = re.compile(r"app_id=(\d+)")
+#: Версия схемы кэша ShareDeck (старые записи могли содержать чужие отчёты).
+_SHAREDECK_CACHE_SCHEMA = 2
+#: Non-Steam ярлыки Steam получают AppID >= 2^31; их нет в Deck Verified/ShareDeck.
+_NON_STEAM_MIN_APPID = 2 ** 31
 
 _EXEC_TIMEOUT = 10.0
 _SUPPORT_TIMEOUT = 15.0
@@ -1033,7 +1047,7 @@ class DVReport:
     created_at: str = ""
     updated_at: str = ""
     is_steam_deck: bool = True
-    source: str = "deckverified"   # "deckverified" | "sharedeck"
+    source: str = "deckverified"   # "deckverified" | "sharedeck" | "steamdeckhq" | "steamfps"
 
 
 @dataclass
@@ -1044,7 +1058,9 @@ class DVGame:
     game_name: str = ""
     reports: list[DVReport] = field(default_factory=list)
     other_reports: int = 0
-    source: str = "deckverified"   # "deckverified" | "sharedeck"
+    source: str = "deckverified"   # "deckverified" | "sharedeck" | "mixed"
+    #: Источники, отчёты которых вошли в ``reports`` (порядок отображения).
+    sources: list[str] = field(default_factory=list)
 
 
 _FPS_RANGE_RE = re.compile(
@@ -1349,6 +1365,12 @@ def _normalize_appid(appid: Any) -> str:
     return text.lstrip("0") or "0"
 
 
+def _is_shortcut_appid(appid: str) -> bool:
+    """True для AppID ярлыка Non-Steam (``>= 2^31``, см. ``shortcuts.vdf``)."""
+    text = str(appid or "").strip()
+    return text.isdigit() and int(text) >= _NON_STEAM_MIN_APPID
+
+
 def _read_json_file(path: str) -> Optional[dict]:
     try:
         with open(path, "r", encoding="utf-8-sig") as fh:
@@ -1477,6 +1499,9 @@ def deck_verified_reports(
     :class:`FpsError`. 404/204/пусто → ``DVGame(appid, reports=[])``.
     """
     app = _normalize_appid(appid)
+    if _is_shortcut_appid(app):
+        # Ярлыки Non-Steam не индексируются Deck Verified — без сети и кэша.
+        return DVGame(appid=app, reports=[])
     directory = (
         os.fspath(cache_dir) if cache_dir else default_deckverified_cache_dir()
     )
@@ -1888,8 +1913,37 @@ def _report_from_cache_dict(data: Any) -> Optional[DVReport]:
     )
 
 
-def _sharedeck_from_cache(cache: Optional[dict], appid: str) -> Optional[list[DVReport]]:
+def sharedeck_html_matches_appid(html: Any, appid: str) -> bool:
+    """True, если HTML-фрагмент ShareDeck точно относится к игре ``appid``.
+
+    На неизвестный ``app_id`` ShareDeck отвечает HTTP 200 глобальной лентой
+    последних отчётов без ссылок ``app_id=<id>``. Настоящая страница игры
+    (даже пустая — «There are no reports available yet.») содержит вкладки
+    фильтра ``/reports?app_id=<id>``, поэтому требуем наличие запрошенного id.
+    """
+    if not isinstance(html, str) or not html:
+        return False
+    try:
+        app = _normalize_appid(appid)
+    except FpsError:
+        return False
+    try:
+        ids = {
+            match.group(1).lstrip("0") or "0"
+            for match in _SHAREDECK_SCOPE_RE.finditer(html)
+        }
+    except Exception:
+        return False
+    return app in ids
+
+
+def _reports_from_cache(
+    cache: Optional[dict], appid: str, schema: int
+) -> Optional[list[DVReport]]:
+    """Прочитать кэш списка отчётов источника (``schema`` защищает от старых форматов)."""
     if not isinstance(cache, dict) or "reports" not in cache:
+        return None
+    if cache.get("schema") != schema:
         return None
     cached_appid = _text_value(cache.get("appid"))
     if cached_appid and cached_appid != appid:
@@ -1903,6 +1957,24 @@ def _sharedeck_from_cache(cache: Optional[dict], appid: str) -> Optional[list[DV
         if report is not None:
             reports.append(report)
     return reports
+
+
+def _sharedeck_from_cache(cache: Optional[dict], appid: str) -> Optional[list[DVReport]]:
+    return _reports_from_cache(cache, appid, _SHAREDECK_CACHE_SCHEMA)
+
+
+def _write_reports_cache(
+    cache_path: str, appid: str, schema: int, reports: list[DVReport]
+) -> None:
+    _write_cache_best_effort(
+        cache_path,
+        {
+            "schema": schema,
+            "appid": appid,
+            "fetched_at": time.time(),
+            "reports": [_report_to_cache_dict(report) for report in reports],
+        },
+    )
 
 
 def _fetch_sharedeck_html(appid: str, timeout: float) -> str:
@@ -1951,8 +2023,12 @@ def sharedeck_reports(
     ``%LOCALAPPDATA%\\SteamDeckManager\\cache\\deckverified``), атомарная
     запись. При ошибке сети/не-200 возвращается устаревший кэш, если он есть,
     иначе :class:`FpsError`. HTML без отчётов → ``[]`` (кэшируется).
+    Неограниченный по игре ответ ShareDeck (глобальная лента без
+    ``app_id=<appid>``) и ярлыки Non-Steam → ``[]`` без записи в кэш.
     """
     app = _normalize_appid(appid)
+    if _is_shortcut_appid(app):
+        return []
     directory = (
         os.fspath(cache_dir) if cache_dir else default_deckverified_cache_dir()
     )
@@ -1964,15 +2040,19 @@ def sharedeck_reports(
 
     try:
         html = _fetch_sharedeck_html(app, timeout)
-        reports = parse_sharedeck_html(html, appid=app)
     except FpsError as exc:
         if cached is not None:
             return cached
         raise exc
+    if not sharedeck_html_matches_appid(html, app):
+        # Чужой/неотфильтрованный ответ (глобальная лента) — не показываем и не кэшируем.
+        return cached if cached is not None else []
+    reports = parse_sharedeck_html(html, appid=app)
 
     _write_cache_best_effort(
         cache_path,
         {
+            "schema": _SHAREDECK_CACHE_SCHEMA,
             "appid": app,
             "fetched_at": time.time(),
             "reports": [_report_to_cache_dict(report) for report in reports],
@@ -2022,3 +2102,531 @@ def community_reports(
             source="sharedeck",
         )
     return dv
+
+
+# ---------------------------------------------------------------------------
+# F. Дополнительные источники: SteamDeckHQ, SteamFPS и общий агрегатор
+# ---------------------------------------------------------------------------
+
+_SDHQ_API_URL = "https://steamdeckhq.com/wp-json/wp/v2/game-reviews/"
+_STEAMFPS_SEARCH_URL = "https://steamfps.com/api/v1/search"
+_STEAMFPS_GAME_URL = "https://steamfps.com/api/v1/games/{slug}"
+_STEAM_STORE_SEARCH_URL = "https://store.steampowered.com/api/storesearch/"
+_STORE_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/120.0 Safari/537.36 DeckDeck/4.4"
+)
+_SDHQ_CACHE_SCHEMA = 1
+_STEAMFPS_CACHE_SCHEMA = 1
+
+
+def _http_get_json(url: str, timeout: float, user_agent: str = _USER_AGENT) -> Any:
+    """GET JSON с ``User-Agent``; сетевые ошибки/не-200/битый JSON → :class:`FpsError`."""
+    request = urllib.request.Request(
+        url,
+        headers={"User-Agent": user_agent, "Accept": "application/json"},
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            status = getattr(response, "status", 200)
+            raw = response.read()
+    except urllib.error.HTTPError as exc:
+        raise FpsError(f"Ошибка запроса (HTTP {exc.code}): {exc.reason}") from exc
+    except FpsError:
+        raise
+    except Exception as exc:
+        raise FpsError(f"Не удалось выполнить запрос: {exc}") from exc
+    if status not in (None, 200):
+        raise FpsError(f"Ошибка запроса (HTTP {status})")
+    if isinstance(raw, (bytes, bytearray)):
+        text = bytes(raw).decode("utf-8", errors="replace")
+    else:
+        text = str(raw or "")
+    try:
+        return json.loads(text)
+    except Exception as exc:
+        raise FpsError(f"Некорректный JSON в ответе: {exc}") from exc
+
+
+def _html_fragment_to_text(raw: Any, max_chars: int = 0) -> str:
+    """HTML (описание/настройки SDHQ) → читаемый текст с переводами строк."""
+    if raw is None:
+        return ""
+    text = str(raw)
+    if not text.strip():
+        return ""
+    text = re.sub(r"(?i)<br\s*/?>", "\n", text)
+    text = re.sub(r"(?i)</(?:p|div|li|h[1-6]|tr)\s*>", "\n", text)
+    text = re.sub(r"(?i)<li[^>]*>", "• ", text)
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = html.unescape(text)
+    lines = [
+        re.sub(r"[ \t]+", " ", line).strip()
+        for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    ]
+    cleaned = "\n".join(line for line in lines if line).strip()
+    if max_chars > 0 and len(cleaned) > max_chars:
+        cleaned = cleaned[: max(1, max_chars - 1)].rstrip() + "…"
+    return cleaned
+
+
+def _normalize_game_name(name: Any) -> str:
+    raw = re.sub(r"[®™©]", " ", str(name or ""))
+    text = unicodedata.normalize("NFKD", raw)
+    text = "".join(ch for ch in text if not unicodedata.combining(ch))
+    text = text.casefold().replace("&", " and ")
+    text = re.sub(r"[^0-9a-zа-яё]+", " ", text)
+    return " ".join(text.split())
+
+
+def _num_text(value: Any) -> str:
+    if isinstance(value, bool) or value is None:
+        return ""
+    if isinstance(value, (int, float)):
+        if isinstance(value, float) and not math.isfinite(value):
+            return ""
+        return str(int(value)) if float(value) == int(value) else str(value)
+    return str(value).strip()
+
+
+def resolve_steam_appid_by_name(title: Any, timeout: float = 10.0) -> str:
+    """Найти Steam AppID по точному названию через Steam Store Search.
+
+    Нужно для ярлыков Non-Steam (их AppID >= 2^31 не известен сообществам):
+    например «Mixtape» → 2582320. Сравнение нормализованное (регистр, ™/®,
+    пунктуация); популярные сокращения (NFS/GTA/…) пробуются в раскрытом виде.
+    При неоднозначности/ошибке → ``""``.
+    """
+    query = str(title or "").strip()
+    if not query:
+        return ""
+    variants = [query]
+    aliases = {
+        "nfs": "Need for Speed",
+        "gta": "Grand Theft Auto",
+        "re": "Resident Evil",
+        "cod": "Call of Duty",
+    }
+    for abbr, full in aliases.items():
+        if re.search(rf"(?<!\w){re.escape(abbr)}(?!\w)", query, re.IGNORECASE):
+            expanded = re.sub(
+                rf"(?<!\w){re.escape(abbr)}(?!\w)", full, query, flags=re.IGNORECASE
+            )
+            if expanded not in variants:
+                variants.append(expanded)
+    for variant in variants:
+        url = (
+            f"{_STEAM_STORE_SEARCH_URL}?term={urllib.parse.quote(variant)}"
+            "&cc=us&l=english"
+        )
+        try:
+            payload = _http_get_json(url, timeout, user_agent=_STORE_USER_AGENT)
+        except Exception:
+            continue
+        if not isinstance(payload, dict):
+            continue
+        items = payload.get("items")
+        if not isinstance(items, list):
+            continue
+        wanted = _normalize_game_name(variant)
+        if not wanted:
+            continue
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            if str(item.get("type") or "app").casefold() not in ("app", "game"):
+                continue
+            raw_id = item.get("id")
+            if isinstance(raw_id, bool) or raw_id is None:
+                continue
+            appid = str(raw_id).strip()
+            if not appid.isdigit():
+                continue
+            if _normalize_game_name(item.get("name")) == wanted:
+                return appid
+    return ""
+
+
+def _parse_sdhq_item(item: Any, appid: str) -> list[DVReport]:
+    """Разобрать отзыв SteamDeckHQ (WP REST ``game-reviews``) в отчёты Steam Deck."""
+    if not isinstance(item, dict):
+        return []
+    acf = item.get("acf")
+    if not isinstance(acf, dict):
+        return []
+    raw_app = acf.get("steam_app_id")
+    if raw_app not in (None, "") and str(raw_app).strip() != appid:
+        return []
+    link = _text_value(item.get("link"))
+    title_raw = item.get("title")
+    if isinstance(title_raw, dict):
+        review_title = _html_fragment_to_text(title_raw.get("rendered"), 120)
+    else:
+        review_title = _text_value(title_raw)
+    rating_val = _num_text(acf.get("sdhq_rating"))
+    rating_text = f"{rating_val}/5" if rating_val and rating_val != "0" else ""
+    review_id = _to_int(item.get("id"), 0)
+    excerpt_raw = item.get("excerpt")
+    if isinstance(excerpt_raw, dict):
+        excerpt_raw = excerpt_raw.get("rendered")
+    excerpt = _html_fragment_to_text(excerpt_raw, _DV_NOTES_MAX_CHARS)
+    date = _text_value(item.get("date"))
+    modified = _text_value(item.get("modified"))
+    raw_settings = acf.get("steamos_settings")
+    entries: list[Any] = []
+    if isinstance(raw_settings, dict):
+        entries = [raw_settings]
+    elif isinstance(raw_settings, list):
+        entries = raw_settings
+    reports: list[DVReport] = []
+    for index, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            continue
+        setting = entry.get("steamos_setting") if isinstance(entry.get("steamos_setting"), dict) else entry
+        if not isinstance(setting, dict):
+            continue
+        device = _text_value(setting.get("device"))
+        if device and "steam deck" not in device.casefold():
+            continue
+        device_name = device or "Valve Steam Deck"
+        if device_name.casefold() == "steam deck":
+            device_name = "Valve Steam Deck"
+        refresh_n = _to_int(setting.get("fps_refresh_rate"), 0)
+        refresh_text = f"{refresh_n} Гц" if refresh_n > 0 else ""
+        cap_raw = _text_value(setting.get("fps_cap"))
+        cap_low = cap_raw.casefold()
+        target_fps = ""
+        frame_limit = ""
+        if cap_low not in (
+            "", "n/a", "na", "none", "no", "off", "disabled", "-", "—", "no limit", "unlimited",
+        ):
+            match = re.search(r"\d+(?:[.,]\d+)?", cap_raw)
+            if match:
+                num = match.group(0).replace(",", ".")
+                frame_limit = num
+                target_fps = f"{num} FPS"
+            else:
+                frame_limit = cap_raw
+                target_fps = cap_raw
+        elif refresh_text:
+            target_fps = f"{refresh_n} Hz"
+        display_parts: list[str] = []
+        if refresh_text:
+            display_parts.append(f"Экран: {refresh_text}")
+        scaling = _text_value(setting.get("scaling_filter"))
+        if scaling and scaling.casefold() not in ("n/a", "none", "default", "-", "—"):
+            display_parts.append(f"Масштаб: {scaling}")
+        gpu = _text_value(setting.get("gpu_clock_frequency"))
+        if gpu and gpu.casefold() not in ("disabled", "n/a", "none", "off", "-", "—"):
+            display_parts.append(f"GPU: {gpu}")
+        tdp_raw = _text_value(setting.get("tdp_limit"))
+        tdp = ""
+        if tdp_raw.casefold() not in ("", "n/a", "na", "none", "no", "off", "disabled", "-", "—"):
+            if re.fullmatch(r"\d+(?:[.,]\d+)?", tdp_raw):
+                tdp = f"{tdp_raw.replace(',', '.')} Вт"
+            else:
+                tdp = tdp_raw
+        proton_raw = _text_value(setting.get("proton_version"))
+        proton = ""
+        if proton_raw.casefold() not in (
+            "", "n/a", "na", "none", "no", "off", "default", "no forced compatibility",
+        ):
+            proton = proton_raw
+        battery = ""
+        proj = setting.get("projected_battery_usage_and_temperature")
+        if isinstance(proj, dict):
+            battery = " · ".join(
+                part
+                for part in (
+                    _text_value(proj.get("gameplay_time")),
+                    _text_value(proj.get("wattage")),
+                    _text_value(proj.get("temperatures")),
+                )
+                if part
+            )
+        graphics = _html_fragment_to_text(setting.get("game_settings"), _DV_GRAPHICS_MAX_CHARS)
+        if graphics.casefold() == "no changes needed!":
+            graphics = "Изменения не нужны"
+        notes_parts: list[str] = []
+        if excerpt:
+            notes_parts.append(excerpt)
+        cats = acf.get("sdhq_rating_categories")
+        if isinstance(cats, dict):
+            cat_txt = []
+            for key, label in (
+                ("performance", "произв."),
+                ("visuals", "графика"),
+                ("stability", "стабильность"),
+                ("controls", "управление"),
+                ("battery", "батарея"),
+            ):
+                value = _num_text(cats.get(key))
+                if value and value != "0":
+                    cat_txt.append(f"{label} {value}/5")
+            if cat_txt:
+                notes_parts.append("Оценки SDHQ: " + ", ".join(cat_txt))
+        report_id = (review_id * 100 + index + 1) if review_id > 0 else (index + 1)
+        title = "SteamDeckHQ"
+        if review_title:
+            title += f" · {review_title}"
+        reports.append(
+            DVReport(
+                report_id=report_id,
+                title=title,
+                url=link,
+                device=device_name,
+                target_fps=target_fps,
+                summary="",
+                graphics_settings=graphics,
+                display_settings=" · ".join(display_parts),
+                frame_limit=frame_limit,
+                tdp_limit=tdp,
+                performance_rating=rating_text,
+                battery_life=battery,
+                proton=proton,
+                notes="\n".join(notes_parts),
+                created_at=date,
+                updated_at=modified,
+                is_steam_deck=True,
+                source="steamdeckhq",
+            )
+        )
+    return reports
+
+
+def steamdeckhq_reports(
+    appid: str,
+    *,
+    force: bool = False,
+    cache_dir: Optional[str] = None,
+    timeout: float = 15.0,
+) -> list[DVReport]:
+    """Обзор/рекомендованные настройки SteamDeckHQ для Steam-игры ``appid``.
+
+    Публичный WP REST ``/wp-json/wp/v2/game-reviews/?meta_key=steam_app_id``.
+    Кэш 12 ч: ``<cache_dir>/sdhq_<appid>.json``. Ярлыки Non-Steam → ``[]``.
+    """
+    app = _normalize_appid(appid)
+    if _is_shortcut_appid(app):
+        return []
+    directory = os.fspath(cache_dir) if cache_dir else default_deckverified_cache_dir()
+    cache_path = os.path.join(directory, f"sdhq_{app}.json")
+    cache = _read_json_file(cache_path)
+    cached = _reports_from_cache(cache, app, _SDHQ_CACHE_SCHEMA)
+    if not force and cached is not None and _cache_is_fresh(cache, _DV_CACHE_TTL):
+        return cached
+    url = f"{_SDHQ_API_URL}?meta_key=steam_app_id&meta_value={app}"
+    try:
+        items = _http_get_json(url, timeout)
+    except FpsError as exc:
+        if cached is not None:
+            return cached
+        raise exc
+    reports: list[DVReport] = []
+    if isinstance(items, list):
+        for item in items:
+            reports.extend(_parse_sdhq_item(item, app))
+    _write_reports_cache(cache_path, app, _SDHQ_CACHE_SCHEMA, reports)
+    return reports
+
+
+def _parse_steamfps_game(data: Any, appid: str, slug: str) -> list[DVReport]:
+    """Разобрать ответ SteamFPS ``/api/v1/games/<slug>`` в один сводный отчёт."""
+    if not isinstance(data, dict):
+        return []
+    raw_app = data.get("appid")
+    if raw_app is not None and str(raw_app).strip() != appid:
+        return []
+    if not slug:
+        slug = _text_value(data.get("slug"))
+    sd = data.get("steamDeck")
+    if not isinstance(sd, dict):
+        return []
+    target = _text_value(sd.get("targetFps"))
+    fps_num: Optional[float] = None
+    fps_raw = sd.get("fps")
+    if fps_raw is not None and not isinstance(fps_raw, bool):
+        try:
+            value = float(fps_raw)
+            if math.isfinite(value) and value > 0:
+                fps_num = int(value) if value == int(value) else value
+        except (TypeError, ValueError):
+            fps_num = None
+    bands: list[tuple[str, int]] = []
+    raw_targets = sd.get("targetReports")
+    if isinstance(raw_targets, list):
+        for band_item in raw_targets:
+            if not isinstance(band_item, dict):
+                continue
+            band = _text_value(band_item.get("band"))
+            count = _to_int(band_item.get("count"), 0)
+            if band and count > 0:
+                bands.append((band, count))
+    if not target and fps_num is None and not bands:
+        return []
+    if not target:
+        if fps_num is not None:
+            target = f"{fps_num} FPS"
+        elif bands:
+            target = sorted(bands, key=lambda b: b[1], reverse=True)[0][0]
+    category = _text_value(sd.get("category"))
+    resolution = _text_value(sd.get("resolution"))
+    provenance_raw = _text_value(sd.get("provenance"))
+    provenance_map = {
+        "community": "сообщество",
+        "measured": "измерено",
+        "estimated": "оценка",
+    }
+    provenance = provenance_map.get(provenance_raw.casefold(), provenance_raw)
+    parts: list[str] = []
+    deck_parts = [p for p in (category, resolution, provenance) if p]
+    if deck_parts:
+        parts.append("Deck: " + " · ".join(deck_parts))
+    if fps_num is not None:
+        parts.append(f"FPS: {fps_num}")
+    if bands:
+        parts.append("цели: " + ", ".join(f"{band} ×{count}" for band, count in bands))
+    elif target:
+        parts.append(f"цель: {target}")
+    game_title = _text_value(data.get("title"))
+    notes = "SteamFPS (CC BY 4.0)" + (f" · {game_title}" if game_title else "")
+    return [
+        DVReport(
+            report_id=1,
+            title=f"SteamFPS · {target}" if target else "SteamFPS",
+            url=f"https://steamfps.com/games/{slug}" if slug else "https://steamfps.com",
+            device="Valve Steam Deck",
+            target_fps=target,
+            summary=" · ".join(parts),
+            notes=notes,
+            source="steamfps",
+        )
+    ]
+
+
+def steamfps_reports(
+    appid: str,
+    *,
+    title: str = "",
+    force: bool = False,
+    cache_dir: Optional[str] = None,
+    timeout: float = 15.0,
+) -> list[DVReport]:
+    """Сводка целевого FPS SteamFPS для игры ``appid`` (поиск по названию → slug).
+
+    Публичный API ``steamfps.com/api/v1`` (данные CC BY 4.0, кэш 12 ч:
+    ``<cache_dir>/steamfps_<appid>.json``). Без названия/совпадения → ``[]``.
+    """
+    app = _normalize_appid(appid)
+    if _is_shortcut_appid(app):
+        return []
+    directory = os.fspath(cache_dir) if cache_dir else default_deckverified_cache_dir()
+    cache_path = os.path.join(directory, f"steamfps_{app}.json")
+    cache = _read_json_file(cache_path)
+    cached = _reports_from_cache(cache, app, _STEAMFPS_CACHE_SCHEMA)
+    if not force and cached is not None and _cache_is_fresh(cache, _DV_CACHE_TTL):
+        return cached
+    query = str(title or "").strip()
+    if not query:
+        return cached if cached is not None else []
+    try:
+        search_url = (
+            f"{_STEAMFPS_SEARCH_URL}?q={urllib.parse.quote(query)}&limit=10"
+        )
+        payload = _http_get_json(search_url, timeout)
+        games = payload.get("games") if isinstance(payload, dict) else None
+        slug = ""
+        if isinstance(games, list):
+            for game in games:
+                if not isinstance(game, dict):
+                    continue
+                if str(game.get("appid") or "").strip() == app:
+                    slug = _text_value(game.get("slug"))
+                    break
+        reports: list[DVReport] = []
+        if slug:
+            game_url = _STEAMFPS_GAME_URL.format(slug=urllib.parse.quote(slug))
+            data = _http_get_json(game_url, timeout)
+            reports = _parse_steamfps_game(data, app, slug)
+    except FpsError as exc:
+        if cached is not None:
+            return cached
+        raise exc
+    _write_reports_cache(cache_path, app, _STEAMFPS_CACHE_SCHEMA, reports)
+    return reports
+
+
+def community_reports_all(
+    appid: str,
+    *,
+    title: str = "",
+    force: bool = False,
+    cache_dir: Optional[str] = None,
+    timeout: float = 15.0,
+) -> DVGame:
+    """Отчёты сообщества сразу из нескольких источников (не fallback, а сумма).
+
+    Опрашиваются Deck Verified, ShareDeck, SteamDeckHQ и SteamFPS; ошибка или
+    пустота одного источника не мешает остальным. Для ярлыка Non-Steam
+    (AppID >= 2^31) AppID ищется по названию в Steam Store (``title``), после
+    чего запросы идут по настоящему Steam AppID; если не нашёлся — пустой
+    ``DVGame``. В ``DVGame.sources`` — источники, давшие отчёты.
+    """
+    app = _normalize_appid(appid)
+    lookup = app
+    if _is_shortcut_appid(app):
+        mapped = resolve_steam_appid_by_name(title, timeout=max(timeout, 10.0))
+        if not mapped:
+            return DVGame(appid=app, game_name=str(title or ""))
+        lookup = mapped
+    try:
+        dv = deck_verified_reports(
+            lookup, force=force, cache_dir=cache_dir, timeout=timeout
+        )
+    except Exception:
+        dv = DVGame(appid=lookup)
+    try:
+        sd = sharedeck_reports(
+            lookup, force=force, cache_dir=cache_dir, timeout=max(timeout, 20.0)
+        )
+    except Exception:
+        sd = []
+    try:
+        sdhq = steamdeckhq_reports(
+            lookup, force=force, cache_dir=cache_dir, timeout=timeout
+        )
+    except Exception:
+        sdhq = []
+    try:
+        sfps = steamfps_reports(
+            lookup, title=title, force=force, cache_dir=cache_dir, timeout=timeout
+        )
+    except Exception:
+        sfps = []
+    blocks = (
+        ("deckverified", list(dv.reports or [])),
+        ("sharedeck", list(sd or [])),
+        ("steamdeckhq", list(sdhq or [])),
+        ("steamfps", list(sfps or [])),
+    )
+    reports: list[DVReport] = []
+    sources: list[str] = []
+    for source, items in blocks:
+        if items:
+            sources.append(source)
+            reports.extend(items)
+    if len(sources) == 1:
+        source_name = sources[0]
+    elif sources:
+        source_name = "mixed"
+    else:
+        source_name = "deckverified"
+    return DVGame(
+        appid=lookup,
+        game_name=dv.game_name or str(title or ""),
+        reports=reports,
+        other_reports=dv.other_reports,
+        source=source_name,
+        sources=sources,
+    )

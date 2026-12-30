@@ -37,7 +37,7 @@ from steamdeck_manager.core import (
     apply_ue_values,
     backup_path_for,
     build_community_presets,
-    community_reports,
+    community_reports_all,
     find_game_settings,
     game_process_running,
     parse_target_fps,
@@ -105,7 +105,14 @@ NO_SETTINGS_TEXT = (
 )
 SETTINGS_NOTE = "Настройки применяются к следующему запуску игры; запущенную игру закройте."
 NO_FPS_TEXT = "Замеров пока нет — включите FPS-метр в „Мониторинге“ и поиграйте."
-NO_REPORTS_TEXT = "Пока нет отчётов сообщества для этой игры (проверены Deck Verified и ShareDeck)."
+NO_REPORTS_TEXT = (
+    "Пока нет отчётов сообщества для этой игры "
+    "(проверены Deck Verified, ShareDeck, SteamDeckHQ и SteamFPS)."
+)
+NO_REPORTS_SHORTCUT_TEXT = (
+    "Это ярлык Non-Steam: не удалось сопоставить его с игрой в Steam, поэтому "
+    "отчёты сообщества (Deck Verified, ShareDeck, SteamDeckHQ, SteamFPS) недоступны."
+)
 
 # --- пресеты из отчётов сообщества (v4.2.0)
 COMMUNITY_HEADER = "Из отчётов сообщества"
@@ -121,15 +128,42 @@ def _is_community_preset(preset) -> bool:
     return isinstance(preset, CommunityPreset) or isinstance(getattr(preset, "values", None), dict)
 
 
+SOURCE_ORDER = ("deckverified", "sharedeck", "steamdeckhq", "steamfps")
+_SOURCE_TITLES = {
+    "deckverified": "Deck Verified",
+    "sharedeck": "ShareDeck",
+    "steamdeckhq": "SteamDeckHQ",
+    "steamfps": "SteamFPS",
+}
+_SOURCE_COLORS = {
+    "deckverified": VIOLET,
+    "sharedeck": CYAN,
+    "steamdeckhq": WARNING,
+    "steamfps": SUCCESS,
+}
+
+
+def _norm_source(raw) -> str:
+    low = str(raw or "").strip().casefold()
+    if low in ("", "deck_verified", "deck-verified", "deckverified"):
+        return "deckverified"
+    return low
+
+
+def _source_label(source) -> str:
+    key = _norm_source(source)
+    return _SOURCE_TITLES.get(key, key or "Сообщество")
+
+
+def _source_color(source) -> str:
+    return _SOURCE_COLORS.get(_norm_source(source), TEXT2)
+
+
 def _community_source(preset) -> tuple[str, str]:
-    """(подпись, цвет) источника пресета сообщества: ShareDeck — CYAN, Deck Verified — VIOLET."""
+    """(подпись, цвет) источника пресета сообщества."""
     raw = str(getattr(preset, "source", "") or "").strip()
-    low = raw.casefold()
-    if low == "sharedeck":
-        return "ShareDeck", CYAN
-    if low in ("", "deckverified", "deck_verified", "deck-verified"):
-        return "Deck Verified", VIOLET
-    return raw or "Сообщество", TEXT2
+    key = _norm_source(raw)
+    return _source_label(key), _source_color(key)
 
 
 def _preset_display_title(preset, default: str = "пресет") -> str:
@@ -139,14 +173,58 @@ def _preset_display_title(preset, default: str = "пресет") -> str:
 
 
 def _source_title(game) -> str:
-    """Подпись источника отчётов рядом со счётчиком: «Deck Verified» / «ShareDeck»."""
-    src = str(getattr(game, "source", "") or "").strip()
-    low = src.casefold()
-    if low == "sharedeck":
-        return "ShareDeck"
-    if low in ("", "deckverified", "deck_verified", "deck-verified"):
-        return "Deck Verified"
-    return src
+    """Подпись источников отчётов рядом со счётчиком (одного или нескольких)."""
+    names: list[str] = []
+    for raw in list(getattr(game, "sources", None) or []):
+        src = _norm_source(raw)
+        if src not in names:
+            names.append(src)
+    if not names:
+        for report in list(getattr(game, "reports", None) or []):
+            src = _norm_source(getattr(report, "source", ""))
+            if src not in names:
+                names.append(src)
+    if not names:
+        src = _norm_source(getattr(game, "source", ""))
+        names = [src] if src else ["deckverified"]
+    ordered = [s for s in SOURCE_ORDER if s in names] + [s for s in names if s not in SOURCE_ORDER]
+    return ", ".join(_source_label(s) for s in ordered)
+
+
+def _report_source_counts(reports) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for report in reports or []:
+        src = _norm_source(getattr(report, "source", ""))
+        counts[src] = counts.get(src, 0) + 1
+    return counts
+
+
+def _select_reports(reports, limit: int = MAX_REPORTS) -> list:
+    """Сбалансированно выбрать отчёты из всех источников (по кругу), чтобы ни один не пропал."""
+    try:
+        max_items = max(1, int(limit))
+    except (TypeError, ValueError):
+        max_items = MAX_REPORTS
+    groups: dict[str, list] = {}
+    for report in reports or []:
+        src = _norm_source(getattr(report, "source", ""))
+        groups.setdefault(src, []).append(report)
+    ordered = [s for s in SOURCE_ORDER if s in groups] + [s for s in groups if s not in SOURCE_ORDER]
+    selected: list = []
+    round_idx = 0
+    while len(selected) < max_items:
+        added = False
+        for src in ordered:
+            items = groups[src]
+            if round_idx < len(items):
+                selected.append(items[round_idx])
+                added = True
+                if len(selected) >= max_items:
+                    break
+        if not added:
+            break
+        round_idx += 1
+    return selected
 
 
 def _clear_layout(layout) -> None:
@@ -632,6 +710,9 @@ class GamePerfDialog(GlassDialog):
         self._game = game
         self._game_name = str(getattr(game, "name", "") or "").strip() or "Игра"
         self._appid = str(getattr(game, "appid", "") or "").strip()
+        self._is_non_steam = bool(getattr(game, "is_non_steam", False)) or (
+            self._appid.isdigit() and int(self._appid) >= 2 ** 31
+        )
         self._library_path = str(getattr(game, "library_path", "") or "")
         self._settings_store = settings
         self._fps_store = fps_store
@@ -885,7 +966,9 @@ class GamePerfDialog(GlassDialog):
         self._dv_loading = True
         self.btn_dv_refresh.setEnabled(False)
         if self._dv_game is None:
-            self._set_dv_placeholder("Загрузка отчётов сообщества (Deck Verified / ShareDeck)…", MUTED)
+            self._set_dv_placeholder(
+                "Загрузка отчётов сообщества (Deck Verified, ShareDeck, SteamDeckHQ, SteamFPS)…", MUTED
+            )
             self._clear_dv_cards()
             self._community_presets = []
             self._dv_error = ""
@@ -896,7 +979,11 @@ class GamePerfDialog(GlassDialog):
 
         def worker() -> None:
             try:
-                game = community_reports(appid, force=bool(force))
+                game = community_reports_all(
+                    appid,
+                    title=self._game_name,
+                    force=bool(force),
+                )
                 err = ""
             except Exception as exc:  # noqa: BLE001
                 game = None
@@ -943,7 +1030,7 @@ class GamePerfDialog(GlassDialog):
     def _render_dv(self, game) -> None:
         self._clear_dv_cards()
         all_reports = list(getattr(game, "reports", None) or [])
-        reports = all_reports[:MAX_REPORTS]
+        reports = _select_reports(all_reports, MAX_REPORTS)
         try:
             other = int(getattr(game, "other_reports", 0) or 0)
         except (TypeError, ValueError):
@@ -951,7 +1038,7 @@ class GamePerfDialog(GlassDialog):
         if not reports:
             self.dv_count_label.setText("")
             self.dv_count_label.setToolTip("")
-            text = NO_REPORTS_TEXT
+            text = NO_REPORTS_SHORTCUT_TEXT if self._is_non_steam else NO_REPORTS_TEXT
             if other > 0:
                 text = text.rstrip(".") + (
                     f" · есть {other} {plural_ru(other, 'отчёт', 'отчёта', 'отчётов')} для других устройств"
@@ -962,16 +1049,35 @@ class GamePerfDialog(GlassDialog):
             return
         self.dv_placeholder.setVisible(False)
         self.dv_placeholder.setText("")
-        src_title = _source_title(game)
-        if len(all_reports) > len(reports):
-            count_text = f"{len(reports)} из {len(all_reports)} отчётов · {src_title}"
+        counts = _report_source_counts(all_reports)
+        ordered = [s for s in SOURCE_ORDER if s in counts] + [s for s in counts if s not in SOURCE_ORDER]
+        if len(ordered) > 1:
+            shown = (
+                f"{len(reports)} из {len(all_reports)} отчётов"
+                if len(all_reports) > len(reports)
+                else f"{len(reports)} {plural_ru(len(reports), 'отчёт', 'отчёта', 'отчётов')}"
+            )
+            count_text = (
+                f"{shown} · {len(ordered)} "
+                f"{plural_ru(len(ordered), 'источник', 'источника', 'источников')}"
+            )
+            breakdown = " · ".join(f"{_source_label(src)}: {counts[src]}" for src in ordered)
+            tooltip = (
+                f"Показано {len(reports)} из {len(all_reports)} отчётов. "
+                f"Источники: {breakdown}"
+            )
         else:
-            count_text = f"{len(reports)} {plural_ru(len(reports), 'отчёт', 'отчёта', 'отчётов')} · {src_title}"
+            src_title = _source_title(game)
+            if len(all_reports) > len(reports):
+                count_text = f"{len(reports)} из {len(all_reports)} отчётов · {src_title}"
+            else:
+                count_text = f"{len(reports)} {plural_ru(len(reports), 'отчёт', 'отчёта', 'отчётов')} · {src_title}"
+            tooltip = (
+                f"Источник отчётов: {src_title} · показано до {MAX_REPORTS} отчётов для Steam Deck"
+                + (f" (всего {len(all_reports)})" if len(all_reports) > len(reports) else "")
+            )
         self.dv_count_label.setText(count_text)
-        self.dv_count_label.setToolTip(
-            f"Источник отчётов: {src_title} · показано до {MAX_REPORTS} отчётов для Steam Deck"
-            + (f" (всего {len(all_reports)})" if len(all_reports) > len(reports) else "")
-        )
+        self.dv_count_label.setToolTip(tooltip)
         for report in reports:
             card = self._build_report_card(report)
             self.dv_box.addWidget(card)
@@ -1020,6 +1126,17 @@ class GamePerfDialog(GlassDialog):
             rating_label = make_label(f"· {rating}", 11, 500, MUTED)
             rating_label.setToolTip(f"Оценка производительности: {rating}")
             l1.addWidget(rating_label)
+        source_key = _norm_source(getattr(report, "source", ""))
+        source_chip = StatusChip(
+            _source_label(source_key),
+            dot=True,
+            color=_source_color(source_key),
+            font_size=9,
+            pad_h=6,
+            pad_v=1,
+        )
+        source_chip.setToolTip(f"Источник отчёта: {_source_label(source_key)}")
+        l1.addWidget(source_chip, 0, Qt.AlignmentFlag.AlignVCenter)
         l1.addStretch(1)
         url = str(getattr(report, "url", "") or "").strip()
         btn_open = make_button(
@@ -1030,6 +1147,12 @@ class GamePerfDialog(GlassDialog):
         btn_open.clicked.connect(lambda checked=False, u=url: self._open_report(u))
         l1.addWidget(btn_open)
         col.addLayout(l1)
+        # --- краткое описание отчёта (например, сводка SteamFPS / оценка SteamDeckHQ)
+        summary = str(getattr(report, "summary", "") or "").strip()
+        if summary:
+            summary_label = make_label(_clip_text(tr(summary), 170), 11, 500, TEXT2, wrap=True)
+            summary_label.setToolTip(summary)
+            col.addWidget(summary_label)
         # --- строка 2: настройки графики (2–3 строки, полный текст в тултипе)
         graphics = str(getattr(report, "graphics_settings", "") or "").strip()
         display = str(getattr(report, "display_settings", "") or "").strip()

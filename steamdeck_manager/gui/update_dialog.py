@@ -38,6 +38,9 @@ class _UpdateSignals(QObject):
 class UpdateDialog(GlassDialog):
     """Диалог предложения обновления DeckDeck."""
 
+    #: Установщик запущен; аргумент — путь к скачанному установщику.
+    installer_launched = Signal(str)
+
     def __init__(
         self,
         parent: Optional[QWidget] = None,
@@ -298,6 +301,10 @@ class UpdateDialog(GlassDialog):
             if self._auto_close_on_launch:
                 self._closed = True
                 super().accept()
+            try:
+                self.installer_launched.emit(self._installer_path)
+            except RuntimeError:
+                pass
         else:
             self._show_status(
                 tr(f"Не удалось запустить установщик: {self._installer_path}"),

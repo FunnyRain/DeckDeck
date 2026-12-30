@@ -10,7 +10,9 @@
 from __future__ import annotations
 
 import os
+import types
 import unittest
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -299,6 +301,201 @@ class MetricTileWidgetTests(unittest.TestCase):
         self.assertNotEqual(wide, narrow)
         self.assertLessEqual(narrow[0], wide[0])
         self.assertGreaterEqual(narrow[0], CAPTION_MIN_SIZE)
+
+
+class BatteryPollAndUpdateFlowTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        try:
+            from PySide6.QtWidgets import QApplication
+        except Exception as exc:  # pragma: no cover
+            raise unittest.SkipTest(f"PySide6 недоступен: {exc}")
+        try:
+            cls.app = QApplication.instance() or QApplication(["deckdeck-visibility-test"])
+        except Exception as exc:  # pragma: no cover
+            raise unittest.SkipTest(f"QApplication недоступен: {exc}")
+        from steamdeck_manager.gui import app as app_mod
+
+        cls.app_mod = app_mod
+
+    def test_should_poll_status_gate(self) -> None:
+        fn = self.app_mod.should_poll_status
+        self.assertTrue(fn(True, False, False, False, 0.0, 100.0))
+        self.assertTrue(fn(True, False, False, False, 95.0, 100.0))
+        self.assertFalse(fn(False, False, False, False, 0.0, 100.0))
+        self.assertFalse(fn(True, True, False, False, 0.0, 100.0))
+        self.assertFalse(fn(True, False, True, False, 0.0, 100.0))
+        self.assertFalse(fn(True, False, False, True, 0.0, 100.0))
+        self.assertFalse(fn(True, False, False, False, 98.0, 100.0))
+        self.assertTrue(fn(True, False, False, False, 120.0, 100.0))
+
+    def test_poll_status_calls_refresh_only_when_connected_and_stale(self) -> None:
+        host = types.SimpleNamespace(
+            connected=True,
+            ssh=object(),
+            ops=object(),
+            _status_busy=False,
+            _closing=False,
+            _reconnecting=False,
+            _last_status_ts=0.0,
+            refresh_status=mock.Mock(),
+        )
+        self.app_mod.MainWindow._poll_status(host)
+        host.refresh_status.assert_called_once_with(manual=False, periodic=True)
+        host.refresh_status.reset_mock()
+        host.connected = False
+        self.app_mod.MainWindow._poll_status(host)
+        host.connected = True
+        host._status_busy = True
+        self.app_mod.MainWindow._poll_status(host)
+        host._status_busy = False
+        host._last_status_ts = self.app_mod.time.monotonic()
+        self.app_mod.MainWindow._poll_status(host)
+        host.refresh_status.assert_not_called()
+
+    def test_status_poll_timer_started(self) -> None:
+        from PySide6.QtWidgets import QWidget
+
+        host = QWidget()
+        self.addCleanup(host.deleteLater)
+        host._status_poll_timer = None
+        host._poll_status = lambda: None
+        self.app_mod.MainWindow._start_status_polling(host)
+        timer = host._status_poll_timer
+        self.assertIsNotNone(timer)
+        self.assertTrue(timer.isActive())
+        self.assertEqual(timer.interval(), self.app_mod.STATUS_POLL_INTERVAL_MS)
+        self.app_mod.MainWindow._start_status_polling(host)
+        self.assertIs(host._status_poll_timer, timer)
+        timer.stop()
+
+    def test_status_loaded_updates_header_battery_independent_of_page(self) -> None:
+        from steamdeck_manager.gui import app as app_mod
+
+        chip = widgets_mod.StatusChip("Батарея —", "battery")
+        host = types.SimpleNamespace(
+            connected=True,
+            ssh=object(),
+            status={},
+            chip_battery=chip,
+            chip_mode=widgets_mod.StatusChip("Режим —", "monitor"),
+            chip_awake=widgets_mod.StatusChip("Не спать", "bolt"),
+            _awake=False,
+            _status_busy=True,
+            _last_status_ts=0.0,
+            device_page=types.SimpleNamespace(
+                apply_status=mock.Mock(),
+                update_buttons=mock.Mock(),
+                awake_busy=lambda: False,
+                apply_awake=mock.Mock(),
+                _awake=False,
+            ),
+            _apply_status_connection_card=mock.Mock(),
+            _update_sidebar_status=mock.Mock(),
+            _set_status=mock.Mock(),
+        )
+        host._update_chips = lambda: app_mod.MainWindow._update_chips(host)
+        app_mod.MainWindow._on_status_loaded(
+            host, ({"battery_percent": 42, "battery_status": "Charging"}, False), False
+        )
+        self.assertEqual(chip._text, "42%")
+        self.assertFalse(host._status_busy)
+        self.assertEqual(host.device_page.apply_status.call_args[0][0]["battery_percent"], 42)
+
+    def test_update_dialog_emits_installer_launched_only_on_success(self) -> None:
+        from steamdeck_manager import updater
+        from steamdeck_manager.gui.update_dialog import UpdateDialog
+
+        release = updater.ReleaseInfo(
+            version="4.5.0",
+            tag="v4.5.0",
+            name="DeckDeck 4.5.0",
+            notes="",
+            installer_name="DeckDeck-Setup-4.5.0.exe",
+            installer_url="https://example.com/DeckDeck-Setup-4.5.0.exe",
+        )
+        seen: list[str] = []
+        dlg = UpdateDialog(None, release, launcher=lambda path: True)
+        self.addCleanup(dlg.deleteLater)
+        dlg.installer_launched.connect(seen.append)
+        dlg._on_done("C:/tmp/DeckDeck-Setup-4.5.0.exe")
+        self.assertEqual(seen, ["C:/tmp/DeckDeck-Setup-4.5.0.exe"])
+
+        seen.clear()
+        dlg2 = UpdateDialog(None, release, launcher=lambda path: False)
+        self.addCleanup(dlg2.deleteLater)
+        dlg2.installer_launched.connect(seen.append)
+        dlg2._on_done("C:/tmp/DeckDeck-Setup-4.5.0.exe")
+        self.assertEqual(seen, [])
+
+    def test_on_installer_launched_closes_dialog_window_and_quits(self) -> None:
+        order: list[str] = []
+        host = types.SimpleNamespace(
+            _closing=False,
+            close=lambda: order.append("window"),
+        )
+        dialog = types.SimpleNamespace(reject=lambda: order.append("dialog"))
+        fake_app = types.SimpleNamespace(quit=lambda: order.append("quit"))
+        with mock.patch.object(self.app_mod.QApplication, "instance", return_value=fake_app):
+            self.app_mod.MainWindow._on_installer_launched(host, dialog, "C:/x/setup.exe")
+            for _ in range(5):
+                self.app.processEvents()
+        self.assertEqual(order, ["dialog", "window", "quit"])
+
+    def test_startup_maintenance_cleans_updates_and_mei(self) -> None:
+        from steamdeck_manager import updater
+
+        with mock.patch.object(updater, "cleanup_updates_dir", return_value=[]) as clean_upd, \
+                mock.patch.object(updater, "cleanup_stale_mei", return_value=[]) as clean_mei:
+            self.app_mod.startup_maintenance()
+        clean_upd.assert_called_once_with()
+        clean_mei.assert_called_once()
+
+
+class MultiSourceFpsHelpersTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        try:
+            from PySide6.QtWidgets import QApplication
+        except Exception as exc:  # pragma: no cover
+            raise unittest.SkipTest(f"PySide6 недоступен: {exc}")
+        cls.app = QApplication.instance() or QApplication(["deckdeck-visibility-test"])
+        from steamdeck_manager.gui import game_perf_dialog as gpd
+
+        cls.gpd = gpd
+
+    def _rep(self, rid, source, target="40 FPS"):
+        from steamdeck_manager.core import DVReport
+
+        return DVReport(report_id=rid, title=source, url="u", device="Valve Steam Deck", target_fps=target, source=source)
+
+    def test_select_reports_balanced_round_robin(self) -> None:
+        reports = [
+            self._rep(1, "deckverified"), self._rep(2, "deckverified"), self._rep(3, "deckverified"),
+            self._rep(10, "sharedeck"), self._rep(11, "sharedeck"), self._rep(12, "sharedeck"),
+            self._rep(20, "steamdeckhq"), self._rep(30, "steamfps"),
+        ]
+        selected = self.gpd._select_reports(reports, 5)
+        self.assertEqual([r.report_id for r in selected], [1, 10, 20, 30, 2])
+        self.assertEqual(len(self.gpd._select_reports(reports, 20)), 8)
+        self.assertEqual(self.gpd._select_reports([], 5), [])
+
+    def test_source_title_and_counts_multi(self) -> None:
+        from steamdeck_manager.core import DVGame
+
+        reports = [self._rep(1, "deckverified"), self._rep(2, "sharedeck"), self._rep(3, "sharedeck"), self._rep(4, "steamdeckhq")]
+        game = DVGame(appid="1", reports=reports, sources=["deckverified", "sharedeck", "steamdeckhq"])
+        self.assertEqual(self.gpd._source_title(game), "Deck Verified, ShareDeck, SteamDeckHQ")
+        self.assertEqual(
+            self.gpd._report_source_counts(reports),
+            {"deckverified": 1, "sharedeck": 2, "steamdeckhq": 1},
+        )
+        single = DVGame(appid="1", reports=[self._rep(5, "steamfps")], source="steamfps", sources=["steamfps"])
+        self.assertEqual(self.gpd._source_title(single), "SteamFPS")
+        legacy = DVGame(appid="1", reports=[self._rep(6, "sharedeck")], source="sharedeck")
+        self.assertEqual(self.gpd._source_title(legacy), "ShareDeck")
+        self.assertEqual(self.gpd._source_label("steamdeckhq"), "SteamDeckHQ")
+        self.assertEqual(self.gpd._source_label(""), "Deck Verified")
 
 
 if __name__ == "__main__":

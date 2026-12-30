@@ -41,6 +41,11 @@ __all__ = [
     "collect_non_steam_games",
     "list_non_steam_games",
     "pick_steam_userdata",
+    "SHORTCUT_STATS_MARKER",
+    "shortcut_stats_path",
+    "build_shortcut_stats_command",
+    "parse_shortcut_stats",
+    "fetch_shortcut_stats",
 ]
 
 #: Относительный путь основной библиотеки Steam от домашнего каталога.
@@ -48,6 +53,30 @@ STEAM_REL_PATH = ".local/share/Steam"
 #: Маркеры дампа appmanifest-файлов (см. :func:`build_manifest_dump_command`).
 ACF_BEGIN = "@@ACF_BEGIN@@"
 ACF_END = "@@ACF_END@@"
+#: Маркер строк в выводе :func:`build_shortcut_stats_command`.
+SHORTCUT_STATS_MARKER = "@@NS@@"
+#: Таймаут SSH-команды подсчёта размеров ярлыков Non-Steam (секунды).
+SHORTCUT_STATS_TIMEOUT = 20.0
+#: Каталоги верхнего уровня в домашней папке, которые не являются папками игр.
+_HOME_CONTAINERS = frozenset(
+    {
+        ".cache",
+        ".config",
+        ".local",
+        ".steam",
+        ".var",
+        "Desktop",
+        "Documents",
+        "Downloads",
+        "Music",
+        "Pictures",
+        "Public",
+        "Templates",
+        "Videos",
+    }
+)
+#: Служебные/скрытые каталоги в домашней папке — пропускаем на любой глубине.
+_HOME_ALWAYS_SKIP = frozenset({".cache", ".config", ".local", ".steam", ".var", ".snap", ".wine"})
 #: Регулярное выражение для служебных инструментов (Proton, рантаймы и т.п.).
 TOOL_NAME_RE = re.compile(
     r"(?i)(proton|steam linux runtime|steamworks|steam controller|steamvr|"
@@ -565,6 +594,135 @@ def collect_non_steam_games(
         )
     games.sort(key=lambda g: (g.name.casefold(), g.appid))
     return games
+
+
+def shortcut_stats_path(full_path: Any, home: str) -> str:
+    """Нормализовать ``StartDir`` ярлыка, если по нему безопасно считать размер.
+
+    Возвращает абсолютный нормализованный путь внутри домашнего каталога
+    (кроме самого дома, его родителей, служебных/скрытых каталогов вроде
+    ``~/.local`` и типовых пользовательских папок вроде ``~/Downloads``) или
+    съёмного носителя (``/run/media/...``). Иначе — ``""``.
+    """
+    raw = str(full_path or "").strip()
+    if not raw or not raw.startswith("/"):
+        return ""
+    if any(ch in raw for ch in "\t\n\r\x00"):
+        return ""
+    path = posixpath.normpath(raw)
+    if path == "/" or not path.startswith("/"):
+        return ""
+    home_n = posixpath.normpath(str(home or "").strip() or "/")
+    if home_n.startswith("/") and home_n != "/":
+        home_n = home_n.rstrip("/")
+        if path == home_n or home_n.startswith(path + "/"):
+            return ""
+        prefix = home_n + "/"
+        if path.startswith(prefix):
+            rel = path[len(prefix):]
+            top = rel.split("/", 1)[0]
+            if top in _HOME_ALWAYS_SKIP:
+                return ""
+            if "/" not in rel and top in _HOME_CONTAINERS:
+                return ""
+            return path
+    # microSD/USB на SteamOS: /run/media/<device>/<...>
+    if path.startswith("/run/media/"):
+        rel = path[len("/run/media/"):]
+        if rel.count("/") >= 1:
+            return path
+    return ""
+
+
+def build_shortcut_stats_command(paths: Iterable[str]) -> str:
+    """Собрать shell-команду для размеров и mtime ярлыков Non-Steam за один вызов.
+
+    Для каждого существующего каталога печатается строка
+    ``@@NS@@<байты>\\t<mtime>\\t<путь>``; ``find`` не следует по symlink'ам.
+    Пустой список путей → ``""``.
+    """
+    quoted = [shlex.quote(str(p)) for p in paths if str(p or "").strip()]
+    if not quoted:
+        return ""
+    items = " ".join(quoted)
+    return (
+        f"for __dd_p in {items}; do "
+        'if [ -d "$__dd_p" ]; then '
+        "__dd_s=$(find \"$__dd_p\" -type f -printf '%s\\t%T@\\n' 2>/dev/null | "
+        "awk 'BEGIN{s=0;m=0}{s+=$1;t=$2+0;if(t>m)m=t}END{printf \"%.0f\\t%.0f\", s, m}'); "
+        "[ -n \"$__dd_s\" ] || __dd_s=$(printf '0\\t0'); "
+        f"printf '{SHORTCUT_STATS_MARKER}%s\\t%s\\n' \"$__dd_s\" \"$__dd_p\"; "
+        "fi; done"
+    )
+
+
+def parse_shortcut_stats(stdout: Any) -> dict[str, tuple[int, int]]:
+    """Разобрать вывод :func:`build_shortcut_stats_command` → ``{путь: (байты, mtime)}``."""
+    result: dict[str, tuple[int, int]] = {}
+    text = stdout if isinstance(stdout, str) else str(stdout or "")
+    for line in text.splitlines():
+        if not line.startswith(SHORTCUT_STATS_MARKER):
+            continue
+        parts = line[len(SHORTCUT_STATS_MARKER):].split("\t", 2)
+        if len(parts) != 3:
+            continue
+        size_s, mtime_s, path = parts
+        if not path.startswith("/"):
+            continue
+        try:
+            size = int(size_s)
+            updated = int(float(mtime_s))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if size < 0 or updated < 0:
+            continue
+        result[path] = (size, updated)
+    return result
+
+
+def _shortcut_stats_targets(games: Iterable[SteamGame], home: str) -> dict[str, list[SteamGame]]:
+    """Сгруппировать ярлыки Non-Steam по безопасным путям для подсчёта размера."""
+    targets: dict[str, list[SteamGame]] = {}
+    for game in games or []:
+        if not getattr(game, "is_non_steam", False) or getattr(game, "is_tool", False):
+            continue
+        path = shortcut_stats_path(getattr(game, "full_path", ""), home)
+        if path:
+            targets.setdefault(path, []).append(game)
+    return targets
+
+
+def fetch_shortcut_stats(
+    ssh: DeckSSH, games: Iterable[SteamGame], timeout: float = SHORTCUT_STATS_TIMEOUT
+) -> dict[str, tuple[int, int]]:
+    """Посчитать размер и время обновления ярлыков Non-Steam одним SSH-вызовом.
+
+    Возвращает ``{appid: (size_bytes, last_updated)}``. Ошибки SSH/таймаут и
+    отсутствие подходящих путей → ``{}`` (без исключений).
+    """
+    if ssh is None:
+        return {}
+    games_list = list(games or [])
+    try:
+        home = str(ssh.home_dir() or "")
+    except Exception:
+        return {}
+    targets = _shortcut_stats_targets(games_list, home)
+    if not targets:
+        return {}
+    try:
+        result = ssh.exec(build_shortcut_stats_command(sorted(targets)), timeout=timeout)
+    except Exception:
+        return {}
+    stats = parse_shortcut_stats(getattr(result, "stdout", "") or "")
+    out: dict[str, tuple[int, int]] = {}
+    for path, group in targets.items():
+        entry = stats.get(path)
+        if entry is None:
+            continue
+        for game in group:
+            out[game.appid] = entry
+    return out
 
 
 def _steam_shortcuts_mtime(sftp: Any, userdata_dir: str, user_id: str) -> Optional[float]:

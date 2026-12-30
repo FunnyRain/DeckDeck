@@ -4,9 +4,21 @@
 
 Key DeckDeck changes by version. The full list of commits and files for each release is on the **[Releases](https://github.com/FunnyRain/DeckDeck/releases)** page.
 
-**Versions:** [4.4.3](#443) · [4.4.2](#442) · [4.4.1](#441) · [4.4.0](#440) · [4.3.0](#430) · [4.2.0](#420) · [4.1.0](#410) · [4.0.0](#400) · [3.4.0](#340) · [3.3.1](#331) · [3.3.0](#330) · [3.2.0](#320) · [3.1.0](#310) · [3.0.0](#300) · [2.0.0](#200)
+**Versions:** [4.4.4](#444) · [4.4.3](#443) · [4.4.2](#442) · [4.4.1](#441) · [4.4.0](#440) · [4.3.0](#430) · [4.2.0](#420) · [4.1.0](#410) · [4.0.0](#400) · [3.4.0](#340) · [3.3.1](#331) · [3.3.0](#330) · [3.2.0](#320) · [3.1.0](#310) · [3.0.0](#300) · [2.0.0](#200)
 
 ---
+
+## 4.4.4
+
+**Game sizes for Non-Steam shortcuts, live header battery, honest expected FPS, clean auto-update.**
+
+**Release:** [v4.4.4](https://github.com/FunnyRain/DeckDeck/releases/tag/v4.4.4) · [Compare 4.4.3…4.4.4](https://github.com/FunnyRain/DeckDeck/compare/v4.4.3...v4.4.4)
+
+- **Installed game sizes (Games page):** Non-Steam shortcuts (Mixtape, NFS Most Wanted, Need for Speed Heat, etc.) now show their real size and update date in the list and details panel. A single background SSH command (`find` + `awk` per safe `StartDir`, symlinks not followed) measures the folder; system/home-container paths (`/usr/bin`, the home folder itself, `~/.local`, etc.) are skipped, failures leave "—" and do not break the Steam list. The summary total now includes shortcut sizes too.
+- **Header battery:** the battery chip in the header now refreshes by itself on any tab — a 30-second `QTimer` polls the Deck status when connected and idle (throttled to one request per 4 s, quiet periodic errors without popups). Opening the "Device" page is no longer required.
+- **Expected FPS from several sources at once:** the "FPS and Settings" dialog now collects reports not as a first-non-empty fallback, but from **four sources simultaneously**: Deck Verified, ShareDeck, **SteamDeckHQ** (review with rating and recommended SteamOS/in-game settings) and **SteamFPS** (community target/measured FPS, CC BY 4.0). Every card carries a source badge, reports are picked round-robin between sources, and one failing source does not block the others. Non-Steam shortcuts are matched to Steam by title (Mixtape → 2582320, "NFS …" → "Need for Speed …"): for example Mixtape now gets a SteamDeckHQ review (90 Hz, 4/5), and NFS Heat gets reports from all four sources. The ShareDeck bug is fixed too: it answers unknown AppIDs with HTTP 200 and the global newest-reports feed of foreign games — now the response is accepted only when it references the requested `app_id`, the global fallback is never cached, the cache schema is bumped (old poisoned cache files are discarded), and non-Steam shortcut AppIDs (`>= 2^31`) make no network requests without a match; unmatched shortcuts get an explicit placeholder.
+- **Auto-update cleanup:** the old version no longer lingers after an update. The app now closes itself right after the installer starts (so PyInstaller removes its unpacked copy and Inno Setup does not force-close it), startup maintenance deletes stale `%TEMP%\DeckDeck\updates\DeckDeck-Setup-*.exe` / `*.part` files and old DeckDeck `_MEI*` unpack folders (only recognized DeckDeck folders older than an hour, never the current one), and `download_update()` prunes previous installers before saving a new one.
+- Version **4.4.4**, **1381 tests** (1 skipped); `DeckDeck-Setup-4.4.4.exe`, `SteamDeckManager.exe` and `SHA256SUMS.txt` in the release.
 
 ## 4.4.3
 

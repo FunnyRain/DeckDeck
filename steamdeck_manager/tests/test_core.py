@@ -539,6 +539,11 @@ class TestPackageAPI(unittest.TestCase):
             "parse_shortcuts_vdf",
             "collect_non_steam_games",
             "list_non_steam_games",
+            "SHORTCUT_STATS_MARKER",
+            "shortcut_stats_path",
+            "build_shortcut_stats_command",
+            "parse_shortcut_stats",
+            "fetch_shortcut_stats",
         }
         # v3.3: автодетект папки установки модов (SPEC_v8 §1)
         expected_v33 = {
@@ -630,8 +635,13 @@ class TestPackageAPI(unittest.TestCase):
             "parse_target_fps",
             "deck_verified_reports",
             "parse_sharedeck_html",
+            "sharedeck_html_matches_appid",
             "sharedeck_reports",
             "community_reports",
+            "community_reports_all",
+            "steamdeckhq_reports",
+            "steamfps_reports",
+            "resolve_steam_appid_by_name",
             "GameSettingsError",
             "GameSettingsFile",
             "SettingsChange",
@@ -672,7 +682,7 @@ class TestPackageAPI(unittest.TestCase):
             | expected_v42
         )
         self.assertEqual(set(core.__all__), expected_all)
-        self.assertEqual(len(core.__all__), 194)
+        self.assertEqual(len(core.__all__), 204)
         for name in expected_all:
             self.assertTrue(hasattr(core, name), f"core.{name} отсутствует")
         # Modrinth/Prism-имя из отменённой части SPEC_v6 в API отсутствовать
