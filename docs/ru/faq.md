@@ -42,7 +42,7 @@ DeckDeck не хранит пароль от Deck и не может его во
 <details>
 <summary><b>5. Нужен ли Python на Windows?</b></summary>
 
-- Для **установщика** `DeckDeck-Setup-4.5.0.exe` и **portable** `SteamDeckManager.exe` — **нет**, Python не требуется.
+- Для **установщика** `DeckDeck-Setup-4.6.0.exe` и **portable** `SteamDeckManager.exe` — **нет**, Python не требуется.
 - Python 3.11+ нужен только для запуска из исходников (`python run.py`) и сборки. Подробности — в [установке](installation.md).
 
 </details>

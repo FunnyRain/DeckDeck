@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+import traceback
 from typing import Optional
 
 from PySide6.QtCore import QSize, Qt, QTimer
@@ -160,6 +161,16 @@ class ProcessesPage(QWidget):
         self.search.textChanged.connect(lambda _t: self._rebuild())
         row1.addWidget(self.search)
         row1.addStretch(1)
+        self.btn_tree = make_button(
+            "Дерево процессов",
+            "secondary",
+            icon_name="cpu",
+            icon_color=CYAN,
+            height=36,
+            tooltip="Показать процессы в виде дерева «родитель → потомки»",
+        )
+        self.btn_tree.clicked.connect(self._open_tree)
+        row1.addWidget(self.btn_tree)
         self.chk_auto = CheckBox("Автообновление (2 с)")
         self.chk_auto.setToolTip("Автоматически обновлять список процессов каждые 2 секунды (выделение сохраняется)")
         self.chk_auto.toggled.connect(lambda _c: self._on_auto_toggled())
@@ -268,6 +279,17 @@ class ProcessesPage(QWidget):
         self.btn_refresh.setEnabled(bool(conn) and not self._busy)
         self._update_timer()
         self._update_buttons()
+
+    def _open_tree(self) -> None:
+        """Открыть диалог «Дерево процессов» (иерархия PID → потомки)."""
+        if not self.host.require_connection():
+            return
+        try:
+            from .process_tree_dialog import ProcessTreeDialog
+
+            ProcessTreeDialog(self, self.host).exec()
+        except Exception:
+            traceback.print_exc()
 
     def shutdown(self) -> None:
         self._timer.stop()

@@ -17,7 +17,7 @@
 | Статистика и сайт | Cloudflare Worker + D1 (`stats/worker/`), статические страницы GitHub Pages (`docs/`) |
 | Сборка exe | PyInstaller (onefile, windowed) |
 | Установщик | Inno Setup 6 (`installer/DeckDeck.iss`) |
-| Тесты | `unittest` (стандартная библиотека), 1409 теста без сети (1 skipped) |
+| Тесты | `unittest` (стандартная библиотека), 1914 теста без сети (1 skipped) |
 | CI/CD | GitHub Actions (`.github/workflows/ci.yml`, `release.yml`) |
 
 ---
@@ -65,7 +65,7 @@ steamdeck_manager/
                                 локализация, статистика, перезапуск, автообновление, мастер, веб-сервер
     core/                       ядро (без сети в тестах)
     gui/                        PySide6-интерфейс (12 страниц)
-    tests/                      1409 unittest-теста + fakes.py
+    tests/                      1914 unittest-теста + fakes.py
 ```
 
 ### Ядро — `steamdeck_manager/core/`
@@ -126,7 +126,7 @@ steamdeck_manager/
 
 ### Тесты — `steamdeck_manager/tests/`
 
-1409 unit-теста (1 skipped; `test_core.py`, `test_mods.py`, `test_fps.py`, `test_community_presets.py`, `test_game_settings.py`, `test_health.py`, `test_saves.py`, `test_storage.py`, `test_proton.py`, `test_thunderstore.py`, `test_i18n.py`, `test_stats.py`, `test_updater.py`, `test_wizard.py`, `test_webui.py`, `test_visibility_ui.py`, `test_visibility_classic.py` и др.) и `fakes.py` с фейковыми SSH/Deck-объектами. **Тесты не ходят в сеть и не подключаются к реальному Steam Deck.**
+1914 unit-теста (1 skipped; `test_core.py`, `test_mods.py`, `test_fps.py`, `test_community_presets.py`, `test_game_settings.py`, `test_health.py`, `test_saves.py`, `test_storage.py`, `test_proton.py`, `test_thunderstore.py`, `test_i18n.py`, `test_stats.py`, `test_updater.py`, `test_wizard.py`, `test_webui.py`, `test_visibility_ui.py`, `test_visibility_classic.py` и др.) и `fakes.py` с фейковыми SSH/Deck-объектами. **Тесты не ходят в сеть и не подключаются к реальному Steam Deck.**
 
 ```powershell
 $env:PYTHONIOENCODING = "utf-8"
@@ -197,8 +197,8 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed ^
 Установщик собирается **после** сборки exe:
 
 1. Установите [Inno Setup 6](https://jrsoftware.org/isinfo.php) (в CI ставится через `choco install innosetup -y`, локально — `winget install JRSoftware.InnoSetup`) и убедитесь, что `dist\SteamDeckManager.exe` уже собран.
-2. Запустите `build_installer.bat` (можно передать версию аргументом: `build_installer.bat 4.5.0`; без аргумента версия берётся из `#define MyAppVersion` в `installer\DeckDeck.iss`). Вручную: `ISCC.exe /DMyAppVersion=4.5.0 installer\DeckDeck.iss`.
-3. Результат — **`dist\DeckDeck-Setup-<версия>.exe`** (для 4.5.0 — `dist\DeckDeck-Setup-4.5.0.exe`). Установщик упаковывает `dist\SteamDeckManager.exe` и `LICENSE`, создаёт ярлык в меню «Пуск» и (опционально) на рабочем столе, по умолчанию ставится для текущего пользователя (`PrivilegesRequired=lowest`) с возможностью выбрать установку для всех пользователей и штатно удаляется через «Параметры → Приложения».
+2. Запустите `build_installer.bat` (можно передать версию аргументом: `build_installer.bat 4.6.0`; без аргумента версия берётся из `#define MyAppVersion` в `installer\DeckDeck.iss`). Вручную: `ISCC.exe /DMyAppVersion=4.6.0 installer\DeckDeck.iss`.
+3. Результат — **`dist\DeckDeck-Setup-<версия>.exe`** (для 4.6.0 — `dist\DeckDeck-Setup-4.6.0.exe`). Установщик упаковывает `dist\SteamDeckManager.exe` и `LICENSE`, создаёт ярлык в меню «Пуск» и (опционально) на рабочем столе, по умолчанию ставится для текущего пользователя (`PrivilegesRequired=lowest`) с возможностью выбрать установку для всех пользователей и штатно удаляется через «Параметры → Приложения».
 
 Скрипт установщика — `installer\DeckDeck.iss` (брендинг — `installer\branding\`, генератор — `installer\make_branding.py`).
 

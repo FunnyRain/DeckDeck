@@ -322,8 +322,22 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .layout {
   max-width: 1120px; margin: 0 auto; padding: 14px 14px calc(34px + var(--safe-bottom));
   display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "status" "screen" "fps" "actions" "files" "terminal";
+  grid-template-areas: "notice" "status" "screen" "fps" "actions" "files" "terminal";
 }
+#guestNotice { grid-area: notice; }
+.guest-notice {
+  display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+  padding: 10px 13px; border-radius: 14px;
+  background: rgba(245, 158, 11, .10); border: 1px solid rgba(245, 158, 11, .30);
+  color: #FDE68A; font-size: 12.5px; line-height: 1.4;
+}
+.guest-notice[hidden] { display: none !important; }
+.guest-badge {
+  display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px;
+  background: rgba(245, 158, 11, .16); border: 1px solid rgba(245, 158, 11, .38);
+  color: #FCD34D; font-size: 11px; font-weight: 800; letter-spacing: .03em; white-space: nowrap;
+}
+body.guest-mode .admin-only { display: none !important; }
 #secStatus { grid-area: status; }
 #secScreen { grid-area: screen; }
 #secFps { grid-area: fps; }
@@ -342,7 +356,7 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 @media (min-width: 940px) {
   .layout {
     grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
-    grid-template-areas: "status status" "screen fps" "screen actions" "files terminal";
+    grid-template-areas: "notice notice" "status status" "screen fps" "screen actions" "files terminal";
     align-items: start;
   }
 }
@@ -776,11 +790,15 @@ button.file-main { cursor: pointer; }
       <button type="button" class="nav-chip active" data-target="secStatus" data-i18n="navOverview">Обзор</button>
       <button type="button" class="nav-chip" data-target="secScreen" data-i18n="navScreen">Экран</button>
       <button type="button" class="nav-chip" data-target="secFiles" data-i18n="navFiles">Файлы</button>
-      <button type="button" class="nav-chip" data-target="secTerminal" data-i18n="navTerminal">Терминал</button>
+      <button type="button" class="nav-chip admin-only" data-target="secTerminal" data-i18n="navTerminal">Терминал</button>
     </nav>
   </header>
 
   <main class="layout">
+    <div id="guestNotice" class="guest-notice" hidden>
+      <span id="guestBadge" class="guest-badge" data-i18n="guestBadge">Гостевой режим</span>
+      <span data-i18n="guestNotice">Гостевой доступ: только просмотр — экран, статус и файлы. Команды, быстрые действия и загрузка файлов недоступны.</span>
+    </div>
     <!-- ======================= STATUS ======================= -->
     <section id="secStatus" class="card status-card" aria-labelledby="hStatus">
       <div class="card-head">
@@ -877,7 +895,7 @@ button.file-main { cursor: pointer; }
     </section>
 
     <!-- ======================= ACTIONS ======================= -->
-    <section id="secActions" class="card actions-card" aria-labelledby="hActions">
+    <section id="secActions" class="card actions-card admin-only" aria-labelledby="hActions">
       <div class="card-head">
         <div class="card-title"><span class="card-ico violet"><svg class="ic"><use href="#i-bolt"/></svg></span><h2 id="hActions" data-i18n="actionsTitle">Быстрые действия</h2></div>
       </div>
@@ -920,7 +938,7 @@ button.file-main { cursor: pointer; }
         <div class="card-tools">
           <button id="btnFilesUp" class="btn ghost sm" type="button" disabled><svg class="ic"><use href="#i-arrow-up"/></svg><span data-i18n="up">Наверх</span></button>
           <button id="btnFilesRefresh" class="btn ghost sm" type="button" data-i18n-title="refresh" data-i18n-aria="refresh" title="Обновить" aria-label="Обновить"><svg class="ic"><use href="#i-refresh"/></svg></button>
-          <label id="uploadLabel" class="btn grad sm" tabindex="0" role="button">
+          <label id="uploadLabel" class="btn grad sm admin-only" tabindex="0" role="button">
             <svg class="ic"><use href="#i-upload"/></svg><span data-i18n="upload">Загрузить</span>
             <input id="fileInput" type="file" hidden>
           </label>
@@ -932,7 +950,7 @@ button.file-main { cursor: pointer; }
     </section>
 
     <!-- ======================= TERMINAL ======================= -->
-    <section id="secTerminal" class="card term-card" aria-labelledby="hTerm">
+    <section id="secTerminal" class="card term-card admin-only" aria-labelledby="hTerm">
       <div class="card-head">
         <div class="card-title"><span class="card-ico cyan"><svg class="ic"><use href="#i-terminal"/></svg></span><h2 id="hTerm" data-i18n="cmdTitle">Команда на Deck</h2></div>
         <button id="btnCmdClear" class="btn ghost sm" type="button" data-i18n="cmdClear">Очистить</button>
@@ -1119,6 +1137,9 @@ button.file-main { cursor: pointer; }
       errGeneric: 'Ошибка: {msg}',
       errNetwork: 'Нет связи с компьютером',
       errBadAppId: 'AppID должен состоять только из цифр',
+      guestBadge: 'Гостевой режим',
+      guestNotice: 'Гостевой доступ: только просмотр — экран, статус и файлы. Команды, быстрые действия и загрузка файлов недоступны.',
+      guestDenied: 'Недоступно в гостевом режиме',
       footNote: 'DeckDeck Web UI · трафик остаётся в вашей локальной сети'
     },
     en: {
@@ -1266,6 +1287,9 @@ button.file-main { cursor: pointer; }
       errGeneric: 'Error: {msg}',
       errNetwork: 'Cannot reach the computer',
       errBadAppId: 'AppID must contain digits only',
+      guestBadge: 'Guest mode',
+      guestNotice: 'Guest access: view only — screen, status and files. Commands, quick actions and file uploads are disabled.',
+      guestDenied: 'Not available in guest mode',
       footNote: 'DeckDeck Web UI · traffic stays on your local network'
     }
   };
@@ -1280,6 +1304,7 @@ button.file-main { cursor: pointer; }
   var state = {
     lang: 'ru',
     view: 'login',
+    role: '',
     connected: false,
     linkOk: true,
     statusLoaded: false,
@@ -1332,6 +1357,16 @@ button.file-main { cursor: pointer; }
       });
     }
     return text;
+  }
+
+  function isGuest() { return state.role === 'guest'; }
+
+  function applyRole(role) {
+    state.role = (role === 'guest') ? 'guest' : (role === 'admin' ? 'admin' : '');
+    var guest = state.role === 'guest';
+    document.body.classList.toggle('guest-mode', guest);
+    var notice = $('guestNotice');
+    if (notice) notice.hidden = !guest;
   }
 
   function svgIcon(name, cls) {
@@ -1615,6 +1650,7 @@ button.file-main { cursor: pointer; }
       setLoginLoading(false);
       if (res.ok && res.data && res.data.ok) {
         resetPin();
+        applyRole(res.data.role || 'admin');
         enterApp();
         return;
       }
@@ -1716,6 +1752,7 @@ button.file-main { cursor: pointer; }
     stopTimers();
     stopStream();
     resetAppState();
+    applyRole('');
     resetPin();
     setLoginLoading(false);
     state.loggingIn = false;
@@ -2004,6 +2041,7 @@ button.file-main { cursor: pointer; }
   }
 
   function runAction(name, payload, btn) {
+    if (isGuest()) { toast(t('guestDenied'), 'error'); return Promise.resolve(null); }
     if (!state.connected) { toast(t('toastNotConnected'), 'error'); return Promise.resolve(null); }
     setBtnBusy(btn, true);
     return api('/api/action', { method: 'POST', json: Object.assign({ action: name }, payload || {}) }).then(function (res) {
@@ -2489,6 +2527,7 @@ button.file-main { cursor: pointer; }
 
   function uploadFile(file) {
     if (!file) return;
+    if (isGuest()) { toast(t('guestDenied'), 'error'); return; }
     if (!state.connected) { toast(t('toastNotConnected'), 'error'); return; }
     if (state.uploading) { toast(t('uploadBusy'), 'info'); return; }
     if (!state.path) { toast(t('filesOffline'), 'error'); return; }
@@ -2555,6 +2594,7 @@ button.file-main { cursor: pointer; }
   function runCommand(raw) {
     var cmd = String(raw || '').trim();
     if (!cmd || state.cmdBusy) return;
+    if (isGuest()) { toast(t('guestDenied'), 'error'); return; }
     state.cmdHistory = state.cmdHistory.filter(function (c) { return c !== cmd; });
     state.cmdHistory.push(cmd);
     if (state.cmdHistory.length > 40) state.cmdHistory.shift();
@@ -2772,6 +2812,7 @@ button.file-main { cursor: pointer; }
     // Старт: если cookie-сессия ещё жива — сразу в приложение
     api('/api/status').then(function (res) {
       if (res.ok && res.data && res.data.ok) {
+        applyRole(res.data.role || 'admin');
         applyStatus(res.data);
         enterApp();
       } else {

@@ -3,7 +3,7 @@
 DeckDeck (Steam Deck Manager) is a dark Windows app for managing a **Steam Deck over SSH**: from connection and files to a live screen, mods, saves, an FPS meter, and settings presets. Below is a detailed overview of every module. UI screenshots are in the [gallery](screenshots.md), and step-by-step walkthroughs are in the [user guide](guide.md).
 
 > [!NOTE]
-> **New in 4.4.0–4.5.0:** Russian and English interface with an EN/RU switch in the footer, anonymous statistics and the "Statistics" window, a GitHub Pages dashboard, auto-update, the first-run wizard, and a built-in web interface for controlling the Deck from your phone. Version 4.5.0 adds portable self-update, manual Non-Steam shortcut → Steam AppID mapping, source and FPS filters in "Expected FPS", Web UI PWA mode, and a Deck tools catalog (Decky Loader, EmuDeck, CryoUtilities, Flatseal); 4.4.4 added shortcut sizes, live battery, multi-source FPS and clean auto-update. Details are in the sections below; installation is in [installation](installation.md).
+> **New in 4.6.0 (details in the sections below):** a 19-tool Tools hub, Deck Doctor, system journal, Deck system settings, parental control (PIN, daily limit, quiet hours, per-game limits), trigger → action automations, completion tracker, playtime stats and Steam profiles, HowLongToBeat and delete space forecast in game details, battery autonomy calculator, remote panel and media, shared clipboard, Bluetooth, charging data, internet and Steam CDN speed test, PC ↔ Deck folder sync, controller and display diagnostics, process tree, plugins, gamepad macros, built-in guide with checklist, problem report, interface preferences, desktop widget, Discord Rich Presence and a Web UI guest PIN. Earlier releases added portable self-update, Non-Steam shortcut → Steam AppID mapping, FPS filters, Web UI PWA mode and the Deck tools catalog.
 
 ---
 
@@ -278,3 +278,53 @@ DeckDeck (Steam Deck Manager) is a dark Windows app for managing a **Steam Deck 
 ---
 
 **Next:** [Installation](installation.md) · [User Guide](guide.md) · [Screenshot Gallery](screenshots.md) · [FAQ](faq.md) · [Changelog](../../CHANGELOG.md)
+
+
+## Tools Hub (4.6.0)
+
+The 13th page is a hub of **19 tools** in five sections plus an integrations block. Every tile opens its own dialog; all tools reuse the current SSH connection without leaving DeckDeck.
+
+### Deck and system
+
+- **Deck tools** — the catalog now has 9 tools: Decky Loader, Flatseal (SSH install with sudo confirmation), Lutris, Heroic Games Launcher, MoonDeck, Chiaki, ProtonUp-Qt, EmuDeck and CryoUtilities (status/install where supported, official guide otherwise).
+- **Deck system settings** — SSH service toggle, hostname, timezone, locale and changing the `deck` user password (the password is sent only via stdin to `chpasswd` and never appears in commands or logs).
+- **Deck Doctor** — 8 typical-problem checks (SSH service, Steam, Decky Loader, audio server, network, gamescope, disk space, sudo access) with one-click fixes, confirmation and sudo password prompt.
+- **System journal** — `journalctl` viewer with unit, priority (errors/warnings), period and search filters; copy and save to file.
+- **Parental control** — a 4–8 digit PIN (stored only as salt + PBKDF2-HMAC-SHA256 with brute-force lockout), daily minute limit, quiet hours across midnight, per-AppID limits and PIN prompt before launching games from DeckDeck. On the Deck a user systemd watcher `deckdeck-parental.service` is installed: it counts `reaper SteamLaunch AppId=…` processes and stops the game when the limit or quiet hours are reached. The PIN hash is never sent to the Deck.
+- **Trigger → action automations** — rules with triggers "connected", "disconnected", "battery below/above N%" (fired only when crossing a threshold), "game launched", "scheduled" and actions "run Deck command", "launch game", "notify PC", "sleep Deck", "screenshot"; includes test runs and a last-fired timestamp.
+
+### Games and accounts
+
+- **Completion tracker** — statuses "Backlog / Playing / Completed / Dropped", 0–5 rating, notes, start/finish dates, a queue and a random "what to play next" pick; stored locally in `game_tracker.json`.
+- **Playtime stats** — playtime from the active profile's `localconfig.vdf`: total hours, top-20 games and last-played dates.
+- **Steam profiles on the Deck** — accounts from `loginusers.vdf`, the active profile, switching and signing out with a backup copy of the file (Steam restart is up to you).
+- **HowLongToBeat in game details** — "main / main + extras / 100%" with a 7-day cache and a link to the game page.
+- **Delete space forecast** — the "Delete game…" button measures `game size + compatdata + shadercache` via `du -sb`, shows the forecast and sends Steam the uninstall URI (`steam://uninstall/<appid>`).
+- **Battery autonomy calculator** — runtime estimate from battery capacity: Steam Deck LCD (40 Wh) / OLED (50 Wh) or a custom value, charge level, 3–15 W TDP and overhead.
+
+### Remote and sync
+
+- **Remote panel & media** — MPRIS playback control (playerctl), Deck brightness and volume sliders, Deck notifications, Bluetooth manager (power, devices, scan, connect/disconnect/remove), charging data (voltage/current/power, adapter type and PD), internet and Steam CDN speed test (Cloudflare + Steam CDN, ping and DNS).
+- **Shared clipboard PC ↔ Deck** — send text to the Deck and pull it back (wl-copy/xclip with a file fallback, 100 KB limit).
+- **Remote desktop** — the Screen page stream now accepts mouse, wheel, keyboard and special keys in Desktop Mode, plus a "Deck Remote…" button.
+- **PC ↔ Deck folder sync** — folder pairs with "Two-way / PC → Deck / Deck → PC" directions, excludes (`node_modules`, `*.tmp`, …), a delete-extraneous flag (otherwise the file is restored), scheduled auto-sync (15 min … daily), a last-sync snapshot, manual runs, a log and conflict handling (newer wins; equal mtimes keep the PC version).
+
+### Diagnostics and hardware
+
+- **Controller and display diagnostics** — live test of buttons, sticks, triggers, D-pad and touchscreen/trackpad contacts from Deck evdev events, vibration test (Linux FF), stick drift measurement with suggested dead zone, sound test (440/880 Hz tones) and saving test BMP images for dead-pixel checks.
+- **Process tree** — PID → children hierarchy with subtree CPU/memory totals, search, collapse and a details line; opened from the hub and the "Process tree" button on the Processes page.
+
+### Extensions and help
+
+- **DeckDeck plugins** — user extensions in `%APPDATA%\SteamDeckManager\plugins\<id>\plugin.json`: three action kinds (Deck command, PC command, URL), confirmations, enable/disable (disabled by default); an `example-hello` sample is created automatically.
+- **Gamepad macros** — editor for virtual gamepad button sequences (press/release/tap, duration, delay) played back over uinput on the Deck.
+- **Deck guide** — 7 sections and a 40-item checklist (first steps, SSH, games and Proton, Non-Steam, maintenance, emulators, security) with search and saved progress.
+- **Report a problem** — builds a diagnostics ZIP (version, OS, settings without passwords/keys, redacted profiles, Deck status, usage stats) and opens a GitHub Issue with prepared text.
+- **Interface preferences** — UI scale 80–150%, font size 85–130%, compact mode, animations and a high-contrast theme, applied live.
+
+## Integrations and interface (4.6.0)
+
+- **Windows desktop widget** — a compact always-on-top panel with battery, mode, temperature and "Show window", "Refresh", "Hide" buttons; draggable, remembers its position, toggled in the Tools hub.
+- **Discord Rich Presence** — "playing on Steam Deck…" / "Deck connected" status in Discord via a stdlib IPC client; enable it in the hub after entering an Application ID.
+- **Web UI: roles and guest PIN** — a separate guest PIN (view-only): guests get the screen, status, file list and downloads; commands, quick actions and uploads return 403. Guest sessions are independent from admin sessions, and the guest PIN can be enabled/rotated/generated on the fly.
+- **Game details updates** — tracker status, rating, notes, HowLongToBeat data and the "Tracker…" / "Delete game…" buttons.

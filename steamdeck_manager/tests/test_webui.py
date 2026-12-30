@@ -44,6 +44,7 @@ from steamdeck_manager.webui import (  # noqa: E402
 
 CSRF = {CSRF_HEADER: CSRF_VALUE}
 PIN = "123456"
+GUEST_PIN = "654321"
 ROOT = "/home/deck"
 
 
@@ -602,6 +603,319 @@ class AuthTests(ServerTestCase):
         self.assertEqual(self.backend.actions, [])
         # сессия ещё жива (logout без CSRF не сработал)
         self.assertEqual(self.server.session_count(), 1)
+
+
+# ---------------------------------------------------------------------------
+# 2a. Роли и гостевой PIN
+# ---------------------------------------------------------------------------
+
+class GuestRoleTests(ServerTestCase):
+    FRAME = b"\xff\xd8\xff\xe0guest-frame-one"
+
+    def guest_logged_in(self) -> Client:
+        c = self.client()
+        status, headers, data = c.post("/api/login", json_body={"pin": GUEST_PIN})
+        self.assertEqual(status, 200, data)
+        self.assertEqual(c.json(data), {"ok": True, "role": "guest"})
+        sc = headers.get("set-cookie", "")
+        self.assertIn("dd_session=", sc)
+        c.cookie = sc.split(";", 1)[0]
+        return c
+
+    def admin_logged_in(self) -> Client:
+        c = self.client()
+        status, headers, data = c.post("/api/login", json_body={"pin": PIN})
+        self.assertEqual(status, 200, data)
+        self.assertEqual(c.json(data), {"ok": True, "role": "admin"})
+        c.cookie = headers.get("set-cookie", "").split(";", 1)[0]
+        return c
+
+    def test_guest_pin_validation_and_properties(self) -> None:
+        disabled = WebUIServer(self.backend, port=0, pin=PIN)
+        self.assertIsNone(disabled.guest_pin)
+        self.assertFalse(disabled.guest_enabled)
+        for empty in (None, "", "   "):
+            srv = WebUIServer(self.backend, port=0, pin=PIN, guest_pin=empty)
+            self.assertIsNone(srv.guest_pin, repr(empty))
+            self.assertFalse(srv.guest_enabled, repr(empty))
+        srv = WebUIServer(self.backend, port=0, pin=PIN, guest_pin=GUEST_PIN)
+        self.assertEqual(srv.guest_pin, GUEST_PIN)
+        self.assertTrue(srv.guest_enabled)
+        # позиционный аргумент после pin тоже поддерживается
+        srv_pos = WebUIServer(self.backend, "127.0.0.1", 0, PIN, GUEST_PIN)
+        self.assertEqual(srv_pos.guest_pin, GUEST_PIN)
+        for bad in ("12345", "abcdef", "1234567", "12 345", "65432a"):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                WebUIServer(self.backend, port=0, pin=PIN, guest_pin=bad)
+        # гостевой PIN не может совпадать с PIN администратора
+        with self.assertRaises(ValueError):
+            WebUIServer(self.backend, port=0, pin=PIN, guest_pin=PIN)
+
+    def test_guest_login_and_read_only_access(self) -> None:
+        self.make_server(guest_pin=GUEST_PIN)
+        self.backend.add_file(f"{ROOT}/readme.txt", b"hello guest")
+        self.backend.frame_cycle = [self.FRAME]
+        c = self.client()
+        status, headers, data = c.post("/api/login", json_body={"pin": GUEST_PIN})
+        self.assertEqual(status, 200, data)
+        self.assertEqual(c.json(data), {"ok": True, "role": "guest"})
+        sc = headers.get("set-cookie", "")
+        self.assertIn("dd_session=", sc)
+        self.assertIn("HttpOnly", sc)
+        self.assertIn("SameSite=Strict", sc)
+        c.cookie = sc.split(";", 1)[0]
+        self.assertEqual(self.server.session_count(), 1)
+        self.assertEqual(self.server.session_count("guest"), 1)
+
+        # статус содержит роль текущей сессии
+        status, _, data = c.get("/api/status")
+        self.assertEqual(status, 200)
+        body = c.json(data)
+        self.assertTrue(body["ok"])
+        self.assertEqual(body["role"], "guest")
+        self.assertEqual(body["status"]["hostname"], "steamdeck")
+
+        # файлы: листинг и скачивание разрешены (только чтение)
+        status, _, data = c.get("/api/files?path=/home/deck")
+        self.assertEqual(status, 200)
+        self.assertEqual([e["name"] for e in c.json(data)["entries"]], ["readme.txt"])
+        status, _, data = c.get("/api/download?path=/home/deck/readme.txt")
+        self.assertEqual(status, 200)
+        self.assertEqual(data, b"hello guest")
+
+        # MJPEG-поток разрешён
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        try:
+            conn.request("GET", "/api/stream", headers={"Cookie": c.cookie or ""})
+            resp = conn.getresponse()
+            self.assertEqual(resp.status, 200)
+            self.assertIn("multipart/x-mixed-replace", resp.getheader("Content-Type", ""))
+            streamed = b""
+            deadline = time.monotonic() + 2.0
+            while self.FRAME not in streamed and time.monotonic() < deadline:
+                chunk = resp.read1(4096)
+                if not chunk:
+                    break
+                streamed += chunk
+            self.assertIn(self.FRAME, streamed)
+            resp.close()
+        finally:
+            conn.close()
+
+        # изменения запрещены: 403 JSON, бэкенд не вызывается
+        cases = [
+            ("/api/command", {"json_body": {"cmd": "id"}}),
+            ("/api/action", {"json_body": {"action": "reboot"}}),
+            ("/api/upload?path=/home/deck&name=evil.txt", {"body": b"evil"}),
+        ]
+        for path, kwargs in cases:
+            status, headers, data = c.post(path, **kwargs)
+            self.assertEqual(status, 403, path)
+            self.assertIn("application/json", headers.get("content-type", ""))
+            body = c.json(data)
+            self.assertFalse(body["ok"], path)
+            self.assertIn("error", body)
+        # без CSRF тоже 403 и ничего не происходит
+        status, _, _ = c.post("/api/command", json_body={"cmd": "id"}, csrf=None)
+        self.assertEqual(status, 403)
+        self.assertEqual(self.backend.commands, [])
+        self.assertEqual(self.backend.actions, [])
+        self.assertEqual(self.backend.upload_calls, [])
+        self.assertNotIn(f"{ROOT}/evil.txt", self.backend.file_data)
+        # временный каталог загрузки даже не создавался (или остался пустым)
+        if os.path.isdir(self.tmp_uploads):
+            self.assertEqual(os.listdir(self.tmp_uploads), [])
+        # сессия гостя жива, logout гостю доступен
+        self.assertEqual(c.get("/api/status")[0], 200)
+        status, _, data = c.post("/api/logout")
+        self.assertEqual(status, 200)
+        self.assertTrue(self.server.session_count() == 0)
+        self.assertEqual(c.get("/api/status")[0], 401)
+
+    def test_admin_keeps_full_access_with_guest_enabled(self) -> None:
+        self.make_server(guest_pin=GUEST_PIN)
+        admin = self.admin_logged_in()
+        self.assertEqual(self.server.session_count("admin"), 1)
+        body = admin.json(admin.get("/api/status")[2])
+        self.assertEqual(body["role"], "admin")
+
+        self.assertEqual(admin.post("/api/command", json_body={"cmd": "id"})[0], 200)
+        self.assertEqual(admin.post("/api/action", json_body={"action": "screenshot"})[0], 200)
+        status, _, data = admin.post("/api/upload?path=/home/deck&name=ok.txt", body=b"ok")
+        self.assertEqual(status, 200, data)
+        self.assertEqual(self.backend.commands, ["id"])
+        self.assertEqual(len(self.backend.actions), 1)
+        self.assertEqual(self.backend.file_data[f"{ROOT}/ok.txt"], b"ok")
+
+        # обе роли сосуществуют, гость по-прежнему ограничен
+        guest = self.guest_logged_in()
+        self.assertEqual(self.server.session_count(), 2)
+        self.assertEqual(self.server.session_count("admin"), 1)
+        self.assertEqual(self.server.session_count("guest"), 1)
+        self.assertEqual(guest.post("/api/command", json_body={"cmd": "id"})[0], 403)
+        self.assertEqual(admin.post("/api/command", json_body={"cmd": "uname"})[0], 200)
+        self.assertEqual(self.backend.commands, ["id", "uname"])
+
+    def test_disabled_guest_pin_rejects_guest_login(self) -> None:
+        for guest_arg in (None, "", "   "):
+            self.make_server(restart=True, guest_pin=guest_arg)
+            c = self.client()
+            status, headers, data = c.post("/api/login", json_body={"pin": GUEST_PIN})
+            self.assertEqual(status, 401, repr(guest_arg))
+            self.assertEqual(c.json(data), {"ok": False, "error": "Неверный PIN"})
+            self.assertNotIn("set-cookie", headers)
+            self.assertEqual(self.server.session_count(), 0)
+            # администратор по-прежнему входит
+            status, _, data = c.post("/api/login", json_body={"pin": PIN})
+            self.assertEqual(status, 200, data)
+            self.assertEqual(c.json(data), {"ok": True, "role": "admin"})
+
+    def test_guest_login_uses_shared_pin_throttling(self) -> None:
+        # ошибки с любым PIN считаются в общем счётчике IP и блокируют оба входа
+        self.make_server(guest_pin=GUEST_PIN, max_login_attempts=2)
+        c = self.client()
+        for _ in range(2):
+            status, _, _ = c.post("/api/login", json_body={"pin": "000000"})
+            self.assertEqual(status, 401)
+        for pin in (PIN, GUEST_PIN):
+            status, headers, data = c.post("/api/login", json_body={"pin": pin})
+            self.assertEqual(status, 429, pin)
+            self.assertFalse(c.json(data)["ok"])
+            self.assertNotIn("set-cookie", headers)
+            self.assertGreaterEqual(int(headers.get("retry-after", "0")), 1)
+
+        # успешный гостевой вход сбрасывает счётчик ошибок (как и админский)
+        self.make_server(restart=True, guest_pin=GUEST_PIN, max_login_attempts=2)
+        c = self.client()
+        self.assertEqual(c.post("/api/login", json_body={"pin": "000000"})[0], 401)
+        status, _, data = c.post("/api/login", json_body={"pin": GUEST_PIN})
+        self.assertEqual(status, 200, data)
+        self.assertEqual(c.json(data), {"ok": True, "role": "guest"})
+        self.assertEqual(c.post("/api/login", json_body={"pin": "000000"})[0], 401)
+        status, _, data = c.post("/api/login", json_body={"pin": PIN})
+        self.assertEqual(status, 200, data)
+        self.assertEqual(c.json(data), {"ok": True, "role": "admin"})
+
+    def test_rotation_and_disable_invalidate_sessions_by_role(self) -> None:
+        srv = self.make_server(guest_pin=GUEST_PIN)
+        admin = self.admin_logged_in()
+        guest = self.guest_logged_in()
+        self.assertEqual(srv.session_count(), 2)
+
+        # Смена гостевого PIN завершает только гостевые сессии
+        new_guest = srv.rotate_guest_pin()
+        self.assertRegex(new_guest, r"^\d{6}$")
+        self.assertNotEqual(new_guest, PIN)
+        self.assertNotEqual(new_guest, GUEST_PIN)
+        self.assertEqual(srv.guest_pin, new_guest)
+        self.assertEqual(guest.get("/api/status")[0], 401)
+        status, _, data = admin.get("/api/status")
+        self.assertEqual(status, 200)
+        self.assertEqual(admin.json(data)["role"], "admin")
+        self.assertEqual(srv.session_count(), 1)
+        self.assertEqual(srv.session_count("admin"), 1)
+
+        # старый гостевой PIN больше не работает, новый — работает
+        c = self.client()
+        self.assertEqual(c.post("/api/login", json_body={"pin": GUEST_PIN})[0], 401)
+        status, headers, data = c.post("/api/login", json_body={"pin": new_guest})
+        self.assertEqual(status, 200, data)
+        self.assertEqual(c.json(data)["role"], "guest")
+        c.cookie = headers["set-cookie"].split(";", 1)[0]
+        self.assertEqual(c.get("/api/status")[0], 200)
+        self.assertEqual(srv.session_count("guest"), 1)
+
+        # Явная смена гостевого PIN и отключение: гости умирают, админ жив
+        self.assertEqual(srv.set_guest_pin("112233"), "112233")
+        self.assertEqual(c.get("/api/status")[0], 401)
+        self.assertEqual(admin.get("/api/status")[0], 200)
+        status, headers, data = c.post("/api/login", json_body={"pin": "112233"})
+        self.assertEqual(status, 200, data)
+        c.cookie = headers["set-cookie"].split(";", 1)[0]
+        self.assertIsNone(srv.set_guest_pin(None))
+        self.assertFalse(srv.guest_enabled)
+        self.assertEqual(c.get("/api/status")[0], 401)
+        self.assertEqual(admin.get("/api/status")[0], 200)
+        self.assertEqual(c.post("/api/login", json_body={"pin": "112233"})[0], 401)
+
+        # Валидация: ошибки не меняют состояние
+        for bad in ("12345", "abcdef", "", "1234567"):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                srv.rotate_guest_pin(bad)
+        with self.assertRaises(ValueError):
+            srv.set_guest_pin(PIN)
+        with self.assertRaises(ValueError):
+            srv.set_guest_pin("12345")
+        self.assertIsNone(srv.guest_pin)
+
+        # Админская ротация завершает ВСЕ сессии; гостевой PIN сохраняется
+        self.assertEqual(srv.set_guest_pin(GUEST_PIN), GUEST_PIN)
+        status, headers, data = c.post("/api/login", json_body={"pin": GUEST_PIN})
+        self.assertEqual(status, 200, data)
+        c.cookie = headers["set-cookie"].split(";", 1)[0]
+        self.assertEqual(admin.get("/api/status")[0], 200)
+        self.assertEqual(c.get("/api/status")[0], 200)
+        new_admin = srv.rotate_pin()
+        self.assertRegex(new_admin, r"^\d{6}$")
+        self.assertNotEqual(new_admin, PIN)
+        self.assertNotEqual(new_admin, srv.guest_pin)
+        self.assertEqual(admin.get("/api/status")[0], 401)
+        self.assertEqual(c.get("/api/status")[0], 401)
+        self.assertEqual(srv.session_count(), 0)
+        self.assertEqual(srv.guest_pin, GUEST_PIN)
+        d = self.client()
+        status, headers, data = d.post("/api/login", json_body={"pin": new_admin})
+        self.assertEqual(status, 200, data)
+        self.assertEqual(d.json(data)["role"], "admin")
+        status, headers, data = d.post("/api/login", json_body={"pin": GUEST_PIN})
+        self.assertEqual(status, 200, data)
+        self.assertEqual(d.json(data)["role"], "guest")
+        # совпадение PIN администратора и гостевого запрещено
+        with self.assertRaises(ValueError):
+            srv.rotate_pin(new_pin=GUEST_PIN)
+        self.assertEqual(srv.pin, new_admin)
+
+    def test_session_role_helpers(self) -> None:
+        srv = WebUIServer(self.backend, port=0, pin=PIN, guest_pin=GUEST_PIN)
+        self.assertEqual(srv.match_pin(PIN), "admin")
+        self.assertEqual(srv.match_pin(GUEST_PIN), "guest")
+        self.assertIsNone(srv.match_pin("000000"))
+        self.assertIsNone(srv.match_pin("12345"))
+        self.assertIsNone(srv.match_pin(None))
+        admin_token = srv.create_session()
+        guest_token = srv.create_session("guest")
+        self.assertNotEqual(admin_token, guest_token)
+        self.assertEqual(srv.session_role(admin_token), "admin")
+        self.assertEqual(srv.session_role(guest_token), "guest")
+        self.assertTrue(srv.is_admin_session(admin_token))
+        self.assertFalse(srv.is_admin_session(guest_token))
+        self.assertTrue(srv.is_guest_session(guest_token))
+        self.assertFalse(srv.is_guest_session(admin_token))
+        self.assertTrue(srv.is_session_valid(guest_token))
+        self.assertIsNone(srv.session_role("forged"))
+        self.assertIsNone(srv.session_role(None))
+        with self.assertRaises(ValueError):
+            srv.create_session("root")
+        self.assertEqual(srv.drop_guest_sessions(), 1)
+        self.assertTrue(srv.is_session_valid(admin_token))
+        self.assertFalse(srv.is_session_valid(guest_token))
+        self.assertEqual(srv.session_count(), 1)
+        srv.drop_session(admin_token)
+        self.assertEqual(srv.session_count(), 0)
+        self.assertFalse(srv.is_session_valid(admin_token))
+
+    def test_webpage_has_guest_mode_markers(self) -> None:
+        html = load_webui_html().decode("utf-8")
+        for marker in (
+            'id="guestNotice"',
+            'id="guestBadge"',
+            "guest-mode",
+            "admin-only",
+            "guestDenied",
+            "applyRole",
+        ):
+            self.assertIn(marker, html, marker)
+        self.assertIn("body.guest-mode .admin-only", html)
 
 
 # ---------------------------------------------------------------------------
@@ -2101,6 +2415,116 @@ class WebUIDialogTests(unittest.TestCase):
         dlg.done(0)
         self.assertFalse(dlg._is_running())
         self.assertTrue(dlg._shut)
+
+    def test_dialog_guest_pin_toggle_new_and_server_sync(self) -> None:
+        wd = self.wd
+        dlg = wd.WebUIDialog(
+            None, backend=self.backend, port=0, pin="246810", guest_pin="135791", lan=False
+        )
+        self.dialog = dlg
+        self.assertLessEqual(dlg.height(), 760)
+        self.assertLessEqual(dlg.width(), 800)
+        self.assertTrue(dlg.guest_toggle.isChecked())
+        self.assertEqual(dlg.guest_pin_label.text(), "135791")
+        self.assertTrue(dlg.guest_copy_btn.isEnabled())
+        self.assertTrue(dlg.guest_new_btn.isEnabled())
+        self.assertTrue(dlg.guest_hint_label.text())
+
+        dlg.toggle_server.setChecked(True, animate=False)
+        dlg._on_toggle_server(True)
+        self.assertTrue(dlg._is_running())
+        server = dlg._server
+        self.assertEqual(server.guest_pin, "135791")
+        port = server.port
+
+        # гостевой вход через запущенный диалог
+        g = Client(port)
+        status, headers, data = g.post("/api/login", json_body={"pin": "135791"})
+        self.assertEqual(status, 200, data)
+        self.assertEqual(g.json(data), {"ok": True, "role": "guest"})
+        g.cookie = headers["set-cookie"].split(";", 1)[0]
+        self.assertEqual(g.post("/api/command", json_body={"cmd": "id"})[0], 403)
+        self.assertEqual(g.get("/api/status")[0], 200)
+
+        # админская сессия
+        a = Client(port)
+        status, headers, data = a.post("/api/login", json_body={"pin": "246810"})
+        self.assertEqual(status, 200, data)
+        self.assertEqual(a.json(data), {"ok": True, "role": "admin"})
+        a.cookie = headers["set-cookie"].split(";", 1)[0]
+
+        # новый гостевой PIN: гостевые сессии завершены, админская жива
+        old_guest = dlg.guest_pin_label.text()
+        dlg._new_guest_pin()
+        new_guest = dlg.guest_pin_label.text()
+        self.assertRegex(new_guest, r"^\d{6}$")
+        self.assertNotEqual(new_guest, old_guest)
+        self.assertNotEqual(new_guest, "246810")
+        self.assertEqual(server.guest_pin, new_guest)
+        self.assertEqual(g.get("/api/status")[0], 401)
+        self.assertEqual(a.get("/api/status")[0], 200)
+        self.assertTrue(dlg.guest_note.isVisibleTo(dlg))
+
+        # выключение гостевого доступа на лету
+        dlg.guest_toggle.setChecked(False, animate=False, emit=True)
+        self.assertFalse(dlg._guest_enabled)
+        self.assertIsNone(server.guest_pin)
+        self.assertFalse(dlg.guest_copy_btn.isEnabled())
+        self.assertFalse(dlg.guest_new_btn.isEnabled())
+        self.assertEqual(Client(port).post("/api/login", json_body={"pin": new_guest})[0], 401)
+        self.assertEqual(a.get("/api/status")[0], 200)  # админ не затронут
+
+        # включение обратно применяет сохранённый PIN без перезапуска сервера
+        dlg.guest_toggle.setChecked(True, animate=False, emit=True)
+        self.assertTrue(dlg._guest_enabled)
+        self.assertEqual(server.guest_pin, new_guest)
+        self.assertTrue(dlg.guest_copy_btn.isEnabled())
+        c_guest = Client(port)
+        status, _, data = c_guest.post("/api/login", json_body={"pin": new_guest})
+        self.assertEqual(status, 200, data)
+        self.assertEqual(c_guest.json(data), {"ok": True, "role": "guest"})
+
+    def test_dialog_guest_disabled_by_default_and_restart_keeps_setting(self) -> None:
+        wd = self.wd
+        dlg = wd.WebUIDialog(None, backend=self.backend, port=0, pin="246810", lan=False)
+        self.dialog = dlg
+        self.assertFalse(dlg.guest_toggle.isChecked())
+        self.assertFalse(dlg.guest_copy_btn.isEnabled())
+        self.assertFalse(dlg.guest_new_btn.isEnabled())
+        self.assertRegex(dlg.guest_pin_label.text(), r"^\d{6}$")
+        self.assertNotEqual(dlg.guest_pin_label.text(), "246810")
+
+        dlg.toggle_server.setChecked(True, animate=False)
+        dlg._on_toggle_server(True)
+        self.assertTrue(dlg._is_running())
+        self.assertIsNone(dlg._server.guest_pin)
+
+        # включаем гостя на лету — сервер получает PIN без перезапуска
+        dlg.guest_toggle.setChecked(True, animate=False, emit=True)
+        gp = dlg.guest_pin_label.text()
+        self.assertEqual(dlg._server.guest_pin, gp)
+
+        # смена доступа перезапускает сервер и сохраняет гостевой PIN
+        dlg.access_seg.set_index(1, animate=False, emit=True)
+        self.assertTrue(dlg._is_running())
+        self.assertEqual(dlg._server.guest_pin, gp)
+        c = Client(dlg._server.port)
+        status, _, data = c.post("/api/login", json_body={"pin": gp})
+        self.assertEqual(status, 200, data)
+        self.assertEqual(c.json(data), {"ok": True, "role": "guest"})
+
+        # ротация админского PIN не ломает гостевой и завершает все сессии
+        old_admin = dlg.pin_label.text()
+        dlg._new_pin()
+        new_admin = dlg.pin_label.text()
+        self.assertRegex(new_admin, r"^\d{6}$")
+        self.assertNotEqual(new_admin, old_admin)
+        self.assertNotEqual(new_admin, gp)
+        self.assertEqual(dlg._server.pin, new_admin)
+        self.assertEqual(dlg._server.guest_pin, gp)
+        # rotate_pin завершает все сессии (и гостевые, и админские)
+        self.assertEqual(dlg._server.session_count(), 0)
+        self.assertEqual(c.get("/api/status")[0], 401)
 
     def test_lan_ip_detection_returns_string(self) -> None:
         wd = self.wd

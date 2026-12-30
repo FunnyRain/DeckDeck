@@ -9,7 +9,11 @@
 -----------
 * одностраничный мобильный веб-интерфейс (``assets/webui/index.html``);
 * PIN-авторизация (6 цифр) с cookie-сессией ``dd_session`` и защитой от
-  перебора (5 ошибок с одного IP за 60 с → 429);
+  перебора (5 ошибок с одного IP за 60 с → 429); опциональный гостевой PIN
+  создаёт сессию с ролью ``guest`` (только просмотр: статус, экран, файлы);
+* роли сессий: ``admin`` — полный доступ, ``guest`` — только GET-просмотр
+  (статус, MJPEG-поток, листинг/скачивание файлов); загрузка, команды и
+  быстрые действия для гостя запрещены (HTTP 403);
 * CSRF-заголовок ``X-Requested-With: DeckDeckWeb`` для всех POST ``/api/*``;
 * статус Deck, FPS, MJPEG-поток экрана, файлы (листинг/скачивание/загрузка),
   выполнение команд и быстрые действия (питание, «не спать», скриншот,
@@ -59,6 +63,9 @@ __all__ = [
     "CSRF_HEADER",
     "CSRF_VALUE",
     "DEFAULT_PORT",
+    "ROLE_ADMIN",
+    "ROLE_GUEST",
+    "SESSION_ROLES",
 ]
 
 # ---------------------------------------------------------------------------
@@ -70,6 +77,10 @@ PIN_LENGTH = 6
 PIN_MAX_ATTEMPTS = 5
 PIN_WINDOW_SEC = 60.0
 SESSION_COOKIE = "dd_session"
+#: Роли сессий: администратор (полный доступ) и гость (только просмотр).
+ROLE_ADMIN = "admin"
+ROLE_GUEST = "guest"
+SESSION_ROLES: tuple[str, ...] = (ROLE_ADMIN, ROLE_GUEST)
 CSRF_HEADER = "X-Requested-With"
 CSRF_VALUE = "DeckDeckWeb"
 MAX_JSON_BODY = 64 * 1024
@@ -625,11 +636,23 @@ class _Handler(BaseHTTPRequestHandler):
             return token
         return None
 
-    def _require_auth(self) -> str:
+    def _require_auth(self) -> tuple[str, str]:
+        """Проверить cookie-сессию и вернуть пару ``(токен, роль)``."""
         token = self._session_token()
         if not token:
             raise _Abort(401, "Требуется авторизация")
-        return token
+        role = self._webui.session_role(token)
+        if role not in SESSION_ROLES:
+            raise _Abort(401, "Требуется авторизация")
+        return token, role
+
+    def _require_admin(self, role: str) -> None:
+        """Запретить изменяющие операции сессиям с ролью ``guest``."""
+        if role != ROLE_ADMIN:
+            raise _Abort(
+                403,
+                "Недостаточно прав: действие доступно только администратору (войдите по основному PIN)",
+            )
 
     def _require_csrf(self) -> None:
         if not self._csrf_ok():
@@ -724,9 +747,10 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if route == "/api/login":
             raise _Abort(405, "Метод не поддерживается")
-        self._require_auth()
+        _token, role = self._require_auth()
+        # GET-маршруты доступны обеим ролям (гость — только чтение/просмотр).
         if route == "/api/status":
-            self._serve_status()
+            self._serve_status(role)
         elif route == "/api/stream":
             self._serve_stream()
         elif route == "/api/files":
@@ -785,7 +809,7 @@ class _Handler(BaseHTTPRequestHandler):
             },
         )
 
-    def _serve_status(self) -> None:
+    def _serve_status(self, role: str = ROLE_ADMIN) -> None:
         try:
             raw = self._backend_call("status", default={})
         except _Abort:
@@ -812,6 +836,7 @@ class _Handler(BaseHTTPRequestHandler):
             fps_raw = {}
         payload = {
             "ok": True,
+            "role": role if role in SESSION_ROLES else ROLE_ADMIN,
             "connected": connected,
             "status": status,
             "fps": fps_raw,
@@ -1094,15 +1119,18 @@ class _Handler(BaseHTTPRequestHandler):
             raise _Abort(405, "Метод не поддерживается")
         if not route.startswith("/api/"):
             raise _Abort(404, "Не найдено")
-        token = self._require_auth()
+        token, role = self._require_auth()
         self._require_csrf()
         if route == "/api/logout":
             self._handle_logout(token)
         elif route == "/api/upload":
+            self._require_admin(role)
             self._serve_upload(query)
         elif route == "/api/command":
+            self._require_admin(role)
             self._serve_command()
         elif route == "/api/action":
+            self._require_admin(role)
             self._serve_action()
         elif route in ("/api/status", "/api/files", "/api/download", "/api/stream"):
             raise _Abort(405, "Метод не поддерживается")
@@ -1130,16 +1158,19 @@ class _Handler(BaseHTTPRequestHandler):
             pin = pin_raw.strip()
         else:
             pin = ""
-        if (
-            len(pin) == PIN_LENGTH
-            and pin.isdigit()
-            and secrets.compare_digest(pin, webui.pin)
-        ):
+        role = webui.match_pin(pin)
+        if role is not None:
             webui.register_login_success(ip)
-            token = webui.create_session()
+            token = webui.create_session(role)
             cookie = f"{SESSION_COOKIE}={token}; HttpOnly; SameSite=Strict; Path=/"
-            self._send_json(200, {"ok": True}, headers={"Set-Cookie": cookie})
+            self._send_json(
+                200,
+                {"ok": True, "role": role},
+                headers={"Set-Cookie": cookie},
+            )
             return
+        # Неудачные попытки (и для admin-, и для guest-PIN) считаются в общем
+        # счётчике IP — перебор гостевого PIN не открывает обход лимита.
         webui.register_login_failure(ip)
         raise _Abort(401, "Неверный PIN")
 
@@ -1300,7 +1331,10 @@ class WebUIServer:
             ``0.0.0.0`` — локальная сеть).
         port: желаемый порт (``0`` — любой свободный; при занятости
             перебираются следующие порты).
-        pin: 6-значный PIN; ``None`` — сгенерировать случайный.
+        pin: 6-значный PIN администратора; ``None`` — сгенерировать случайный.
+        guest_pin: опциональный 6-значный гостевой PIN (только просмотр);
+            ``None`` или пустая строка — гостевой доступ выключен. Должен
+            отличаться от PIN администратора.
         allowed_roots: разрешённые корни файловых операций на Deck.
         max_json_body: лимит тела JSON-запросов (байт).
         max_upload_bytes: лимит размера загружаемого файла (байт).
@@ -1318,6 +1352,7 @@ class WebUIServer:
         host: str = "127.0.0.1",
         port: int = DEFAULT_PORT,
         pin: Optional[str] = None,
+        guest_pin: Optional[str] = None,
         *,
         allowed_roots: Iterable[str] = DEFAULT_ALLOWED_ROOTS,
         max_json_body: int = MAX_JSON_BODY,
@@ -1348,12 +1383,26 @@ class WebUIServer:
             pin_text = str(pin).strip()
             if len(pin_text) != PIN_LENGTH or not pin_text.isdigit():
                 raise ValueError("PIN должен состоять из 6 цифр")
+        guest_text: Optional[str]
+        if guest_pin is None:
+            guest_text = None
+        else:
+            raw_guest = str(guest_pin).strip()
+            if raw_guest == "":
+                guest_text = None
+            elif len(raw_guest) != PIN_LENGTH or not raw_guest.isdigit():
+                raise ValueError("Гостевой PIN должен состоять из 6 цифр")
+            elif raw_guest == pin_text:
+                raise ValueError("Гостевой PIN должен отличаться от PIN администратора")
+            else:
+                guest_text = raw_guest
 
         self.backend = backend
         self.host = host_text
         self._requested_port = port_i
         self.port = port_i
         self._pin = pin_text
+        self._guest_pin: Optional[str] = guest_text
         self.allowed_roots = normalize_roots(allowed_roots)
         self.max_json_body = max(1024, int(max_json_body))
         self.max_upload_bytes = max(1, int(max_upload_bytes))
@@ -1374,7 +1423,8 @@ class WebUIServer:
 
         self._lock = threading.RLock()
         self._state_lock = threading.RLock()
-        self._sessions: set[str] = set()
+        #: токен сессии → роль (``admin`` / ``guest``)
+        self._sessions: dict[str, str] = {}
         self._login_failures: dict[str, list[float]] = {}
         self._stop_event = threading.Event()
         self._httpd: Optional[_HTTPServer] = None
@@ -1386,6 +1436,17 @@ class WebUIServer:
     def pin(self) -> str:
         with self._lock:
             return self._pin
+
+    @property
+    def guest_pin(self) -> Optional[str]:
+        """Текущий гостевой PIN или ``None``, если гостевой доступ выключен."""
+        with self._lock:
+            return self._guest_pin
+
+    @property
+    def guest_enabled(self) -> bool:
+        with self._lock:
+            return self._guest_pin is not None
 
     @property
     def url(self) -> str:
@@ -1478,24 +1539,108 @@ class WebUIServer:
                 pass
 
     # -- PIN и сессии -----------------------------------------------------------
-    def rotate_pin(self, new_pin: Optional[str] = None) -> str:
-        """Сменить PIN (по умолчанию — случайный) и завершить все сессии."""
-        if new_pin is None:
-            pin_text = generate_pin()
-        else:
-            pin_text = str(new_pin).strip()
-            if len(pin_text) != PIN_LENGTH or not pin_text.isdigit():
-                raise ValueError("PIN должен состоять из 6 цифр")
+    @staticmethod
+    def _normalize_pin(value: Any, label: str = "PIN") -> str:
+        text = str(value).strip()
+        if len(text) != PIN_LENGTH or not text.isdigit():
+            raise ValueError(f"{label} должен состоять из 6 цифр")
+        return text
+
+    def match_pin(self, pin: Any) -> Optional[str]:
+        """Сопоставить введённый PIN с admin/guest и вернуть роль (или ``None``).
+
+        Оба сравнения выполняются через :func:`secrets.compare_digest` и без
+        раннего выхода, чтобы не раскрывать совпадение по времени.
+        """
+        if not isinstance(pin, str) or len(pin) != PIN_LENGTH or not pin.isdigit():
+            return None
         with self._lock:
+            admin_pin = self._pin
+            guest_pin = self._guest_pin
+        is_admin = secrets.compare_digest(pin, admin_pin)
+        is_guest = guest_pin is not None and secrets.compare_digest(pin, guest_pin)
+        if is_admin:
+            return ROLE_ADMIN
+        if is_guest:
+            return ROLE_GUEST
+        return None
+
+    def rotate_pin(self, new_pin: Optional[str] = None) -> str:
+        """Сменить PIN администратора и завершить ВСЕ сессии (admin и guest)."""
+        with self._lock:
+            if new_pin is None:
+                for _ in range(100):
+                    pin_text = generate_pin()
+                    if pin_text != self._guest_pin:
+                        break
+                else:  # pragma: no cover - практически недостижимо
+                    pin_text = f"{(int(self._pin) + 1) % (10 ** PIN_LENGTH):0{PIN_LENGTH}d}"
+            else:
+                pin_text = self._normalize_pin(new_pin)
+                if self._guest_pin is not None and pin_text == self._guest_pin:
+                    raise ValueError("PIN администратора не должен совпадать с гостевым PIN")
             self._pin = pin_text
             self._sessions.clear()
             self._login_failures.clear()
         return pin_text
 
-    def create_session(self) -> str:
+    def set_guest_pin(self, new_pin: Optional[str] = None) -> Optional[str]:
+        """Задать/отключить гостевой PIN; завершает только гостевые сессии.
+
+        ``None`` или пустая строка отключают гостевой доступ. Администраторские
+        сессии при этом сохраняются.
+        """
+        with self._lock:
+            guest_text: Optional[str]
+            if new_pin is None:
+                guest_text = None
+            else:
+                raw = str(new_pin).strip()
+                if raw == "":
+                    guest_text = None
+                else:
+                    guest_text = self._normalize_pin(raw, "Гостевой PIN")
+                    if guest_text == self._pin:
+                        raise ValueError("Гостевой PIN должен отличаться от PIN администратора")
+            self._guest_pin = guest_text
+            self._drop_sessions_locked(ROLE_GUEST)
+        return guest_text
+
+    def rotate_guest_pin(self, new_pin: Optional[str] = None) -> str:
+        """Сменить гостевой PIN (по умолчанию — случайный), завершив гостевые сессии."""
+        with self._lock:
+            if new_pin is None:
+                for _ in range(100):
+                    guest_text = generate_pin()
+                    if guest_text != self._pin:
+                        break
+                else:  # pragma: no cover - практически недостижимо
+                    guest_text = f"{(int(self._pin) + 1) % (10 ** PIN_LENGTH):0{PIN_LENGTH}d}"
+            else:
+                guest_text = self._normalize_pin(new_pin, "Гостевой PIN")
+                if guest_text == self._pin:
+                    raise ValueError("Гостевой PIN должен отличаться от PIN администратора")
+            self._guest_pin = guest_text
+            self._drop_sessions_locked(ROLE_GUEST)
+        return guest_text
+
+    def _drop_sessions_locked(self, role: Optional[str] = None) -> int:
+        if role is None:
+            removed = len(self._sessions)
+            self._sessions.clear()
+            return removed
+        tokens = [token for token, token_role in self._sessions.items() if token_role == role]
+        for token in tokens:
+            self._sessions.pop(token, None)
+        return len(tokens)
+
+    def create_session(self, role: str = ROLE_ADMIN) -> str:
+        """Создать сессию с ролью ``admin`` (по умолчанию) или ``guest``."""
+        if role not in SESSION_ROLES:
+            raise ValueError(f"Неизвестная роль сессии: {role!r}")
         token = secrets.token_urlsafe(32)
         with self._lock:
-            self._sessions.add(token)
+            self._sessions[token] = role
         return token
 
     def is_session_valid(self, token: Optional[str]) -> bool:
@@ -1504,15 +1649,35 @@ class WebUIServer:
         with self._lock:
             return token in self._sessions
 
+    def session_role(self, token: Optional[str]) -> Optional[str]:
+        """Роль сессии по токену (``admin`` / ``guest``) или ``None``."""
+        if not token or not isinstance(token, str):
+            return None
+        with self._lock:
+            return self._sessions.get(token)
+
+    def is_admin_session(self, token: Optional[str]) -> bool:
+        return self.session_role(token) == ROLE_ADMIN
+
+    def is_guest_session(self, token: Optional[str]) -> bool:
+        return self.session_role(token) == ROLE_GUEST
+
     def drop_session(self, token: Optional[str]) -> None:
         if not token:
             return
         with self._lock:
-            self._sessions.discard(token)
+            self._sessions.pop(token, None)
 
-    def session_count(self) -> int:
+    def drop_guest_sessions(self) -> int:
+        """Завершить все гостевые сессии (администраторские остаются)."""
         with self._lock:
-            return len(self._sessions)
+            return self._drop_sessions_locked(ROLE_GUEST)
+
+    def session_count(self, role: Optional[str] = None) -> int:
+        with self._lock:
+            if role is None:
+                return len(self._sessions)
+            return sum(1 for token_role in self._sessions.values() if token_role == role)
 
     # -- защита от перебора PIN ---------------------------------------------------
     def _prune_failures(self, ip: str, now: float) -> list[float]:

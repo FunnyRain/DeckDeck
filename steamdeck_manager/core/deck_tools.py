@@ -4,7 +4,12 @@
 * Decky Loader — загрузчик плагинов для Gaming Mode (``~/homebrew``);
 * EmuDeck — настройщик эмуляторов (``~/.config/EmuDeck``, ``~/Emulation``);
 * CryoUtilities — тюнинг swap/TRIM (``~/.cryo_utilities``);
-* Flatseal — менеджер прав Flatpak-приложений (``com.github.tchx84.Flatseal``).
+* Flatseal — менеджер прав Flatpak-приложений (``com.github.tchx84.Flatseal``);
+* Lutris — игровая платформа для Linux (``net.lutris.Lutris``);
+* Heroic Games Launcher — лаунчер Epic/GOG/Amazon (``com.heroicgameslauncher.hgl``);
+* MoonDeck — плагин Decky Loader для стриминга с ПК (``~/homebrew/plugins``);
+* Chiaki — Remote Play для PS4/PS5 (``re.chiaki.Chiaki``);
+* ProtonUp-Qt — менеджер версий Proton/Wine (``net.davidotek.pupgui2``).
 
 Модуль не зависит от GUI: только stdlib и переданный :class:`DeckSSH`.
 """
@@ -22,6 +27,12 @@ __all__ = [
     "DeckToolStatus",
     "TOOLS",
     "FLATSEAL_APP_ID",
+    "LUTRIS_APP_ID",
+    "HEROIC_APP_ID",
+    "CHIAKI_APP_ID",
+    "PROTONUP_APP_ID",
+    "FLATPAK_APP_IDS",
+    "MOONDECK_URL",
     "DECKY_INSTALL_SCRIPT_URL",
     "CRYO_INSTALL_SCRIPT_URL",
     "list_tools",
@@ -35,6 +46,19 @@ __all__ = [
 
 DETECT_TIMEOUT = 30.0
 FLATSEAL_APP_ID = "com.github.tchx84.Flatseal"
+LUTRIS_APP_ID = "net.lutris.Lutris"
+HEROIC_APP_ID = "com.heroicgameslauncher.hgl"
+CHIAKI_APP_ID = "re.chiaki.Chiaki"
+PROTONUP_APP_ID = "net.davidotek.pupgui2"
+MOONDECK_URL = "https://github.com/FrogTheFrog/moondeck"
+#: Соответствие «ключ инструмента → Flatpak app id» для Flatpak-инструментов каталога.
+FLATPAK_APP_IDS: dict[str, str] = {
+    "flatseal": FLATSEAL_APP_ID,
+    "lutris": LUTRIS_APP_ID,
+    "heroic": HEROIC_APP_ID,
+    "chiaki": CHIAKI_APP_ID,
+    "protonup": PROTONUP_APP_ID,
+}
 DECKY_INSTALL_SCRIPT_URL = (
     "https://github.com/SteamDeckHomebrew/decky-installer/releases/latest/"
     "download/install_release.sh"
@@ -43,9 +67,13 @@ CRYO_INSTALL_SCRIPT_URL = (
     "https://raw.githubusercontent.com/CryoByte33/steam-deck-utilities/main/install.sh"
 )
 
-_FLATSEAL_INSTALL_COMMAND = (
-    "sudo -S -p '' flatpak install -y --noninteractive flathub " + FLATSEAL_APP_ID
-)
+
+def _flatpak_install_command(app_id: str) -> str:
+    """Команда автоматической установки Flatpak-приложения из Flathub через sudo."""
+    return f"sudo -S -p '' flatpak install -y --noninteractive flathub {app_id}"
+
+
+_FLATSEAL_INSTALL_COMMAND = _flatpak_install_command(FLATSEAL_APP_ID)
 _DECKY_INSTALL_COMMAND = (
     "sudo -S -p '' sh -c '"
     "f=$(mktemp /tmp/deckdeck-decky.XXXXXX.sh) || exit 1; "
@@ -158,6 +186,97 @@ TOOLS: tuple[DeckTool, ...] = (
             "Proton не влияет — нужен только для Flatpak-программ."
         ),
     ),
+    DeckTool(
+        key="lutris",
+        name="Lutris",
+        description=(
+            "Открытая игровая платформа для Linux: собирает игры из Steam, GOG, Epic Games, "
+            "Battle.net и других источников в одном месте, запускает Windows-игры через "
+            "Wine/Proton и помогает ставить дополнительные лаунчеры."
+        ),
+        url="https://flathub.org/apps/net.lutris.Lutris",
+        install_kind="flatpak",
+        needs_sudo=True,
+        needs_desktop=False,
+        unattended=True,
+        note=(
+            "Ставится Flatpak-пакетом из Flathub (нужен sudo-пароль). Запускайте Lutris из "
+            "режима рабочего стола; для добавления игр в Steam используйте ярлыки Lutris."
+        ),
+    ),
+    DeckTool(
+        key="heroic",
+        name="Heroic Games Launcher",
+        description=(
+            "Лаунчер для игр из Epic Games Store, GOG и Amazon Games на Linux: установка и "
+            "запуск через Proton/Wine, облачные сохранения и поддержка сторонних магазинов. "
+            "Пригодится, если игры куплены не в Steam."
+        ),
+        url="https://flathub.org/apps/com.heroicgameslauncher.hgl",
+        install_kind="flatpak",
+        needs_sudo=True,
+        needs_desktop=False,
+        unattended=True,
+        note=(
+            "Ставится Flatpak-пакетом из Flathub (нужен sudo-пароль). Для входа в Epic Games "
+            "потребуются аккаунт и интернет; игры занимают место на накопителе Deck."
+        ),
+    ),
+    DeckTool(
+        key="moondeck",
+        name="MoonDeck",
+        description=(
+            "Плагин Decky Loader для стриминга игр с мощного ПК на Steam Deck через Moonlight: "
+            "добавляет запуск в меню Quick Access и умеет будить ПК по сети."
+        ),
+        url=MOONDECK_URL,
+        install_kind="manual",
+        needs_sudo=False,
+        needs_desktop=False,
+        unattended=False,
+        note=(
+            "Это плагин Decky Loader: сначала установите Decky Loader, затем в Gaming Mode "
+            "откройте магазин плагинов Decky и установите MoonDeck оттуда. На ПК понадобится "
+            "Moonlight/Sunshine или GeForce Experience (GameStream)."
+        ),
+    ),
+    DeckTool(
+        key="chiaki",
+        name="Chiaki",
+        description=(
+            "Клиент удалённого воспроизведения (Remote Play) для PlayStation 4 и PlayStation 5: "
+            "позволяет играть с консоли на Steam Deck по Wi-Fi. Альтернатива — более новый "
+            "форк Chiaki-ng."
+        ),
+        url="https://flathub.org/apps/re.chiaki.Chiaki",
+        install_kind="flatpak",
+        needs_sudo=True,
+        needs_desktop=False,
+        unattended=True,
+        note=(
+            "Ставится Flatpak-пакетом re.chiaki.Chiaki из Flathub (нужен sudo-пароль). Если "
+            "пакет недоступен или нужен Chiaki-ng, установите клиент вручную из магазина "
+            "приложений. Для сопряжения нужна PS4/PS5 с включённым Remote Play."
+        ),
+    ),
+    DeckTool(
+        key="protonup",
+        name="ProtonUp-Qt",
+        description=(
+            "Менеджер версий Proton и Wine: устанавливает и удаляет GE-Proton, Proton-CachyOS, "
+            "Luxtorpeda, Boxtron и другие инструменты совместимости, а также показывает, какие "
+            "версии уже доступны в Steam."
+        ),
+        url="https://flathub.org/apps/net.davidotek.pupgui2",
+        install_kind="flatpak",
+        needs_sudo=True,
+        needs_desktop=False,
+        unattended=True,
+        note=(
+            "Ставится Flatpak-пакетом из Flathub (нужен sudo-пароль). Новые версии Proton "
+            "ставятся в ~/.steam/root/compatibilitytools.d и появляются в свойствах игр Steam."
+        ),
+    ),
 )
 
 
@@ -185,6 +304,8 @@ def build_detect_command() -> str:
             "[ -f \"$HOME/homebrew/services/PluginLoader\" ] && printf '@@DECKY_BIN@@1\\n' || true",
             "printf '@@DECKY_VER@@%s\\n' \"$(cat \"$HOME/homebrew/services/.loader.version\" 2>/dev/null)\"",
             "printf '@@DECKY_PLUGINS@@%s\\n' \"$(find \"$HOME/homebrew/plugins\" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l | tr -d ' ')\"",
+            "if [ -d \"$HOME/homebrew/plugins/moondeck\" ] || [ -d \"$HOME/homebrew/plugins/MoonDeck\" ]; "
+            "then printf '@@MOONDECK_PLUGIN@@1\\n'; fi",
             "[ -f \"$HOME/.cryo_utilities/cryo_utilities\" ] && printf '@@CRYO_BIN@@1\\n' || true",
             "[ -d \"$HOME/.config/EmuDeck\" ] && printf '@@EMUDECK_CFG@@1\\n' || true",
             "[ -d \"$HOME/Emulation\" ] && printf '@@EMUDECK_DIR@@1\\n' || true",
@@ -243,12 +364,7 @@ def parse_detect_output(stdout: str) -> list[DeckToolStatus]:
     emudeck_installed = emudeck_core
 
     cryo_installed = markers.get("CRYO_BIN", "") == "1"
-
-    flatseal_version = flatpak_apps.get(FLATSEAL_APP_ID, "")
-    flatseal_installed = FLATSEAL_APP_ID in flatpak_apps
-    flatseal_detail = "flatpak: " + FLATSEAL_APP_ID
-    if flatseal_version:
-        flatseal_detail += f" {flatseal_version}"
+    moondeck_installed = markers.get("MOONDECK_PLUGIN", "") == "1"
 
     statuses: list[DeckToolStatus] = []
     for tool in TOOLS:
@@ -277,13 +393,27 @@ def parse_detect_output(stdout: str) -> list[DeckToolStatus]:
                     detail="$HOME/.cryo_utilities/cryo_utilities" if cryo_installed else "",
                 )
             )
-        elif tool.key == "flatseal":
+        elif tool.key == "moondeck":
             statuses.append(
                 DeckToolStatus(
                     key=tool.key,
-                    installed=flatseal_installed,
-                    version=flatseal_version,
-                    detail=flatseal_detail if flatseal_installed else "",
+                    installed=moondeck_installed,
+                    detail="плагин Decky: ~/homebrew/plugins/MoonDeck" if moondeck_installed else "",
+                )
+            )
+        elif tool.key in FLATPAK_APP_IDS:
+            app_id = FLATPAK_APP_IDS[tool.key]
+            app_version = flatpak_apps.get(app_id, "")
+            app_installed = app_id in flatpak_apps
+            app_detail = "flatpak: " + app_id
+            if app_version:
+                app_detail += f" {app_version}"
+            statuses.append(
+                DeckToolStatus(
+                    key=tool.key,
+                    installed=app_installed,
+                    version=app_version,
+                    detail=app_detail if app_installed else "",
                 )
             )
         else:  # pragma: no cover - защита на случай расширения каталога
@@ -300,10 +430,10 @@ def detect_tools(ssh: DeckSSH) -> list[DeckToolStatus]:
 def build_install_command(key: str) -> str:
     """Shell-команда установки инструмента (только для ``unattended=True``)."""
     tool = get_tool(key)
-    if tool.key == "flatseal":
-        return _FLATSEAL_INSTALL_COMMAND
     if tool.key == "decky":
         return _DECKY_INSTALL_COMMAND
+    if tool.key in FLATPAK_APP_IDS:
+        return _flatpak_install_command(FLATPAK_APP_IDS[tool.key])
     if tool.key == "cryoutilities":
         raise DeckToolsError(
             "CryoUtilities устанавливается вручную в режиме рабочего стола (нужен zenity/графика)"
@@ -312,11 +442,20 @@ def build_install_command(key: str) -> str:
         raise DeckToolsError(
             "EmuDeck устанавливается вручную через мастер в режиме рабочего стола"
         )
+    if tool.key == "moondeck":
+        raise DeckToolsError(
+            "MoonDeck — плагин Decky Loader: установите его через магазин плагинов Decky "
+            "в игровом режиме"
+        )
     raise DeckToolsError(f"У инструмента {tool.key!r} нет команды установки")
 
 
 _INSTALL_TIMEOUTS = {
     "flatseal": 900.0,
+    "lutris": 900.0,
+    "heroic": 900.0,
+    "chiaki": 900.0,
+    "protonup": 900.0,
     "decky": 600.0,
     "cryoutilities": 300.0,
 }

@@ -96,6 +96,7 @@ from .pages_monitor import MonitorPage
 from .pages_network import NetworkPage
 from .pages_processes import ProcessesPage
 from .pages_screen import ScreenPage
+from .pages_tools import ToolsPage
 from .theme import (
     BLUE,
     CYAN,
@@ -162,10 +163,10 @@ def should_poll_status(
         return True
     return elapsed >= float(min_gap) or elapsed < 0
 
-#: Порядок страниц и пунктов сайдбара (v3.2: 12 пунктов)
+#: Порядок страниц и пунктов сайдбара (4.6.0: 13 пунктов — добавлен хаб «Инструменты»)
 PAGES = (
     "connect", "screen", "files", "games", "mods", "monitor", "disk",
-    "processes", "network", "commands", "device", "health",
+    "processes", "network", "commands", "device", "health", "tools",
 )
 PAGE_META = (
     ("Подключение", "Настройте доступ к Steam Deck по SSH: профили, поиск в сети и ключи"),
@@ -180,6 +181,7 @@ PAGE_META = (
     ("Команды", "Быстрые команды, сниппеты и интерактивный PTY-терминал"),
     ("Устройство", "Состояние Steam Deck, питание, режим сна и скриншоты"),
     ("Обслуживание", "Health-check Steam Deck: оценка состояния, проверки и быстрые действия"),
+    ("Инструменты", "Дополнительные инструменты DeckDeck: Deck и система, игры и аккаунты, пульт и связь, диагностика, расширения и помощь"),
 )
 NAV_ITEMS = (
     ("Подключение", "link"),
@@ -194,6 +196,7 @@ NAV_ITEMS = (
     ("Команды", "terminal"),
     ("Устройство", "deck"),
     ("Обслуживание", "shield-check"),
+    ("Инструменты", "wrench"),
 )
 
 
@@ -343,6 +346,7 @@ class MainWindow(QMainWindow):
         self._init_tray()
         self._load_profiles()
         self._start_status_polling()
+        self._restore_integrations()
         self._update_connection_ui()
         self._update_chips()
         self._update_sidebar_status()
@@ -356,7 +360,30 @@ class MainWindow(QMainWindow):
         self._dark_bar_applied = False
         self._started_at = time.time()
         self._usage_store = UsageStore()
+        try:
+            self._settings = SettingsStore()
+        except Exception:
+            self._settings = None
         self.bridge = UiBridge(self)
+
+        # --- интеграции 4.6.0: UI-настройки, виджет, Discord, автоматизации, синхронизация папок
+        self._ui_prefs = None
+        try:
+            from ..core.ui_prefs import load_ui_prefs
+
+            self._ui_prefs = load_ui_prefs(self._settings)
+        except Exception:
+            self._ui_prefs = None
+        self._desktop_widget = None
+        self._discord_rpc = None
+        self._discord_last_key = None
+        self._current_game_name = ""
+        self._automation_store = None
+        self._automation_ctx: dict = {}
+        self._automation_timer: Optional[QTimer] = None
+        self._folder_sync_store = None
+        self._folder_sync_timer: Optional[QTimer] = None
+        self._folder_sync_running = False
 
         self._gen = 0
         self.ssh: Optional[DeckSSH] = None
@@ -773,6 +800,7 @@ class MainWindow(QMainWindow):
         self.commands_page = CommandsPage(self)
         self.device_page = DevicePage(self)
         self.health_page = HealthPage(self)
+        self.tools_page = ToolsPage(self)
         self._pages = {
             "connect": self._build_connect_page(),
             "screen": self.screen_page,
@@ -786,6 +814,7 @@ class MainWindow(QMainWindow):
             "commands": self.commands_page,
             "device": self.device_page,
             "health": self.health_page,
+            "tools": self.tools_page,
         }
         for key in PAGES:
             page = self._pages[key]
@@ -834,27 +863,33 @@ class MainWindow(QMainWindow):
         brand.addLayout(bcol)
         brand.addStretch(1)
         sl.addLayout(brand)
-        sl.addSpacing(10)
+        sl.addSpacing(6)
 
         sl.addWidget(make_label("НАВИГАЦИЯ", 10, 700, MUTED, spacing=1.6))
-        sl.addSpacing(6)
+        sl.addSpacing(4)
 
         self.nav_group = QButtonGroup(self)
         self.nav_group.setExclusive(True)
         self.nav_buttons: list[SidebarButton] = []
         for idx, (title, icon_name) in enumerate(NAV_ITEMS):
             btn = SidebarButton(title, icon_name, sb)
+            # 13 пунктов навигации (4.6.0): чуть компактнее, чтобы карточка статуса
+            # целиком помещалась в минимальном окне 1040×660.
+            btn.setFixedHeight(33)
             self.nav_group.addButton(btn, idx)
             btn.clicked.connect(lambda checked=False, i=idx: self._go_to(i))
             sl.addWidget(btn)
             if idx < len(NAV_ITEMS) - 1:
-                sl.addSpacing(2)
+                sl.addSpacing(1)
             self.nav_buttons.append(btn)
         self.nav_buttons[0].setChecked(True)
 
         sl.addStretch(1)
 
         card = Card(sb, padding=(12, 8, 12, 8), radius=16)
+        # Запас по высоте: подпись хоста переносится на 2 строки, а QLabel с
+        # wordWrap не увеличивает sizeHint карточки — без минимума текст обрезался.
+        card.setMinimumHeight(70)
         row = QHBoxLayout()
         row.setSpacing(8)
         self.side_dot = PulseDot(16, card)
@@ -2508,6 +2543,17 @@ class MainWindow(QMainWindow):
         if status is None:
             self.refresh_status(manual=False)
         self._maybe_fetch_mac(gen, ssh, ops)
+        self._emit_automation_event({"type": "connect"})
+        try:
+            if self._desktop_widget is not None:
+                self._desktop_widget.update_state(True, dict(self.status or {}))
+        except Exception:
+            pass
+        try:
+            self._update_discord_presence(force=True)
+        except Exception:
+            pass
+        QTimer.singleShot(2500, self._folder_sync_on_connected)
 
     def _on_connect_failed(self, message: str) -> None:
         self._connecting = False
@@ -2540,6 +2586,17 @@ class MainWindow(QMainWindow):
         self._update_sidebar_status()
         self._update_connection_ui()
         self._set_status("Отключение…", "info")
+        self._emit_automation_event({"type": "disconnect"})
+        self._current_game_name = ""
+        try:
+            if self._desktop_widget is not None:
+                self._desktop_widget.update_state(False, {})
+        except Exception:
+            pass
+        try:
+            self._update_discord_presence(force=True)
+        except Exception:
+            pass
 
         def worker() -> None:
             try:
@@ -2624,6 +2681,24 @@ class MainWindow(QMainWindow):
         self.device_page.update_buttons()
         if manual:
             self._set_status("Статус Deck обновлён.", "ok")
+        try:
+            if self._desktop_widget is not None:
+                self._desktop_widget.update_state(bool(self.connected), dict(self.status or {}))
+        except Exception:
+            pass
+        try:
+            self._update_discord_presence()
+        except Exception:
+            pass
+        try:
+            pct_raw = (self.status or {}).get("battery_percent")
+            if pct_raw is not None:
+                charging = str((self.status or {}).get("battery_status") or "").strip().lower() == "charging"
+                self._emit_automation_event(
+                    {"type": "battery", "percent": float(pct_raw), "charging": charging}
+                )
+        except Exception:
+            pass
 
     def _on_status_error(self, message: str, manual: bool, quiet: bool = False) -> None:
         self._status_busy = False
@@ -2751,6 +2826,369 @@ class MainWindow(QMainWindow):
         if show_awake:
             self.chip_awake.set_state("Не спать", "bolt", WARNING)
 
+    # ================================================================== интеграции 4.6.0
+    def games_provider(self) -> list:
+        """Список игр для диалогов (трекер, статистика) из страницы «Игры»."""
+        try:
+            return list(self.games_page._all_games)
+        except Exception:
+            return []
+
+    def _sync_tools_page(self) -> None:
+        page = getattr(self, "tools_page", None)
+        if page is not None:
+            try:
+                page._sync_toggles()
+            except Exception:
+                pass
+
+    # --- настройки интерфейса ------------------------------------------------
+    def apply_ui_prefs(self, prefs) -> None:
+        """Применить и сохранить настройки интерфейса (масштаб, шрифт, контраст)."""
+        self._ui_prefs = prefs
+        try:
+            from ..core.ui_prefs import apply_to_application
+
+            app = QApplication.instance()
+            if app is not None:
+                apply_to_application(app, prefs)
+        except Exception:
+            traceback.print_exc()
+        try:
+            if self._desktop_widget is not None:
+                self._desktop_widget.update_prefs(prefs)
+        except Exception:
+            pass
+
+    # --- виджет на рабочий стол Windows ---------------------------------------
+    def desktop_widget_enabled(self) -> bool:
+        widget = getattr(self, "_desktop_widget", None)
+        try:
+            return bool(widget is not None and widget.isVisible())
+        except Exception:
+            return False
+
+    def set_desktop_widget_enabled(self, enabled: bool) -> None:
+        """Показать/скрыть always-on-top виджет статуса Deck на рабочем столе."""
+        try:
+            from .desktop_widget import close_desktop_widget, ensure_desktop_widget
+
+            if enabled:
+                widget = ensure_desktop_widget(
+                    self, self, settings=self._settings, prefs=self._ui_prefs
+                )
+                self._desktop_widget = widget
+                widget.update_state(bool(self.connected), dict(self.status or {}))
+                widget.show()
+                widget.raise_()
+                self._set_status("Виджет на рабочем столе включён", "ok")
+            else:
+                close_desktop_widget(self)
+                self._desktop_widget = None
+                self._set_status("Виджет на рабочем столе скрыт", "info")
+            if self._settings is not None:
+                self._settings.set("desktop_widget_enabled", bool(enabled))
+        except Exception as exc:  # noqa: BLE001
+            traceback.print_exc()
+            self._desktop_widget = None
+            try:
+                self.msg_error("Виджет на рабочем столе", f"Не удалось открыть виджет:\n{exc}")
+            except Exception:
+                pass
+        self._sync_tools_page()
+
+    def _restore_integrations(self) -> None:
+        """Восстановить виджет, Discord RPC, автоматизации и таймеры после старта."""
+        try:
+            from ..core.ui_prefs import load_ui_prefs, apply_to_application
+
+            self._ui_prefs = load_ui_prefs(self._settings)
+            app = QApplication.instance()
+            if app is not None:
+                apply_to_application(app, self._ui_prefs)
+        except Exception:
+            traceback.print_exc()
+        try:
+            if self._settings is not None and bool(self._settings.get("desktop_widget_enabled", False)):
+                self.set_desktop_widget_enabled(True)
+        except Exception:
+            traceback.print_exc()
+        try:
+            if self.discord_rpc_enabled() and self.discord_client_id():
+                self._start_discord_rpc()
+        except Exception:
+            traceback.print_exc()
+        self._start_integration_timers()
+
+    # --- Discord Rich Presence -------------------------------------------------
+    def discord_client_id(self) -> str:
+        try:
+            if self._settings is None:
+                return ""
+            return str(self._settings.get("discord_rpc_client_id", "") or "").strip()
+        except Exception:
+            return ""
+
+    def set_discord_client_id(self, client_id: str) -> None:
+        """Сохранить Application ID Discord и перезапустить RPC при необходимости."""
+        value = str(client_id or "").strip()
+        if self._settings is not None:
+            self._settings.set("discord_rpc_client_id", value)
+        was_enabled = self.discord_rpc_enabled()
+        self._stop_discord_rpc()
+        if was_enabled and value:
+            self._start_discord_rpc()
+            self._set_status("Discord Rich Presence: Application ID сохранён", "ok")
+        elif was_enabled and not value:
+            self._set_status("Discord Rich Presence: укажите Application ID", "warn")
+
+    def discord_rpc_enabled(self) -> bool:
+        try:
+            from ..core.discord_rpc import rpc_enabled
+
+            return bool(rpc_enabled(self._settings))
+        except Exception:
+            return False
+
+    def set_discord_rpc_enabled(self, enabled: bool) -> None:
+        """Включить/выключить Discord Rich Presence (нужен Application ID)."""
+        try:
+            from ..core.discord_rpc import set_rpc_enabled
+
+            if enabled and not self.discord_client_id():
+                set_rpc_enabled(self._settings, False)
+                self._set_status("Discord Rich Presence: сначала укажите Application ID", "warn")
+                self.msg_info(
+                    "Discord Rich Presence",
+                    "Укажите Application ID приложения Discord (создаётся на discord.com/developers/applications) "
+                    "в поле рядом и включите переключатель снова.",
+                )
+                self._sync_tools_page()
+                return
+            set_rpc_enabled(self._settings, bool(enabled))
+            if enabled:
+                self._start_discord_rpc()
+                self._set_status("Discord Rich Presence включён", "ok")
+            else:
+                self._stop_discord_rpc()
+                self._set_status("Discord Rich Presence выключен", "info")
+        except Exception as exc:  # noqa: BLE001
+            traceback.print_exc()
+            self._set_status(f"Discord Rich Presence: ошибка — {exc}", "error")
+        self._sync_tools_page()
+
+    def _start_discord_rpc(self) -> None:
+        self._stop_discord_rpc()
+        client_id = self.discord_client_id()
+        if not client_id:
+            return
+        try:
+            from ..core.discord_rpc import DiscordRPC
+
+            self._discord_rpc = DiscordRPC(client_id)
+            self._discord_last_key = None
+            self._update_discord_presence(force=True)
+        except Exception:
+            traceback.print_exc()
+            self._discord_rpc = None
+
+    def _stop_discord_rpc(self) -> None:
+        rpc, self._discord_rpc = self._discord_rpc, None
+        self._discord_last_key = None
+        if rpc is not None:
+            try:
+                rpc.close()
+            except Exception:
+                pass
+
+    def _update_discord_presence(self, force: bool = False) -> None:
+        rpc = self._discord_rpc
+        if rpc is None:
+            return
+        connected = bool(self.connected)
+        status = dict(self.status or {})
+        game = self._current_game_name if connected else ""
+        key = (
+            connected,
+            status.get("battery_percent"),
+            status.get("battery_status"),
+            status.get("session_mode"),
+            game,
+        )
+        if not force and key == self._discord_last_key:
+            return
+        self._discord_last_key = key
+        start_ts = int(self._started_at)
+
+        def work() -> None:
+            try:
+                if connected:
+                    rpc.set_from_status(status, game, connected=True, start_ts=start_ts)
+                else:
+                    rpc.clear()
+            except Exception:
+                pass
+
+        self.spawn(work, "discord-rpc")
+
+    # --- автоматизации «триггер → действие» ------------------------------------
+    def _automation_store_get(self):
+        if self._automation_store is None:
+            try:
+                from ..core.automation import AutomationStore
+
+                self._automation_store = AutomationStore()
+            except Exception:
+                self._automation_store = False
+        return self._automation_store or None
+
+    def _emit_automation_event(self, event: dict) -> None:
+        store = self._automation_store_get()
+        if store is None:
+            return
+        try:
+            from ..core.automation import evaluate_rules
+
+            rules = [rule for rule in store.list_rules() if rule.enabled]
+            if not rules:
+                return
+            self._automation_ctx["now"] = time.time()
+            triggered = evaluate_rules(rules, event, self._automation_ctx)
+            if not triggered:
+                return
+            store.record_triggered(triggered)
+            for item in triggered:
+                self._run_automation_item(item)
+        except Exception:
+            traceback.print_exc()
+
+    def _run_automation_item(self, item) -> None:
+        try:
+            from ..core.automation import run_action
+        except Exception:
+            return
+        action = str(getattr(item, "action", "") or "")
+        params = dict(getattr(item, "params", {}) or {})
+        name = str(getattr(item, "rule_name", "") or getattr(item, "rule_id", "") or "Автоматизация")
+        if action == "notify_pc":
+            title = str(params.get("title") or "DeckDeck — автоматизация")
+            text = str(params.get("text") or name)
+            try:
+                self.notify(title, text)
+            except Exception:
+                pass
+            self._set_status(f"Автоматизация «{name}»: {shorten_text(text, 100)}", "info")
+            return
+        if not (self.connected and self.ssh is not None and self.ops is not None and not self._closing):
+            return
+
+        def job(ssh, ops):
+            return run_action(ssh, action, params, notify_cb=None)
+
+        def ok(result) -> None:
+            is_ok = bool(getattr(result, "ok", True))
+            message = str(getattr(result, "message", "") or ("выполнено" if is_ok else "ошибка"))
+            self._set_status(f"Автоматизация «{name}»: {shorten_text(message, 90)}", "ok" if is_ok else "warn")
+
+        def err(message: str) -> None:
+            self._set_status(f"Автоматизация «{name}»: ошибка — {shorten_text(message, 70)}", "error")
+
+        self.run_remote("automation", job, on_ok=ok, on_err=err, auto_reconnect=False)
+
+    def note_game_launched(self, name: str, appid: str = "") -> None:
+        """Запомнить запущенную из DeckDeck игру (Discord RPC, автоматизации)."""
+        self._current_game_name = str(name or "")
+        self._emit_automation_event({"type": "game_launched", "appid": str(appid or "")})
+        try:
+            self._update_discord_presence(force=True)
+        except Exception:
+            pass
+
+    def _automation_tick(self) -> None:
+        if self._closing:
+            return
+        self._emit_automation_event({"type": "tick"})
+
+    # --- автосинхронизация папок ПК ↔ Deck --------------------------------------
+    def _folder_sync_store_get(self):
+        if self._folder_sync_store is None:
+            try:
+                from ..core.folder_sync import SyncStore
+
+                self._folder_sync_store = SyncStore()
+            except Exception:
+                self._folder_sync_store = False
+        return self._folder_sync_store or None
+
+    def _folder_sync_tick(self) -> None:
+        if self._closing or self._folder_sync_running:
+            return
+        if not (self.connected and self.ssh is not None and self.ops is not None):
+            return
+        store = self._folder_sync_store_get()
+        if store is None:
+            return
+        try:
+            from ..core.folder_sync import due_pairs
+
+            due = due_pairs(store.list_pairs())
+        except Exception:
+            return
+        if not due:
+            return
+        pair = due[0]
+        self._folder_sync_running = True
+        name = pair.name or pair.local_dir
+
+        def job(ssh, ops):
+            return run_pair_sync(ssh, pair, store)
+
+        def done(result) -> None:
+            self._folder_sync_running = False
+            if getattr(result, "ok", False):
+                self._set_status(f"Автосинхронизация «{name}»: {result.message}", "ok")
+            else:
+                self._set_status(
+                    f"Автосинхронизация «{name}»: ошибки ({len(getattr(result, 'failed', []) or [])})",
+                    "warn",
+                )
+                try:
+                    self.notify("DeckDeck — синхронизация папок", f"«{name}»: {result.message}")
+                except Exception:
+                    pass
+            try:
+                page = getattr(self, "tools_page", None)
+                if page is not None and page.isVisible():
+                    page._sync_toggles()
+            except Exception:
+                pass
+
+        def failed(message: str) -> None:
+            self._folder_sync_running = False
+            self._set_status(f"Автосинхронизация «{name}»: ошибка — {shorten_text(message, 70)}", "error")
+
+        self.run_remote("folder-sync-auto", job, on_ok=done, on_err=failed, auto_reconnect=False)
+
+    def _start_integration_timers(self) -> None:
+        if self._automation_timer is None:
+            timer = QTimer(self)
+            timer.setInterval(30_000)
+            timer.timeout.connect(self._automation_tick)
+            timer.start()
+            self._automation_timer = timer
+        if self._folder_sync_timer is None:
+            sync_timer = QTimer(self)
+            sync_timer.setInterval(60_000)
+            sync_timer.timeout.connect(self._folder_sync_tick)
+            sync_timer.start()
+            self._folder_sync_timer = sync_timer
+
+    def _folder_sync_on_connected(self) -> None:
+        """Проверить пары синхронизации вскоре после подключения."""
+        if self._closing:
+            return
+        self._folder_sync_tick()
+
     # ================================================================== события/закрытие
     def eventFilter(self, obj, event) -> bool:
         if hasattr(self, "commands_page") and obj is self.commands_page.cmd_input:
@@ -2770,6 +3208,25 @@ class MainWindow(QMainWindow):
             try:
                 if self._status_poll_timer is not None:
                     self._status_poll_timer.stop()
+            except Exception:
+                pass
+            for attr in ("_automation_timer", "_folder_sync_timer"):
+                try:
+                    timer = getattr(self, attr, None)
+                    if timer is not None:
+                        timer.stop()
+                except Exception:
+                    pass
+            try:
+                self._stop_discord_rpc()
+            except Exception:
+                pass
+            try:
+                if self._desktop_widget is not None:
+                    from .desktop_widget import close_desktop_widget
+
+                    close_desktop_widget(self)
+                    self._desktop_widget = None
             except Exception:
                 pass
             try:

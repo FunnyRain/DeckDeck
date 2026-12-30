@@ -15,7 +15,15 @@ import time
 from typing import Callable, Optional
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import (
+    QColor,
+    QFontMetrics,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -72,6 +80,9 @@ CONTROL_HINT_GAMING = (
 CONTROL_HINT_UNKNOWN = (
     "Управление: режим Deck не определён — доступны мышь и клавиатура (Desktop Mode)"
 )
+#: Короткая подсказка поверх превью в интерактивном режиме (Desktop Mode).
+CONTROL_OVERLAY_HINT = "ЛКМ — клик · ПКМ — меню · колесо — прокрутка · клавиатура — ввод"
+CONTROL_OVERLAY_HINT_SHORT = "Мышь и клавиатура · клик по превью — фокус ввода"
 
 #: Специальные клавиши → имена клавиш xdotool
 _SPECIAL_KEYS = {
@@ -274,7 +285,32 @@ class ScreenPreview(QWidget):
             p.setPen(QPen(QColor(255, 255, 255, 24), 1.0))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawPath(frame)
+        if self._interactive:
+            self._draw_interactive_hint(p)
         p.end()
+
+    def _draw_interactive_hint(self, p: QPainter) -> None:
+        """Небольшая полупрозрачная подсказка поверх изображения в интерактивном режиме."""
+        hint_font = font(11, 600)
+        p.setFont(hint_font)
+        metrics = QFontMetrics(hint_font)
+        avail = max(60.0, float(self.width()) - 24.0)
+        text = CONTROL_OVERLAY_HINT
+        if metrics.horizontalAdvance(text) + 24.0 > avail:
+            text = CONTROL_OVERLAY_HINT_SHORT
+        width = min(avail, float(metrics.horizontalAdvance(text)) + 24.0)
+        height = 26.0
+        x = 12.0
+        y = max(8.0, float(self.height()) - height - 12.0)
+        pill = QRectF(x, y, width, height)
+        pill_path = QPainterPath()
+        pill_path.addRoundedRect(pill, 13.0, 13.0)
+        p.fillPath(pill_path, QColor(8, 12, 19, 205))
+        p.setPen(QPen(QColor(255, 255, 255, 46), 1.0))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(pill_path)
+        p.setPen(QColor(TEXT))
+        p.drawText(pill, int(Qt.AlignmentFlag.AlignCenter), tr(text))
 
     def _draw_placeholder(self, p: QPainter, rect: QRectF) -> None:
         w, h = rect.width(), rect.height()
@@ -1013,6 +1049,17 @@ class ScreenPage(QWidget):
         self.control_toggle = self.control_switch.toggle
         self.control_toggle.toggled.connect(self._on_control_toggled)
         flow.addWidget(self.control_switch)
+        self.btn_remote = make_button(
+            "Пульт Deck…",
+            "secondary",
+            icon_name="gamepad",
+            icon_color=CYAN,
+            height=36,
+            tooltip="Пульт управления Steam Deck: медиа, яркость и громкость, уведомления, "
+            "буфер обмена, Bluetooth, зарядка и скорость интернета",
+        )
+        self.btn_remote.clicked.connect(self._open_remote_panel)
+        flow.addWidget(self.btn_remote)
         root.addWidget(tb_host)
 
         # --- плашка ошибки захвата (после 3 ошибок подряд)
@@ -1165,6 +1212,7 @@ class ScreenPage(QWidget):
         self.btn_fullscreen.setEnabled(conn)
         self.btn_retry.setEnabled(conn)
         self.btn_ctrl_retry.setEnabled(conn)
+        self.btn_remote.setEnabled(conn)
         self._refresh_state_chip()
 
     def _update_info(self) -> None:
@@ -1617,37 +1665,37 @@ class ScreenPage(QWidget):
             self._gamepad_starting = False
             self.gamepad_panel.reset_state()
 
-    # --- Desktop Mode: мышь/клавиатура
+    # --- Desktop Mode: мышь/клавиатура (универсальные методы RemoteInput)
     def _desktop_allowed(self) -> bool:
         return self._control_enabled and self._input_ready and self._deck_mode != "gaming"
 
     def _on_desktop_click(self, nx: float, ny: float, button: str, double: bool) -> None:
         if self._desktop_allowed():
-            self._input_submit("desktop_click", float(nx), float(ny), str(button), bool(double))
+            self._input_submit("mouse_click", float(nx), float(ny), str(button), bool(double))
 
     def _on_desktop_down(self, nx: float, ny: float, button: str) -> None:
         if self._desktop_allowed():
-            self._input_submit("desktop_mouse_down", float(nx), float(ny), str(button))
+            self._input_submit("mouse_down", float(nx), float(ny), str(button))
 
     def _on_desktop_move(self, nx: float, ny: float) -> None:
         if self._desktop_allowed():
-            self._input_submit("desktop_move", float(nx), float(ny))
+            self._input_submit("move_mouse_abs", float(nx), float(ny))
 
     def _on_desktop_up(self, button: str) -> None:
         if self._control_enabled and self._input_ready:
-            self._input_submit("desktop_mouse_up", str(button))
+            self._input_submit("mouse_up", str(button))
 
     def _on_desktop_scroll(self, nx: float, ny: float, clicks: int) -> None:
         if self._desktop_allowed():
-            self._input_submit("desktop_scroll", float(nx), float(ny), int(clicks))
+            self._input_submit("mouse_scroll", float(nx), float(ny), int(clicks))
 
     def _on_desktop_type(self, text: str) -> None:
         if self._desktop_allowed() and text:
-            self._input_submit("desktop_type", str(text))
+            self._input_submit("keyboard_type", str(text))
 
     def _on_desktop_key(self, combo: str) -> None:
         if self._desktop_allowed() and combo:
-            self._input_submit("desktop_key", str(combo))
+            self._input_submit("key_press", str(combo))
 
     # --- Gaming Mode: виртуальный геймпад
     def _gamepad_allowed(self) -> bool:
@@ -1734,6 +1782,19 @@ class ScreenPage(QWidget):
         self._update_info()
         self._update_controls()
         self.host.set_status("Поток экрана: перезапуск…", "info")
+
+    # ================================================================== пульт Deck
+    def _open_remote_panel(self) -> None:
+        """Открыть компактный пульт Deck (медиа, звук/яркость, буфер, Bluetooth, зарядка, скорость)."""
+        if not self._connected or not bool(getattr(self.host, "connected", False)):
+            self.host.set_status("Пульт Deck недоступен: нет подключения к Steam Deck", "warn")
+            return
+        try:
+            from .remote_panel_dialog import RemotePanelDialog
+
+            RemotePanelDialog(self, self.host).exec()
+        except Exception as exc:  # noqa: BLE001
+            self.host.msg_error("Пульт Deck", f"Не удалось открыть пульт Deck:\n{exc}")
 
     # ================================================================== файлы/полный экран
     def _save_frame(self) -> Optional[str]:

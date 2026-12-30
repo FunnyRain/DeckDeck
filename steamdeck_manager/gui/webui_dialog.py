@@ -877,6 +877,7 @@ class WebUIDialog(GlassDialog):
         backend: Optional[Any] = None,
         port: int = DEFAULT_PORT,
         pin: Optional[str] = None,
+        guest_pin: Optional[str] = None,
         lan: bool = False,
         auto_start: bool = False,
     ) -> None:
@@ -890,6 +891,15 @@ class WebUIDialog(GlassDialog):
         except (TypeError, ValueError):
             self._base_port = DEFAULT_PORT
         self._pin = str(pin) if pin else generate_pin()
+        # Гостевой доступ по умолчанию выключен; PIN всё равно готовим заранее,
+        # чтобы включение переключателем не оставляло гостя без PIN.
+        raw_guest = "" if guest_pin is None else str(guest_pin).strip()
+        if raw_guest:
+            self._guest_pin = raw_guest
+            self._guest_enabled = True
+        else:
+            self._guest_pin = self._generate_pin_excluding(self._pin)
+            self._guest_enabled = False
         self._lan = bool(lan)
         self._server: Optional[WebUIServer] = None
         self._port = self._base_port
@@ -1045,6 +1055,61 @@ class WebUIDialog(GlassDialog):
         self.pin_note = make_label("", 11, 500, SUCCESS, wrap=True)
         self.pin_note.setVisible(False)
         conn_card.body.addWidget(self.pin_note)
+
+        # Гостевой доступ (только просмотр)
+        guest_head = QHBoxLayout()
+        guest_head.setSpacing(8)
+        guest_head.addWidget(
+            make_label("Гостевой PIN (только просмотр)", 11, 600, TEXT2),
+            0,
+            Qt.AlignmentFlag.AlignVCenter,
+        )
+        guest_head.addStretch(1)
+        self.guest_toggle = ToggleSwitch(accent1=BLUE, accent2=CYAN)
+        self.guest_toggle.setChecked(self._guest_enabled, animate=False)
+        self.guest_toggle.setToolTip(
+            tr("Разрешить гостевой вход: только просмотр экрана, статуса и файлов")
+        )
+        self.guest_toggle.toggled.connect(self._on_guest_toggled)
+        guest_head.addWidget(self.guest_toggle, 0, Qt.AlignmentFlag.AlignVCenter)
+        conn_card.body.addLayout(guest_head)
+
+        guest_row = QHBoxLayout()
+        guest_row.setSpacing(6)
+        self.guest_pin_label = make_label(
+            self._guest_pin, 19, 700, TEXT, spacing=3.0, mono=True, selectable=True
+        )
+        self.guest_pin_label.setToolTip(tr("Гостевой PIN для входа в режиме только просмотра"))
+        guest_row.addWidget(self.guest_pin_label, 0, Qt.AlignmentFlag.AlignVCenter)
+        guest_row.addStretch(1)
+        self.guest_copy_btn = make_button(
+            "Копировать", "ghost", icon_name="copy", icon_color=TEXT2, icon_size=13, height=30
+        )
+        self.guest_copy_btn.clicked.connect(self._copy_guest_pin)
+        guest_row.addWidget(self.guest_copy_btn, 0)
+        self.guest_new_btn = make_button(
+            "Новый PIN", "ghost", icon_name="refresh", icon_color=TEXT2, icon_size=13, height=30
+        )
+        self.guest_new_btn.setToolTip(
+            tr("Сгенерировать новый гостевой PIN (гостевые сессии будут завершены)")
+        )
+        self.guest_new_btn.clicked.connect(self._new_guest_pin)
+        guest_row.addWidget(self.guest_new_btn, 0)
+        conn_card.body.addLayout(guest_row)
+
+        self.guest_hint_label = make_label(
+            "Гость видит экран и статус, может просматривать и скачивать файлы. "
+            "Команды, быстрые действия и загрузка файлов ему недоступны.",
+            11,
+            500,
+            TEXT2,
+            wrap=True,
+        )
+        conn_card.body.addWidget(self.guest_hint_label)
+        self.guest_note = make_label("", 11, 500, SUCCESS, wrap=True)
+        self.guest_note.setVisible(False)
+        conn_card.body.addWidget(self.guest_note)
+        self._refresh_guest_ui()
 
         conn_card.body.addWidget(make_label("АДРЕС ДЛЯ ТЕЛЕФОНА", 10, 700, MUTED, spacing=1.2))
         self.url_label = make_label("", 14, 600, CYAN, mono=True, wrap=True, selectable=True)
@@ -1236,7 +1301,14 @@ class WebUIDialog(GlassDialog):
     def _start_server(self) -> None:
         host = "0.0.0.0" if self._lan else "127.0.0.1"
         self._set_status("starting", tr("Запуск сервера…"))
-        server = WebUIServer(self._backend, host=host, port=self._base_port, pin=self._pin)
+        guest_pin = self._guest_pin if self._guest_enabled else None
+        server = WebUIServer(
+            self._backend,
+            host=host,
+            port=self._base_port,
+            pin=self._pin,
+            guest_pin=guest_pin,
+        )
         try:
             server.start()
         except OSError as exc:
@@ -1340,8 +1412,18 @@ class WebUIDialog(GlassDialog):
     def _copy_pin(self) -> None:
         self._copy_text(self._pin, self.copy_pin_btn, tr("Копировать"))
 
+    @staticmethod
+    def _generate_pin_excluding(other: Optional[str]) -> str:
+        """Сгенерировать 6-значный PIN, отличный от ``other``."""
+        for _ in range(100):
+            candidate = generate_pin()
+            if candidate != other:
+                return candidate
+        base = int(other) if other and other.isdigit() else 0
+        return f"{(base + 1) % 1_000_000:06d}"
+
     def _new_pin(self) -> None:
-        new_pin = generate_pin()
+        new_pin = self._generate_pin_excluding(self._guest_pin)
         self._pin = new_pin
         if self._server is not None:
             try:
@@ -1355,6 +1437,59 @@ class WebUIDialog(GlassDialog):
             else tr("PIN обновлён")
         )
         self.pin_note.setVisible(True)
+
+    # -- гостевой PIN ------------------------------------------------------------
+    def _refresh_guest_ui(self) -> None:
+        enabled = bool(self._guest_enabled)
+        color = TEXT if enabled else MUTED
+        self.guest_pin_label.setText(self._guest_pin)
+        self.guest_pin_label.setStyleSheet(f"color: {color}; background: transparent;")
+        self.guest_copy_btn.setEnabled(enabled)
+        self.guest_new_btn.setEnabled(enabled)
+
+    def _on_guest_toggled(self, checked: bool) -> None:
+        self._guest_enabled = bool(checked)
+        if self._server is not None:
+            try:
+                self._server.set_guest_pin(self._guest_pin if self._guest_enabled else None)
+            except Exception:
+                pass
+        self._refresh_guest_ui()
+        running = self._is_running()
+        if self._guest_enabled:
+            text = (
+                tr("Гостевой доступ включён — гостевые сеансы видят только экран, статус и файлы")
+                if running
+                else tr("Гостевой доступ включён")
+            )
+        else:
+            text = (
+                tr("Гостевой доступ выключен — гостевые сеансы завершены")
+                if running
+                else tr("Гостевой доступ выключен")
+            )
+        self.guest_note.setText(text)
+        self.guest_note.setVisible(True)
+
+    def _copy_guest_pin(self) -> None:
+        self._copy_text(self._guest_pin, self.guest_copy_btn, tr("Копировать"))
+
+    def _new_guest_pin(self) -> None:
+        if not self._guest_enabled:
+            return
+        self._guest_pin = self._generate_pin_excluding(self._pin)
+        if self._server is not None:
+            try:
+                self._server.set_guest_pin(self._guest_pin)
+            except Exception:
+                pass
+        self.guest_pin_label.setText(self._guest_pin)
+        self.guest_note.setText(
+            tr("Гостевой PIN обновлён — гостевые сессии завершены")
+            if self._is_running()
+            else tr("Гостевой PIN обновлён")
+        )
+        self.guest_note.setVisible(True)
 
     def _open_in_browser(self) -> None:
         if not self._is_running():

@@ -44,6 +44,7 @@ from steamdeck_manager.core import (
     list_save_backups,
     list_steam_libraries,
     list_storage_devices,
+    remote_uninstall,
     sgdb_fetch_art_pack,
     sgdb_search_games,
     sgdb_upload_art_pack,
@@ -78,7 +79,7 @@ from .storage_widgets import (
     norm_remote_path,
     removable_game_keys,
 )
-from .theme import CYAN, MUTED, SUCCESS, TEXT, TEXT2, VIOLET, font
+from .theme import CYAN, DANGER, MUTED, SUCCESS, TEXT, TEXT2, VIOLET, WARNING, font
 from .transfer_dialog import TransferDialog
 from .widgets import (
     Card,
@@ -169,6 +170,12 @@ class GamesPage(QWidget):
         self._loading = False
         self._loaded = False
         self._detail_game: Optional[SteamGame] = None
+        self._hltb_cache: dict = {}
+        self._hltb_key: str = ""
+        self._hltb_loading: bool = False
+        self._hltb_result = None
+        self._forecast_busy: bool = False
+        self._deleting: bool = False
         self._launching = False
         self._updated_text = ""
         # --- v12: съёмные носители, библиотеки Steam, выбранный Proton
@@ -401,6 +408,19 @@ class GamesPage(QWidget):
             grid.addWidget(widget, r, 1)
         dl.addLayout(grid)
 
+        # --- HowLongToBeat и трекер прохождения (4.6.0)
+        info_tile = Tile(padding=(9, 6, 9, 6), radius=10)
+        info_tile.body.setSpacing(3)
+        self.d_hltb = make_label("HowLongToBeat: —", 11, 600, TEXT2, wrap=True)
+        self.d_hltb.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        info_tile.body.addWidget(self.d_hltb)
+        self.d_tracker = make_label("Трекер: —", 11, 600, TEXT2, wrap=True)
+        self.d_tracker.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        info_tile.body.addWidget(self.d_tracker)
+        self.info_tile = info_tile
+        dl.addSpacing(2)
+        dl.addWidget(info_tile)
+
         # --- ручное сопоставление ярлыка Non-Steam со Steam AppID (компактная плитка)
         self.appid_map_box = Tile(padding=(9, 6, 9, 6), radius=10)
         self.appid_map_box.body.setSpacing(3)
@@ -456,16 +476,30 @@ class GamesPage(QWidget):
         self.btn_perf.setToolTip(
             "Ожидаемый FPS (Deck Verified, ShareDeck, SteamDeckHQ, SteamFPS), ваши замеры и пресеты настроек Unreal Engine"
         )
+        self.btn_tracker = make_button(
+            "Трекер…", "secondary", icon_name="star", icon_color=WARNING, icon_size=14, height=34,
+            tooltip="Статус прохождения, оценка, заметки и очередь «во что играть»",
+        )
+        self.btn_tracker.clicked.connect(self._open_tracker_dialog)
+        self.btn_tracker.setEnabled(False)
+        self.btn_delete = make_button(
+            "Удалить игру…", "secondary", icon_name="trash", icon_color=DANGER, icon_size=14, height=34,
+            tooltip="Прогноз освобождаемого места (игра, compatdata, shadercache) и удаление через Steam",
+        )
+        self.btn_delete.clicked.connect(self._open_delete_dialog)
+        self.btn_delete.setEnabled(False)
         actions_grid = QGridLayout()
         actions_grid.setHorizontalSpacing(6)
         actions_grid.setVerticalSpacing(6)
-        for _btn in (self.btn_open, self.btn_saves, self.btn_transfer, self.btn_perf):
+        for _btn in (self.btn_open, self.btn_saves, self.btn_transfer, self.btn_perf, self.btn_tracker, self.btn_delete):
             _btn.setStyleSheet("padding-left: 4px; padding-right: 4px;")
             _btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         actions_grid.addWidget(self.btn_open, 0, 0)
         actions_grid.addWidget(self.btn_saves, 0, 1)
         actions_grid.addWidget(self.btn_transfer, 1, 0)
         actions_grid.addWidget(self.btn_perf, 1, 1)
+        actions_grid.addWidget(self.btn_tracker, 2, 0)
+        actions_grid.addWidget(self.btn_delete, 2, 1)
         dl.addSpacing(6)
         dl.addLayout(actions_grid)
         self.d_saves_note = make_label("", 11, 500, MUTED)
@@ -1167,6 +1201,14 @@ class GamesPage(QWidget):
             self.btn_saves.setEnabled(False)
             self.btn_transfer.setEnabled(False)
             self.btn_perf.setEnabled(False)
+            self.btn_tracker.setEnabled(False)
+            self.btn_delete.setEnabled(False)
+            self.d_hltb.setText("HowLongToBeat: —")
+            self.d_hltb.setToolTip("")
+            self.d_tracker.setText("Трекер: —")
+            self.d_tracker.setToolTip("")
+            self._hltb_key = ""
+            self._hltb_loading = False
             self.d_saves_note.setVisible(False)
             self.d_saves_note.setText("")
             if prev_appid is not None:
@@ -1270,6 +1312,229 @@ class GamesPage(QWidget):
         else:
             perf_tip = "Ожидаемый FPS (Deck Verified), ваши замеры и пресеты настроек Unreal Engine"
         self.btn_perf.setToolTip(perf_tip)
+        # --- 4.6.0: трекер, HowLongToBeat и удаление с прогнозом места
+        self.btn_tracker.setEnabled(has_appid and not bool(game.is_tool))
+        can_delete = connected and has_appid and not bool(game.is_tool) and not self._forecast_busy and not self._deleting
+        self.btn_delete.setEnabled(can_delete)
+        if self._deleting:
+            self.btn_delete.setText("Удаление…")
+        elif self._forecast_busy:
+            self.btn_delete.setText("Расчёт…")
+        else:
+            self.btn_delete.setText("Удалить игру…")
+        self._refresh_tracker_line(game)
+        self._schedule_hltb(game, has_appid and not bool(game.is_tool))
+
+    # ------------------------------------------------------------------ 4.6.0: HLTB / трекер / удаление
+    def _refresh_tracker_line(self, game: Optional[SteamGame]) -> None:
+        """Показать строку трекера прохождения для выбранной игры."""
+        if game is None:
+            self.d_tracker.setText("Трекер: —")
+            self.d_tracker.setToolTip("")
+            return
+        try:
+            from steamdeck_manager.core import game_tracker
+
+            entry = game_tracker.get(str(game.appid))
+            labels = getattr(game_tracker, "STATUS_LABELS", {})
+        except Exception:
+            entry = None
+            labels = {}
+        if entry is None:
+            self.d_tracker.setText("Трекер: не добавлена — нажмите «Трекер…»")
+            self.d_tracker.setToolTip("Добавьте игру в трекер прохождения: статус, оценка, заметки и очередь")
+            return
+        status = str(getattr(entry, "status", "") or "")
+        parts = [f"Трекер: {labels.get(status, status)}"]
+        rating = int(getattr(entry, "rating", 0) or 0)
+        if rating > 0:
+            parts.append("★" * rating + "☆" * max(0, 5 - rating))
+        if getattr(entry, "queue_order", 0):
+            parts.append(f"в очереди #{int(entry.queue_order)}")
+        text = " · ".join(parts)
+        self.d_tracker.setText(text)
+        notes = str(getattr(entry, "notes", "") or "").strip()
+        self.d_tracker.setToolTip(notes or text)
+
+    def _schedule_hltb(self, game: SteamGame, allowed: bool) -> None:
+        """Запустить фоновый поиск HowLongToBeat для выбранной игры (с кэшем)."""
+        title = str(game.name or "").strip()
+        key = f"{game.appid}|{title}"
+        if not allowed or not title:
+            self._hltb_key = ""
+            self._hltb_loading = False
+            self._hltb_result = None
+            self.d_hltb.setText("HowLongToBeat: —")
+            self.d_hltb.setToolTip("")
+            return
+        if key == self._hltb_key and (self._hltb_loading or key in self._hltb_cache):
+            return
+        self._hltb_key = key
+        if key in self._hltb_cache:
+            self._hltb_result = self._hltb_cache[key]
+            self._hltb_loading = False
+            self._render_hltb()
+            return
+        self._hltb_result = None
+        self._hltb_loading = True
+        self.d_hltb.setText(f"HowLongToBeat: поиск «{shorten_text(title, 38)}»…")
+        self.d_hltb.setToolTip("")
+
+        def work() -> None:
+            try:
+                from steamdeck_manager.core.hltb import default_hltb_cache_dir, search_hltb
+
+                result = search_hltb(title, cache_dir=default_hltb_cache_dir())
+            except Exception:
+                result = None
+
+            def done() -> None:
+                self._hltb_cache[key] = result
+                if key != self._hltb_key:
+                    return
+                self._hltb_loading = False
+                self._hltb_result = result
+                self._render_hltb()
+
+            try:
+                self.host.ui_post(done)
+            except Exception:
+                pass
+
+        try:
+            spawn = getattr(self.host, "spawn", None)
+            if callable(spawn):
+                spawn(work, "hltb")
+            else:
+                work()
+        except Exception:
+            self._hltb_loading = False
+
+    def _render_hltb(self) -> None:
+        res = self._hltb_result
+        if res is None:
+            self.d_hltb.setText("HowLongToBeat: нет данных")
+            self.d_hltb.setToolTip("Не удалось найти игру на HowLongToBeat (или нет сети)")
+            return
+        try:
+            text = (
+                f"HowLongToBeat: сюжет {float(res.main_hours):.1f} ч · "
+                f"побочки {float(res.main_extra_hours):.1f} ч · "
+                f"100% {float(res.completionist_hours):.1f} ч"
+            )
+        except Exception:
+            text = "HowLongToBeat: нет данных"
+        self.d_hltb.setText(text)
+        self.d_hltb.setToolTip(str(getattr(res, "url", "") or "HowLongToBeat"))
+
+    def _open_tracker_dialog(self) -> None:
+        game = self._detail_game
+        try:
+            from .tracker_dialog import TrackerDialog
+
+            TrackerDialog(self, self.host, list(self._all_games)).exec()
+        except Exception:
+            import traceback
+
+            traceback.print_exc()
+        if game is not None:
+            self._refresh_tracker_line(self._detail_game)
+
+    def _open_delete_dialog(self) -> None:
+        game = self._detail_game
+        if game is None or self._forecast_busy or self._deleting:
+            return
+        if not self.host.require_connection():
+            return
+        appid = str(game.appid or "")
+        if not (appid and appid.isdigit()):
+            self.host.msg_warn("Удаление игры", "У игры не указан корректный AppID — удаление невозможно.")
+            return
+        self._forecast_busy = True
+        self._update_details(self._detail_game)
+        library_path = str(game.library_path or "")
+        extra = list(getattr(self, "_libraries", None) or [])
+        game_bytes = int(getattr(game, "size_bytes", 0) or 0)
+
+        def job(ssh, ops):
+            from steamdeck_manager.core.delete_forecast import fetch_delete_forecast
+
+            return fetch_delete_forecast(
+                ssh, appid, game_bytes=game_bytes, library_path=library_path, extra_libraries=extra or None
+            )
+
+        def ok(forecast) -> None:
+            self._forecast_busy = False
+            self._update_details(self._detail_game)
+            self._confirm_delete_game(game, forecast)
+
+        def err(message: str) -> None:
+            self._forecast_busy = False
+            self._update_details(self._detail_game)
+            self.host.set_status("Не удалось рассчитать прогноз удаления", "error")
+            self.host.msg_error("Удаление игры", f"Не удалось рассчитать освобождаемое место:\n{message}")
+
+        self.host.set_status(f"Расчёт освобождаемого места: {game.name}…", "info")
+        self.host.run_remote("delete-forecast", job, on_ok=ok, on_err=err, auto_reconnect=True)
+
+    def _confirm_delete_game(self, game: SteamGame, forecast) -> None:
+        appid = str(game.appid or "")
+        show_name = str(game.name or appid)
+        try:
+            total = int(getattr(forecast, "total_bytes", 0) or 0)
+            lines = [
+                f"Удалить «{show_name}» с Steam Deck?",
+                "",
+                f"Прогноз освобождаемого места: {format_size(total)}",
+            ]
+            game_b = int(getattr(forecast, "game_bytes", 0) or 0)
+            compat_b = int(getattr(forecast, "compatdata_bytes", 0) or 0)
+            shader_b = int(getattr(forecast, "shadercache_bytes", 0) or 0)
+            if game_b:
+                lines.append(f"  • файлы игры: {format_size(game_b)}")
+            if compat_b:
+                lines.append(f"  • compatdata (префикс Proton): {format_size(compat_b)}")
+            if shader_b:
+                lines.append(f"  • shadercache: {format_size(shader_b)}")
+            detail = str(getattr(forecast, "detail", "") or "").strip()
+            if detail:
+                lines += ["", detail]
+        except Exception:
+            lines = [f"Удалить «{show_name}» с Steam Deck?", "", "Прогноз места недоступен."]
+        lines += [
+            "",
+            "На Deck будет отправлена команда Steam «Удалить игру» — подтвердите удаление в окне Steam. "
+            "Файлы игры, compatdata и shadercache удалит Steam.",
+        ]
+        if not self.host.confirm("Удаление игры", "\n".join(lines), "Удалить игру", danger=True):
+            return
+        self._deleting = True
+        self._update_details(self._detail_game)
+        self.host.set_status(f"Отправка команды удаления: {show_name} (AppID {appid})…", "info")
+
+        def on_ok(_result) -> None:
+            self._deleting = False
+            self._update_details(self._detail_game)
+            self.host.set_status(f"Команда удаления отправлена в Steam: {show_name}", "ok")
+            self.host.msg_info(
+                "Удаление игры",
+                f"Steam на Deck получил команду удаления:\n{show_name} (AppID {appid}).\n\n"
+                "Подтвердите удаление в Steam на Deck, затем обновите список игр.",
+            )
+
+        def on_err(message: str) -> None:
+            self._deleting = False
+            self._update_details(self._detail_game)
+            self.host.set_status("Не удалось отправить команду удаления", "error")
+            self.host.msg_error("Удаление игры", f"Не удалось удалить «{show_name}»:\n{message}")
+
+        self.host.run_remote(
+            "uninstall-game",
+            lambda ssh, ops: remote_uninstall(ssh, appid),
+            on_ok=on_ok,
+            on_err=on_err,
+            auto_reconnect=True,
+        )
 
     def _set_steam_map_visible(self, visible: bool) -> None:
         self.appid_map_box.setVisible(bool(visible))
@@ -1404,6 +1669,16 @@ class GamesPage(QWidget):
         if not (game.appid and game.appid.isdigit()):
             self.host.msg_warn("Запуск игры", "У игры не указан корректный AppID — запуск невозможен.")
             return
+        # Родительский контроль: лимиты/время тишины и PIN на запуск (если включён).
+        try:
+            from .parental_dialog import request_game_launch
+
+            if not request_game_launch(self, self.host, str(game.appid), str(game.name or "")):
+                return
+        except Exception:
+            import traceback
+
+            traceback.print_exc()
         self._launching = True
         self.btn_launch.setText("Запуск…")
         self.btn_launch.setEnabled(False)
@@ -1412,6 +1687,12 @@ class GamesPage(QWidget):
         def on_ok(_result) -> None:
             self._launching = False
             self._update_details(self._detail_game)
+            try:
+                note = getattr(self.host, "note_game_launched", None)
+                if callable(note):
+                    note(game.name, str(game.appid))
+            except Exception:
+                pass
             self.host.set_status(f"Команда запуска отправлена: {game.name}", "ok")
             self.host.msg_info(
                 "Запуск игры",

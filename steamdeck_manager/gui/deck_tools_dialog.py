@@ -1,9 +1,10 @@
 """Диалог «Инструменты Deck»: описание, статус и установка полезных утилит Steam Deck.
 
-Каталог: Decky Loader, EmuDeck, CryoUtilities, Flatseal. Статус определяется
-одним SSH-вызовом (:func:`core.deck_tools.detect_tools`); установка доступна
-для инструментов с ``unattended=True`` (Flatseal, Decky Loader), остальные
-открывают официальный сайт/инструкцию.
+Каталог: Decky Loader, EmuDeck, CryoUtilities, Flatseal, Lutris, Heroic Games
+Launcher, MoonDeck, Chiaki, ProtonUp-Qt. Статус определяется одним SSH-вызовом
+(:func:`core.deck_tools.detect_tools`); установка доступна для инструментов с
+``unattended=True`` (Decky Loader и Flatpak-приложения), остальные открывают
+официальный сайт/инструкцию.
 """
 
 from __future__ import annotations
@@ -35,7 +36,20 @@ from steamdeck_manager.core import (
 from ..i18n import tr
 from .dialogs import ask_password
 from .msgbox import GlassDialog, make_close_button
-from .theme import CYAN, DANGER, MUTED, ORANGE, SUCCESS, TEAL, TEXT, TEXT2, VIOLET, WARNING
+from .theme import (
+    BLUE,
+    CYAN,
+    DANGER,
+    MUTED,
+    ORANGE,
+    PINK,
+    SUCCESS,
+    TEAL,
+    TEXT,
+    TEXT2,
+    VIOLET,
+    WARNING,
+)
 from .widgets import Card, IconBadge, StatusChip, make_button, make_label, wrap_scroll
 
 _TOOL_STYLE = {
@@ -43,6 +57,11 @@ _TOOL_STYLE = {
     "emudeck": ("gamepad", CYAN),
     "cryoutilities": ("chip", TEAL),
     "flatseal": ("package-open", ORANGE),
+    "lutris": ("play", BLUE),
+    "heroic": ("bolt", VIOLET),
+    "moondeck": ("moon", TEAL),
+    "chiaki": ("cast", PINK),
+    "protonup": ("wrench", ORANGE),
 }
 
 TOOLS_MARGIN = 12
@@ -63,6 +82,22 @@ _CONFIRM_TEXT = {
         "Установить Decky Loader на Deck?\n"
         "Будут созданы ~/homebrew и служба /etc/systemd/system/plugin_loader.service; "
         "после установки перезапустите Steam."
+    ),
+    "lutris": (
+        "Установить Lutris (net.lutris.Lutris) из Flathub на Deck?\n"
+        "Потребуется sudo-пароль пользователя Deck."
+    ),
+    "heroic": (
+        "Установить Heroic Games Launcher (com.heroicgameslauncher.hgl) из Flathub на Deck?\n"
+        "Потребуется sudo-пароль пользователя Deck."
+    ),
+    "chiaki": (
+        "Установить Chiaki (re.chiaki.Chiaki) из Flathub на Deck?\n"
+        "Потребуется sudo-пароль пользователя Deck."
+    ),
+    "protonup": (
+        "Установить ProtonUp-Qt (net.davidotek.pupgui2) из Flathub на Deck?\n"
+        "Потребуется sudo-пароль пользователя Deck."
     ),
 }
 
@@ -106,7 +141,8 @@ class DeckToolsDialog(GlassDialog):
         hcol.setSpacing(1)
         hcol.addWidget(make_label("Инструменты Deck", 16, 600, TEXT))
         subtitle = make_label(
-            "Decky Loader, EmuDeck, CryoUtilities, Flatseal: что это, установлено ли на Deck и как поставить",
+            "Decky Loader, EmuDeck, CryoUtilities, Flatseal, Lutris, Heroic, MoonDeck, Chiaki, "
+            "ProtonUp-Qt: что это, установлено ли на Deck и как поставить",
             11,
             500,
             MUTED,

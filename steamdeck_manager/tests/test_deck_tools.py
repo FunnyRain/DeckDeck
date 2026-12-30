@@ -29,7 +29,18 @@ from steamdeck_manager.tests.fakes import RecordingSSH
 class DeckToolsCoreTests(unittest.TestCase):
     def test_catalog(self) -> None:
         tools = list_tools()
-        self.assertEqual([t.key for t in tools], ["decky", "emudeck", "cryoutilities", "flatseal"])
+        expected_keys = [
+            "decky",
+            "emudeck",
+            "cryoutilities",
+            "flatseal",
+            "lutris",
+            "heroic",
+            "moondeck",
+            "chiaki",
+            "protonup",
+        ]
+        self.assertEqual([t.key for t in tools], expected_keys)
         self.assertEqual([t.key for t in dt.TOOLS], [t.key for t in tools])
         for tool in tools:
             self.assertIsInstance(tool, DeckTool)
@@ -41,10 +52,32 @@ class DeckToolsCoreTests(unittest.TestCase):
         self.assertFalse(by_key["emudeck"].unattended or by_key["emudeck"].needs_desktop is False)
         self.assertFalse(by_key["cryoutilities"].unattended)
         self.assertTrue(by_key["cryoutilities"].needs_desktop)
+        # Новые Flatpak-инструменты: автоматическая установка из Flathub с sudo
+        flatpak_ids = {
+            "flatseal": "com.github.tchx84.Flatseal",
+            "lutris": "net.lutris.Lutris",
+            "heroic": "com.heroicgameslauncher.hgl",
+            "chiaki": "re.chiaki.Chiaki",
+            "protonup": "net.davidotek.pupgui2",
+        }
+        for key, app_id in flatpak_ids.items():
+            tool = by_key[key]
+            self.assertEqual(tool.install_kind, "flatpak")
+            self.assertTrue(tool.unattended)
+            self.assertTrue(tool.needs_sudo)
+            self.assertEqual(dt.FLATPAK_APP_IDS[key], app_id)
+        moondeck = by_key["moondeck"]
+        self.assertEqual(moondeck.install_kind, "manual")
+        self.assertFalse(moondeck.unattended)
+        self.assertFalse(moondeck.needs_sudo)
+        self.assertIn("Decky", moondeck.note)
+        self.assertIn("moondeck", moondeck.url.lower())
         # list_tools возвращает копию
         tools.pop()
-        self.assertEqual(len(list_tools()), 4)
+        self.assertEqual(len(list_tools()), 9)
         self.assertEqual(get_tool(" Flatseal ").key, "flatseal")
+        self.assertEqual(get_tool("MoonDeck").key, "moondeck")
+        self.assertEqual(get_tool(" PROTONUP ").key, "protonup")
         with self.assertRaises(DeckToolsError):
             get_tool("nope")
 
@@ -55,6 +88,8 @@ class DeckToolsCoreTests(unittest.TestCase):
             "$HOME/homebrew/services/PluginLoader",
             ".loader.version",
             "$HOME/homebrew/plugins",
+            "$HOME/homebrew/plugins/moondeck",
+            "$HOME/homebrew/plugins/MoonDeck",
             "$HOME/.cryo_utilities/cryo_utilities",
             "$HOME/.config/EmuDeck",
             "$HOME/Emulation",
@@ -65,10 +100,15 @@ class DeckToolsCoreTests(unittest.TestCase):
         out = "\r\n".join([
             "@@FLATPAK@@/usr/bin/flatpak",
             "@@APP@@com.github.tchx84.Flatseal\t2.4.1",
+            "@@APP@@net.lutris.Lutris\t0.5.19",
+            "@@APP@@com.heroicgameslauncher.hgl\t2.15.0",
+            "@@APP@@re.chiaki.Chiaki\t2.2.0",
+            "@@APP@@net.davidotek.pupgui2\t2.9.2",
             "@@APP@@org.mozilla.firefox\t130.0",
             "@@DECKY_BIN@@1",
             "@@DECKY_VER@@3.1.2",
             "@@DECKY_PLUGINS@@4",
+            "@@MOONDECK_PLUGIN@@1",
             "@@CRYO_BIN@@1",
             "@@EMUDECK_CFG@@1",
             "@@EMUDECK_DIR@@1",
@@ -77,7 +117,20 @@ class DeckToolsCoreTests(unittest.TestCase):
             "@@UNKNOWN@@x",
         ])
         statuses = parse_detect_output(out)
-        self.assertEqual([s.key for s in statuses], ["decky", "emudeck", "cryoutilities", "flatseal"])
+        self.assertEqual(
+            [s.key for s in statuses],
+            [
+                "decky",
+                "emudeck",
+                "cryoutilities",
+                "flatseal",
+                "lutris",
+                "heroic",
+                "moondeck",
+                "chiaki",
+                "protonup",
+            ],
+        )
         by_key = {s.key: s for s in statuses}
         self.assertTrue(by_key["decky"].installed)
         self.assertEqual(by_key["decky"].version, "3.1.2")
@@ -89,8 +142,20 @@ class DeckToolsCoreTests(unittest.TestCase):
         self.assertTrue(by_key["flatseal"].installed)
         self.assertEqual(by_key["flatseal"].version, "2.4.1")
         self.assertIn("2.4.1", by_key["flatseal"].detail)
+        for key, app_id, version in (
+            ("lutris", "net.lutris.Lutris", "0.5.19"),
+            ("heroic", "com.heroicgameslauncher.hgl", "2.15.0"),
+            ("chiaki", "re.chiaki.Chiaki", "2.2.0"),
+            ("protonup", "net.davidotek.pupgui2", "2.9.2"),
+        ):
+            self.assertTrue(by_key[key].installed, key)
+            self.assertEqual(by_key[key].version, version)
+            self.assertIn(f"flatpak: {app_id} {version}", by_key[key].detail)
+        self.assertTrue(by_key["moondeck"].installed)
+        self.assertIn("MoonDeck", by_key["moondeck"].detail)
 
         empty = parse_detect_output("")
+        self.assertEqual(len(empty), 9)
         self.assertTrue(all(not s.installed for s in empty))
         self.assertTrue(all(isinstance(s, DeckToolStatus) for s in empty))
         self.assertTrue(all(not s.installed for s in parse_detect_output(None)))  # type: ignore[arg-type]
@@ -101,6 +166,16 @@ class DeckToolsCoreTests(unittest.TestCase):
         only_dir = {s.key: s for s in parse_detect_output("@@EMUDECK_DIR@@1\n")}
         self.assertFalse(only_dir["emudeck"].installed)
         self.assertEqual(only_dir["emudeck"].detail, "")
+        # маркер MoonDeck без flatpak-приложений
+        only_moon = {s.key: s for s in parse_detect_output("@@MOONDECK_PLUGIN@@1\n")}
+        self.assertTrue(only_moon["moondeck"].installed)
+        self.assertFalse(only_moon["lutris"].installed)
+        self.assertFalse(only_moon["decky"].installed)
+        # версия flatpak-приложения без версии не ломает детали
+        no_ver = {s.key: s for s in parse_detect_output("@@APP@@re.chiaki.Chiaki\n")}
+        self.assertTrue(no_ver["chiaki"].installed)
+        self.assertEqual(no_ver["chiaki"].version, "")
+        self.assertEqual(no_ver["chiaki"].detail, "flatpak: re.chiaki.Chiaki")
 
     def test_detect_tools_single_exec(self) -> None:
         ssh = RecordingSSH([CommandResult("", "@@DECKY_BIN@@1\n", "", 0)])
@@ -116,15 +191,29 @@ class DeckToolsCoreTests(unittest.TestCase):
     def test_install_commands_and_install_tool(self) -> None:
         self.assertIn("flatpak install -y --noninteractive flathub com.github.tchx84.Flatseal", build_install_command("flatseal"))
         self.assertIn("sudo -S -p ''", build_install_command("flatseal"))
+        flatpak_expected = {
+            "lutris": "net.lutris.Lutris",
+            "heroic": "com.heroicgameslauncher.hgl",
+            "chiaki": "re.chiaki.Chiaki",
+            "protonup": "net.davidotek.pupgui2",
+        }
+        for key, app_id in flatpak_expected.items():
+            cmd = build_install_command(key)
+            self.assertIn(
+                f"sudo -S -p '' flatpak install -y --noninteractive flathub {app_id}", cmd
+            )
         decky = build_install_command("decky")
         self.assertIn("install_release.sh", decky)
         self.assertIn("--proto \"=https\"", decky)
         self.assertIn("mktemp /tmp/deckdeck-decky.XXXXXX.sh", decky)
         self.assertIn("sudo -S -p '' sh -c", decky)
         self.assertNotIn("/tmp/deckdeck-decky-install.sh", decky)
-        for key in ("emudeck", "cryoutilities", "nope"):
+        for key in ("emudeck", "cryoutilities", "moondeck", "nope"):
             with self.assertRaises(DeckToolsError):
                 build_install_command(key)
+        with self.assertRaises(DeckToolsError) as ctx:
+            build_install_command("moondeck")
+        self.assertIn("Decky", str(ctx.exception))
 
         ssh = RecordingSSH([CommandResult("", "ok", "", 0)])
         res = install_tool(ssh, "flatseal", sudo_password="secret")
@@ -132,6 +221,13 @@ class DeckToolsCoreTests(unittest.TestCase):
         self.assertEqual(ssh.commands[0][0], build_install_command("flatseal"))
         self.assertEqual(ssh.commands[0][1], 900.0)
         self.assertEqual(ssh.commands[0][2], "secret\n")
+
+        ssh_lutris = RecordingSSH([CommandResult("", "ok", "", 0)])
+        res_lutris = install_tool(ssh_lutris, "lutris", sudo_password="pw")
+        self.assertEqual(res_lutris.exit_code, 0)
+        self.assertEqual(ssh_lutris.commands[0][0], build_install_command("lutris"))
+        self.assertEqual(ssh_lutris.commands[0][1], 900.0)
+        self.assertEqual(ssh_lutris.commands[0][2], "pw\n")
 
         ssh2 = RecordingSSH([CommandResult("", "", "fail", 1)])
         res2 = install_tool(ssh2, "decky", sudo_password=None)
@@ -144,7 +240,7 @@ class DeckToolsCoreTests(unittest.TestCase):
         self.assertEqual(ssh2b.commands[0][2], "\n")
 
         ssh4 = RecordingSSH()
-        for key in ("emudeck", "cryoutilities", "nope"):
+        for key in ("emudeck", "cryoutilities", "moondeck", "nope"):
             with self.assertRaises(DeckToolsError):
                 install_tool(ssh4, key, sudo_password="x")
         self.assertEqual(ssh4.commands, [])
@@ -188,13 +284,26 @@ class DeckToolsDialogTests(unittest.TestCase):
         host = self._host()
         dlg = DeckToolsDialog(None, host)
         self.addCleanup(dlg.deleteLater)
-        self.assertEqual(len(dlg._rows), 4)
+        self.assertEqual(len(dlg._rows), 9)
+        self.assertEqual(set(dlg._rows), {t.key for t in list_tools()})
         self.assertEqual(host._calls[0]["name"], "deck-tools-detect")
+        # у каждого инструмента есть свой стиль и существующая SVG-иконка
+        from steamdeck_manager.gui import deck_tools_dialog as dtd
+        from steamdeck_manager.gui.theme import icon_path
+
+        self.assertEqual(set(dtd._TOOL_STYLE), set(dlg._rows))
+        for icon_name, _accent in dtd._TOOL_STYLE.values():
+            self.assertIsNotNone(icon_path(icon_name), icon_name)
         statuses = [
             DeckToolStatus(key="decky", installed=True, version="3.1.2", detail="версия 3.1.2 · плагинов: 2"),
             DeckToolStatus(key="emudeck", installed=False),
             DeckToolStatus(key="cryoutilities", installed=False),
             DeckToolStatus(key="flatseal", installed=False),
+            DeckToolStatus(key="lutris", installed=False),
+            DeckToolStatus(key="heroic", installed=False),
+            DeckToolStatus(key="moondeck", installed=False),
+            DeckToolStatus(key="chiaki", installed=False),
+            DeckToolStatus(key="protonup", installed=False),
         ]
         dlg._on_detect(dlg._detect_seq, statuses)
         rows = dlg._rows
@@ -206,6 +315,11 @@ class DeckToolsDialogTests(unittest.TestCase):
         self.assertEqual(rows["flatseal"]["btn_install"].text(), "Установить")
         self.assertEqual(rows["emudeck"]["btn_install"].text(), "Открыть инструкцию")
         self.assertEqual(rows["emudeck"]["btn_install"].objectName(), "")
+        # новые Flatpak-инструменты ставятся кнопкой, MoonDeck — вручную
+        for key in ("lutris", "heroic", "chiaki", "protonup"):
+            self.assertEqual(rows[key]["btn_install"].text(), "Установить", key)
+        self.assertEqual(rows["moondeck"]["btn_install"].text(), "Открыть инструкцию")
+        self.assertIn("MoonDeck", rows["moondeck"]["meta"].text())
 
     def test_dialog_install_flatseal_flow(self) -> None:
         from steamdeck_manager.core import CommandResult
@@ -303,6 +417,36 @@ class DeckToolsDialogTests(unittest.TestCase):
         host.connected = True
         dlg._on_conn_tick()
         self.assertEqual(host._calls[-1]["name"], "deck-tools-detect")
+
+    def test_new_flatpak_install_and_moondeck_manual(self) -> None:
+        from steamdeck_manager.core import CommandResult
+        from steamdeck_manager.gui import deck_tools_dialog as dtd
+
+        host = self._host()
+        dlg = dtd.DeckToolsDialog(None, host)
+        self.addCleanup(dlg.deleteLater)
+        statuses = [DeckToolStatus(key=t.key, installed=False) for t in list_tools()]
+        dlg._on_detect(dlg._detect_seq, statuses)
+        host._calls.clear()
+        dlg._install(get_tool("heroic"))
+        confirm_text = host.confirm.call_args[0][1]
+        self.assertIn("com.heroicgameslauncher.hgl", confirm_text)
+        install_calls = [c for c in host._calls if c["name"] == "deck-tools-install"]
+        self.assertEqual(len(install_calls), 1)
+        ssh = RecordingSSH([CommandResult("cmd", "installed ok", "", 0)])
+        result = install_calls[0]["fn"](ssh, None)
+        self.assertEqual(result.exit_code, 0)
+        self.assertIn("flatpak install -y --noninteractive flathub com.heroicgameslauncher.hgl", ssh.commands[0][0])
+        self.assertEqual(ssh.commands[0][2], "pw\n")
+        install_calls[0]["on_ok"](result)
+        host.msg_info.assert_called_once()
+        # MoonDeck — ручной плагин: открывает страницу, установка по SSH не запускается
+        host._calls.clear()
+        with mock.patch.object(dtd.QDesktopServices, "openUrl") as open_url:
+            dlg._on_install_clicked(get_tool("moondeck"))
+            open_url.assert_called_once()
+            self.assertIn("moondeck", open_url.call_args[0][0].toString().lower())
+        self.assertFalse([c for c in host._calls if c["name"] == "deck-tools-install"])
 
 
 if __name__ == "__main__":

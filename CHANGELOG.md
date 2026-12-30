@@ -4,9 +4,27 @@
 
 Key DeckDeck changes by version. The full list of commits and files for each release is on the **[Releases](https://github.com/FunnyRain/DeckDeck/releases)** page.
 
-**Versions:** [4.5.0](#450) · [4.4.4](#444) · [4.4.3](#443) · [4.4.2](#442) · [4.4.1](#441) · [4.4.0](#440) · [4.3.0](#430) · [4.2.0](#420) · [4.1.0](#410) · [4.0.0](#400) · [3.4.0](#340) · [3.3.1](#331) · [3.3.0](#330) · [3.2.0](#320) · [3.1.0](#310) · [3.0.0](#300) · [2.0.0](#200)
+**Versions:** [4.6.0](#460) · [4.5.0](#450) · [4.4.4](#444) · [4.4.3](#443) · [4.4.2](#442) · [4.4.1](#441) · [4.4.0](#440) · [4.3.0](#430) · [4.2.0](#420) · [4.1.0](#410) · [4.0.0](#400) · [3.4.0](#340) · [3.3.1](#331) · [3.3.0](#330) · [3.2.0](#320) · [3.1.0](#310) · [3.0.0](#300) · [2.0.0](#200)
 
 ---
+
+## 4.6.0
+
+**Tools hub and 29 new features: Deck Doctor, system settings and journal, parental control, automations, tracker and stats, remote panel, folder sync, controller diagnostics, plugins, desktop widget and Discord RPC.**
+
+**Release:** [v4.6.0](https://github.com/FunnyRain/DeckDeck/releases/tag/v4.6.0) · [Compare 4.5.0:4.6.0](https://github.com/FunnyRain/DeckDeck/compare/v4.5.0...v4.6.0)
+
+- **Tools hub (13th page "Tools"):** 19 tools in five sections — Deck & system, Games & accounts, Remote & sync, Diagnostics & hardware, Extensions & help — plus integration toggles, so the new features stay one click away without cluttering the 12 existing pages.
+- **Deck & system:** Deck tools catalog expanded to 9 tools (Decky Loader, Flatseal, Lutris, Heroic Games Launcher, MoonDeck, Chiaki, ProtonUp-Qt, EmuDeck, CryoUtilities); **Deck system settings** (SSH, hostname, timezone, locale, `deck` password via stdin `chpasswd`); **Deck Doctor** (8 checks + safe one-click fixes); **system journal** viewer (`journalctl` with unit/level/period/search filters, copy and save).
+- **Parental control:** PIN 4–8 digits stored only as PBKDF2-HMAC-SHA256 hash with lockout, daily minute limit, quiet hours, per-game limits, PIN prompt on game launch from DeckDeck and a Deck-side user systemd watcher (`deckdeck-parental.service`) that counts `reaper SteamLaunch AppId=…` playtime and stops games when limits are exceeded (PIN hash is not sent to the Deck).
+- **Automations "trigger → action":** on connect/disconnect, battery threshold crossing, game launch and schedule triggers; actions run a Deck command, launch a game, notify the PC, sleep the Deck or take a screenshot; evaluated from live app events with cooldown support.
+- **Remote panel, media and clipboard:** MPRIS player control, brightness/volume sliders, Deck notifications, full **Bluetooth manager**, **charging data** (voltage/current/power, adapter/PD), **internet and Steam CDN speed test**, **shared clipboard PC ↔ Deck** (wl-copy/xclip + file fallback), and full **remote desktop** input (mouse, wheel, keyboard) on the Screen page.
+- **PC ↔ Deck folder sync:** two-way / one-way pairs with excludes, delete-extraneous policy, per-file conflict resolution, last-sync snapshots, scheduled auto-sync in the background and a manual sync dialog with log.
+- **Games & accounts:** **completion tracker** with notes, ratings, queue and random pick; **Steam playtime stats**; **Steam profiles** management (`loginusers.vdf` switch/logout with backups); **HowLongToBeat** block in game details; **delete space forecast** (`du -sb` for game, compatdata, shadercache) with `steam://uninstall`; **battery autonomy calculator**.
+- **Controller, display and system diagnostics:** live evdev controller/touch test, vibration test, stick drift measurement with dead-zone suggestion, sound test tone, BMP pixel-test images; **process tree** dialog (with subtree totals and search; also on the Processes page).
+- **Extensions & help:** **plugins** with `plugin.json` manifests (Deck/PC commands, URLs, enable/disable), **gamepad macros** over uinput, built-in **Deck guide** with a 40-item checklist, **Report a problem** diagnostics archive + prefilled GitHub Issue, **interface preferences** (UI scale, font size, compact mode, animations, high-contrast theme).
+- **Integrations:** always-on-top **desktop widget** (battery/mode/temperature, remembers position), **Discord Rich Presence** (Application ID configurable in the hub), **Web UI guest PIN** with view-only role (screen/status/files; admin-only actions return 403).
+- Version **4.6.0**, **1914 tests** (1 skipped); `DeckDeck-Setup-4.6.0.exe`, `SteamDeckManager.exe` and `SHA256SUMS.txt` in the release.
 
 ## 4.5.0
 

@@ -38,6 +38,9 @@ __all__ = [
     "RemoteInput",
     "build_xdotool_prefix",
     "normalize_to_pixels",
+    "relative_to_pixels",
+    "build_xdotool_click_command",
+    "build_xdotool_scroll_command",
     "axis_to_16",
     "axis_to_u16",
 ]
@@ -127,6 +130,42 @@ def normalize_to_pixels(nx: float, ny: float, width: int, height: int) -> tuple[
     px = int(round(_clamp_unit(nx, 0.0, 1.0) * (w - 1)))
     py = int(round(_clamp_unit(ny, 0.0, 1.0) * (h - 1)))
     return max(0, min(w - 1, px)), max(0, min(h - 1, py))
+
+
+def relative_to_pixels(dx: float, dy: float, width: int, height: int) -> tuple[int, int]:
+    """Нормализованное относительное смещение → пиксели экрана Deck.
+
+    ``dx``/``dy`` — доля размера экрана в диапазоне -1..1 ( clamp, NaN → 0);
+    ``px = round(dx * (width - 1))``, ``py = round(dy * (height - 1))``.
+    """
+    w = max(1, int(width))
+    h = max(1, int(height))
+    px = int(round(_clamp_unit(dx, -1.0, 1.0) * (w - 1)))
+    py = int(round(_clamp_unit(dy, -1.0, 1.0) * (h - 1)))
+    return px, py
+
+
+def build_xdotool_click_command(button: int, double: bool = False) -> str:
+    """Команда клика xdotool в текущей позиции курсора (``xdotool click …``)."""
+    number = int(button)
+    if double:
+        return f"xdotool click --repeat 2 --delay 80 {number}"
+    return f"xdotool click {number}"
+
+
+def build_xdotool_scroll_command(clicks: int) -> str:
+    """Команда прокрутки колеса xdotool: >0 — вверх (4), <0 — вниз (5)."""
+    try:
+        count = int(clicks)
+    except (TypeError, ValueError):
+        raise ValueError(f"Некорректное число щелчков колеса: {clicks!r}") from None
+    if count == 0:
+        return ""
+    wheel_button = 4 if count > 0 else 5
+    repeat = abs(count)
+    if repeat == 1:
+        return f"xdotool click {wheel_button}"
+    return f"xdotool click --repeat {repeat} --delay 30 {wheel_button}"
 
 
 def axis_to_16(value: Any) -> int:
@@ -461,6 +500,109 @@ class RemoteInput:
         if not value:
             raise ValueError("Пустая комбинация клавиш")
         self._run_xdotool(f"xdotool key -- {shlex.quote(value)}")
+
+    # -- Универсальный API мыши/клавиатуры для экранного потока -----------
+    # Псевдонимы/расширения desktop_* с едиными именами. Работают в Desktop
+    # Mode (xdotool); в Gaming Mode предназначен виртуальный геймпад (uinput).
+
+    def move_mouse_abs(self, nx: float, ny: float) -> None:
+        """Переместить курсор в абсолютную нормализованную точку экрана Deck (0..1)."""
+        self.desktop_move(nx, ny)
+
+    def move_mouse_rel(self, dx: float, dy: float) -> None:
+        """Сместить курсор относительно текущей позиции.
+
+        ``dx``/``dy`` — доля размера экрана Deck в диапазоне -1..1
+        (например, ``0.05`` — на 5 % ширины экрана вправо). Нулевое смещение
+        не отправляет команду.
+        """
+        width, height = self.screen_size()
+        px, py = relative_to_pixels(dx, dy, width, height)
+        if px == 0 and py == 0:
+            return
+        self._run_xdotool(f"xdotool mousemove_relative -- {px} {py}")
+
+    def mouse_click(
+        self,
+        nx: Optional[float] = None,
+        ny: Optional[float] = None,
+        button: str = "left",
+        double: bool = False,
+    ) -> None:
+        """Клик мышью: по нормализованной точке ``(nx, ny)`` или в текущей позиции.
+
+        Допустимы вызовы ``mouse_click(nx, ny, "right", False)``,
+        ``mouse_click(nx, ny)``, ``mouse_click("right")`` (клик в текущей
+        позиции) и ``mouse_click()``.
+        """
+        if isinstance(nx, str) and ny is None and button == "left":
+            button, nx = nx, None
+        if nx is None and ny is None:
+            number = self._mouse_button(button)
+            self._run_xdotool(build_xdotool_click_command(number, bool(double)))
+            return
+        if nx is None or ny is None:
+            raise ValueError("Для клика по координатам нужны оба значения: nx и ny")
+        self.desktop_click(nx, ny, button=button, double=double)
+
+    def mouse_down(
+        self,
+        nx: Optional[float] = None,
+        ny: Optional[float] = None,
+        button: str = "left",
+    ) -> None:
+        """Нажать кнопку мыши: в точке ``(nx, ny)`` (с перемещением) или на месте."""
+        if isinstance(nx, str) and ny is None and button == "left":
+            button, nx = nx, None
+        number = self._mouse_button(button)
+        if nx is None and ny is None:
+            self._run_xdotool(f"xdotool mousedown {number}")
+            return
+        if nx is None or ny is None:
+            raise ValueError("Для нажатия по координатам нужны оба значения: nx и ny")
+        px, py = self._normalized_pixels(nx, ny)
+        self._run_xdotool(f"xdotool mousemove {px} {py} mousedown {number}")
+
+    def mouse_up(self, button: str = "left") -> None:
+        """Отпустить кнопку мыши."""
+        number = self._mouse_button(button)
+        self._run_xdotool(f"xdotool mouseup {number}")
+
+    def mouse_scroll(
+        self,
+        nx: Optional[float] = None,
+        ny: Optional[float] = None,
+        clicks: int = 0,
+    ) -> None:
+        """Прокрутка колесом: в точке ``(nx, ny)`` или в текущей позиции.
+
+        ``clicks > 0`` — вверх (кнопка 4), ``< 0`` — вниз (кнопка 5).
+        Допустимы вызовы ``mouse_scroll(nx, ny, clicks)``, ``mouse_scroll(clicks=3)``
+        и ``mouse_scroll(3)`` (в текущей позиции курсора).
+        """
+        if (
+            isinstance(nx, int)
+            and not isinstance(nx, bool)
+            and ny is None
+            and clicks == 0
+        ):
+            clicks, nx = nx, None
+        if nx is None and ny is None:
+            command = build_xdotool_scroll_command(clicks)
+            if command:
+                self._run_xdotool(command)
+            return
+        if nx is None or ny is None:
+            raise ValueError("Для прокрутки по координатам нужны nx, ny и clicks")
+        self.desktop_scroll(nx, ny, clicks)
+
+    def keyboard_type(self, text: str) -> None:
+        """Напечатать текст на Deck (xdotool type, текст экранируется)."""
+        self.desktop_type(text)
+
+    def key_press(self, combo: str) -> None:
+        """Нажать клавишу/комбинацию на Deck (``Return``, ``ctrl+c``, …)."""
+        self.desktop_key(combo)
 
     # -- Виртуальный геймпад (uinput) --------------------------------------
 

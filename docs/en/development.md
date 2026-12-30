@@ -17,7 +17,7 @@ Everything you need to work on DeckDeck: the stack, project structure, tests, bu
 | Statistics and website | Cloudflare Worker + D1 (`stats/worker/`), static GitHub Pages (`docs/`) |
 | exe build | PyInstaller (onefile, windowed) |
 | Installer | Inno Setup 6 (`installer/DeckDeck.iss`) |
-| Tests | `unittest` (standard library), 1409 tests without network (1 skipped) |
+| Tests | `unittest` (standard library), 1914 tests without network (1 skipped) |
 | CI/CD | GitHub Actions (`.github/workflows/ci.yml`, `release.yml`) |
 
 ---
@@ -65,7 +65,7 @@ steamdeck_manager/
                                 localization, statistics, restart, updater, wizard, web server
     core/                       core (no network in tests)
     gui/                        PySide6 UI (12 pages)
-    tests/                      1409 unittest tests + fakes.py
+    tests/                      1914 unittest tests + fakes.py
 ```
 
 ### Core: steamdeck_manager/core/
@@ -126,7 +126,7 @@ steamdeck_manager/
 
 ### Tests: steamdeck_manager/tests/
 
-1409 unit tests (1 skipped; `test_core.py`, `test_mods.py`, `test_fps.py`, `test_community_presets.py`, `test_game_settings.py`, `test_health.py`, `test_saves.py`, `test_storage.py`, `test_proton.py`, `test_thunderstore.py`, `test_i18n.py`, `test_stats.py`, `test_updater.py`, `test_wizard.py`, `test_webui.py`, `test_visibility_ui.py`, `test_visibility_classic.py`, etc.) and `fakes.py` with fake SSH/Deck objects. **Tests do not use the network and do not connect to a real Steam Deck.**
+1914 unit tests (1 skipped; `test_core.py`, `test_mods.py`, `test_fps.py`, `test_community_presets.py`, `test_game_settings.py`, `test_health.py`, `test_saves.py`, `test_storage.py`, `test_proton.py`, `test_thunderstore.py`, `test_i18n.py`, `test_stats.py`, `test_updater.py`, `test_wizard.py`, `test_webui.py`, `test_visibility_ui.py`, `test_visibility_classic.py`, etc.) and `fakes.py` with fake SSH/Deck objects. **Tests do not use the network and do not connect to a real Steam Deck.**
 
 ```powershell
 $env:PYTHONIOENCODING = "utf-8"
@@ -197,8 +197,8 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed ^
 The installer is built **after** the exe:
 
 1. Install [Inno Setup 6](https://jrsoftware.org/isinfo.php) (in CI it is installed via `choco install innosetup -y`, locally via `winget install JRSoftware.InnoSetup`) and make sure `dist\SteamDeckManager.exe` has already been built.
-2. Run `build_installer.bat` (you can pass a version as an argument: `build_installer.bat 4.5.0`; without an argument the version is taken from `#define MyAppVersion` in `installer\DeckDeck.iss`). Manually: `ISCC.exe /DMyAppVersion=4.5.0 installer\DeckDeck.iss`.
-3. The result is **`dist\DeckDeck-Setup-<version>.exe`** (for 4.5.0 — `dist\DeckDeck-Setup-4.5.0.exe`). The installer bundles `dist\SteamDeckManager.exe` and `LICENSE`, creates a Start menu shortcut and (optionally) a desktop shortcut, installs for the current user by default (`PrivilegesRequired=lowest`) with an option to install for all users, and uninstalls cleanly via "Settings → Apps".
+2. Run `build_installer.bat` (you can pass a version as an argument: `build_installer.bat 4.6.0`; without an argument the version is taken from `#define MyAppVersion` in `installer\DeckDeck.iss`). Manually: `ISCC.exe /DMyAppVersion=4.6.0 installer\DeckDeck.iss`.
+3. The result is **`dist\DeckDeck-Setup-<version>.exe`** (for 4.6.0 — `dist\DeckDeck-Setup-4.6.0.exe`). The installer bundles `dist\SteamDeckManager.exe` and `LICENSE`, creates a Start menu shortcut and (optionally) a desktop shortcut, installs for the current user by default (`PrivilegesRequired=lowest`) with an option to install for all users, and uninstalls cleanly via "Settings → Apps".
 
 The installer script is `installer\DeckDeck.iss` (branding — `installer\branding\`, generator — `installer\make_branding.py`).
 
