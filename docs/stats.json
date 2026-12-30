@@ -1,10 +1,14 @@
 {
-  "generated_at": "2026-12-30T17:35:38Z",
+  "generated_at": "2026-12-30T22:35:11Z",
   "stats": {
-    "total_users": 1,
-    "dau": 1,
-    "mau": 1,
+    "total_users": 2,
+    "dau": 2,
+    "mau": 2,
     "versions": [
+      {
+        "version": "4.6.0",
+        "users": 1
+      },
       {
         "version": "4.4.0",
         "users": 1
@@ -13,16 +17,20 @@
     "os": [
       {
         "os": "Windows 10",
-        "users": 1
+        "users": 2
       }
     ],
     "languages": [
       {
         "language": "ru",
-        "users": 1
+        "users": 2
       }
     ],
     "countries": [
+      {
+        "country": "RU",
+        "users": 1
+      },
       {
         "country": "DE",
         "users": 1
@@ -31,7 +39,7 @@
     "daily": [
       {
         "day": "2026-12-30",
-        "users": 1
+        "users": 2
       }
     ]
   },
@@ -39,17 +47,17 @@
     "stars": 1,
     "forks": 0,
     "open_issues": 0,
-    "downloads_total": 28,
+    "downloads_total": 31,
     "latest": {
-      "tag": "v4.5.0",
-      "name": "DeckDeck 4.5.0 - portable-самообновление, AppID ярлыков, фильтры FPS, PWA Web UI и инструменты Deck",
-      "published_at": "2026-12-30T17:34:30Z",
+      "tag": "v4.6.0",
+      "name": "DeckDeck 4.6.0 — 29 новых возможностей: хаб «Инструменты», Доктор Deck, родительский контроль, пульт, синхронизация папок, диагностика контроллера",
+      "published_at": "2026-12-30T22:34:27Z",
       "downloads": 0,
       "prerelease": false,
       "assets": [
         {
-          "name": "DeckDeck-Setup-4.5.0.exe",
-          "size": 58598212,
+          "name": "DeckDeck-Setup-4.6.0.exe",
+          "size": 62250389,
           "download_count": 0
         },
         {
@@ -59,23 +67,23 @@
         },
         {
           "name": "SteamDeckManager.exe",
-          "size": 56683144,
+          "size": 60448021,
           "download_count": 0
         }
       ],
-      "html_url": "https://github.com/FunnyRain/DeckDeck/releases/tag/v4.5.0"
+      "html_url": "https://github.com/FunnyRain/DeckDeck/releases/tag/v4.6.0"
     },
     "releases": [
       {
-        "tag": "v4.5.0",
-        "name": "DeckDeck 4.5.0 - portable-самообновление, AppID ярлыков, фильтры FPS, PWA Web UI и инструменты Deck",
-        "published_at": "2026-12-30T17:34:30Z",
+        "tag": "v4.6.0",
+        "name": "DeckDeck 4.6.0 — 29 новых возможностей: хаб «Инструменты», Доктор Deck, родительский контроль, пульт, синхронизация папок, диагностика контроллера",
+        "published_at": "2026-12-30T22:34:27Z",
         "downloads": 0,
         "prerelease": false,
         "assets": [
           {
-            "name": "DeckDeck-Setup-4.5.0.exe",
-            "size": 58598212,
+            "name": "DeckDeck-Setup-4.6.0.exe",
+            "size": 62250389,
             "download_count": 0
           },
           {
@@ -85,8 +93,33 @@
           },
           {
             "name": "SteamDeckManager.exe",
-            "size": 56683144,
+            "size": 60448021,
             "download_count": 0
+          }
+        ],
+        "html_url": "https://github.com/FunnyRain/DeckDeck/releases/tag/v4.6.0"
+      },
+      {
+        "tag": "v4.5.0",
+        "name": "DeckDeck 4.5.0 - portable-самообновление, AppID ярлыков, фильтры FPS, PWA Web UI и инструменты Deck",
+        "published_at": "2026-12-30T17:34:30Z",
+        "downloads": 3,
+        "prerelease": false,
+        "assets": [
+          {
+            "name": "DeckDeck-Setup-4.5.0.exe",
+            "size": 58598212,
+            "download_count": 1
+          },
+          {
+            "name": "SHA256SUMS.txt",
+            "size": 178,
+            "download_count": 1
+          },
+          {
+            "name": "SteamDeckManager.exe",
+            "size": 56683144,
+            "download_count": 1
           }
         ],
         "html_url": "https://github.com/FunnyRain/DeckDeck/releases/tag/v4.5.0"
