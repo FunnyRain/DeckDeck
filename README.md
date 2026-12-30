@@ -95,9 +95,13 @@ FPS из gamescope, отчёты Deck Verified и ShareDeck, пресеты на
 </td>
 </tr>
 <tr>
-<td width="100%" valign="top">
-<b>📊 <a href="docs/ru/features.md#статистика-deckdeck">Статистика и сайт-дашборд</a></b><br>
-Окно «Статистика DeckDeck» с локальной статистикой и галочкой анонимного сбора; живой дашборд на <a href="https://funnyrain.github.io/DeckDeck/">GitHub Pages</a> и страница <a href="https://funnyrain.github.io/DeckDeck/releases.html">релизов</a>.
+<td width="50%" valign="top">
+<b>📊 <a href="docs/ru/features.md#статистика-deckdeck">Статистика DeckDeck</a></b><br>
+Окно «Статистика» с локальной активностью и галочкой анонимного сбора; сбор нужен только для подсчёта скачиваний и установок.
+</td>
+<td width="50%" valign="top">
+<b>🌐 <a href="https://funnyrain.github.io/DeckDeck/">Сайт и дашборд</a></b><br>
+Живой дашборд на GitHub Pages (график по дням, страны, версии, ОС, языки) и <a href="https://funnyrain.github.io/DeckDeck/releases.html">страница релизов</a> с changelog.
 </td>
 </tr>
 </table>

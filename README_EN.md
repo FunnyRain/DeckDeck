@@ -95,9 +95,13 @@ Checks for a new release at startup, "Update X.Y.Z" button, installer download w
 </td>
 </tr>
 <tr>
-<td width="100%" valign="top">
-<b>📊 <a href="docs/en/features.md#deckdeck-statistics">Statistics and Site Dashboard</a></b><br>
-"DeckDeck Statistics" window with local stats and an anonymous collection checkbox; a live dashboard on <a href="https://funnyrain.github.io/DeckDeck/">GitHub Pages</a> and the <a href="https://funnyrain.github.io/DeckDeck/releases.html">releases page</a>.
+<td width="50%" valign="top">
+<b>📊 <a href="docs/en/features.md#deckdeck-statistics">DeckDeck Statistics</a></b><br>
+Statistics window with local activity and an anonymous collection checkbox; collection is used only for download and install counts.
+</td>
+<td width="50%" valign="top">
+<b>🌐 <a href="https://funnyrain.github.io/DeckDeck/">Website and Dashboard</a></b><br>
+Live GitHub Pages dashboard (daily chart, countries, versions, OS, languages) and the <a href="https://funnyrain.github.io/DeckDeck/releases.html">releases page</a> with changelog.
 </td>
 </tr>
 </table>
