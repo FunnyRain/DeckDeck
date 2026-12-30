@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-30T02:24:17Z",
+  "generated_at": "2026-12-30T02:43:42Z",
   "stats": {
     "total_users": 1,
     "dau": 1,
@@ -39,17 +39,17 @@
     "stars": 1,
     "forks": 0,
     "open_issues": 0,
-    "downloads_total": 13,
+    "downloads_total": 16,
     "latest": {
-      "tag": "v4.4.1",
-      "name": "DeckDeck 4.4.1 — исправления видимости текста в RU/EN",
-      "published_at": "2026-12-30T02:23:42Z",
+      "tag": "v4.4.2",
+      "name": "DeckDeck 4.4.2 — исправлен «Интервал» и другие выпадающие списки",
+      "published_at": "2026-12-30T02:42:48Z",
       "downloads": 0,
       "prerelease": false,
       "assets": [
         {
-          "name": "DeckDeck-Setup-4.4.1.exe",
-          "size": 58345881,
+          "name": "DeckDeck-Setup-4.4.2.exe",
+          "size": 58343546,
           "download_count": 0
         },
         {
@@ -59,23 +59,23 @@
         },
         {
           "name": "SteamDeckManager.exe",
-          "size": 56430496,
+          "size": 56428084,
           "download_count": 0
         }
       ],
-      "html_url": "https://github.com/FunnyRain/DeckDeck/releases/tag/v4.4.1"
+      "html_url": "https://github.com/FunnyRain/DeckDeck/releases/tag/v4.4.2"
     },
     "releases": [
       {
-        "tag": "v4.4.1",
-        "name": "DeckDeck 4.4.1 — исправления видимости текста в RU/EN",
-        "published_at": "2026-12-30T02:23:42Z",
+        "tag": "v4.4.2",
+        "name": "DeckDeck 4.4.2 — исправлен «Интервал» и другие выпадающие списки",
+        "published_at": "2026-12-30T02:42:48Z",
         "downloads": 0,
         "prerelease": false,
         "assets": [
           {
-            "name": "DeckDeck-Setup-4.4.1.exe",
-            "size": 58345881,
+            "name": "DeckDeck-Setup-4.4.2.exe",
+            "size": 58343546,
             "download_count": 0
           },
           {
@@ -85,8 +85,33 @@
           },
           {
             "name": "SteamDeckManager.exe",
-            "size": 56430496,
+            "size": 56428084,
             "download_count": 0
+          }
+        ],
+        "html_url": "https://github.com/FunnyRain/DeckDeck/releases/tag/v4.4.2"
+      },
+      {
+        "tag": "v4.4.1",
+        "name": "DeckDeck 4.4.1 — исправления видимости текста в RU/EN",
+        "published_at": "2026-12-30T02:23:42Z",
+        "downloads": 3,
+        "prerelease": false,
+        "assets": [
+          {
+            "name": "DeckDeck-Setup-4.4.1.exe",
+            "size": 58345881,
+            "download_count": 1
+          },
+          {
+            "name": "SHA256SUMS.txt",
+            "size": 178,
+            "download_count": 1
+          },
+          {
+            "name": "SteamDeckManager.exe",
+            "size": 56430496,
+            "download_count": 1
           }
         ],
         "html_url": "https://github.com/FunnyRain/DeckDeck/releases/tag/v4.4.1"
