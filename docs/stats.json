@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-30T02:52:08Z",
+  "generated_at": "2026-12-30T15:43:27Z",
   "stats": {
     "total_users": 1,
     "dau": 1,
@@ -39,17 +39,17 @@
     "stars": 1,
     "forks": 0,
     "open_issues": 0,
-    "downloads_total": 16,
+    "downloads_total": 25,
     "latest": {
-      "tag": "v4.4.3",
-      "name": "DeckDeck 4.4.3 — автообновление: проверка каждые 30 минут и ручная проверка по клику на версию",
-      "published_at": "2026-12-30T02:51:14Z",
+      "tag": "v4.4.4",
+      "name": "DeckDeck 4.4.4 - размеры ярлыков, живая батарея, мульти-источники FPS и чистое автообновление",
+      "published_at": "2026-12-30T15:43:05Z",
       "downloads": 0,
       "prerelease": false,
       "assets": [
         {
-          "name": "DeckDeck-Setup-4.4.3.exe",
-          "size": 58346618,
+          "name": "DeckDeck-Setup-4.4.4.exe",
+          "size": 58375442,
           "download_count": 0
         },
         {
@@ -59,23 +59,23 @@
         },
         {
           "name": "SteamDeckManager.exe",
-          "size": 56431994,
+          "size": 56460966,
           "download_count": 0
         }
       ],
-      "html_url": "https://github.com/FunnyRain/DeckDeck/releases/tag/v4.4.3"
+      "html_url": "https://github.com/FunnyRain/DeckDeck/releases/tag/v4.4.4"
     },
     "releases": [
       {
-        "tag": "v4.4.3",
-        "name": "DeckDeck 4.4.3 — автообновление: проверка каждые 30 минут и ручная проверка по клику на версию",
-        "published_at": "2026-12-30T02:51:14Z",
+        "tag": "v4.4.4",
+        "name": "DeckDeck 4.4.4 - размеры ярлыков, живая батарея, мульти-источники FPS и чистое автообновление",
+        "published_at": "2026-12-30T15:43:05Z",
         "downloads": 0,
         "prerelease": false,
         "assets": [
           {
-            "name": "DeckDeck-Setup-4.4.3.exe",
-            "size": 58346618,
+            "name": "DeckDeck-Setup-4.4.4.exe",
+            "size": 58375442,
             "download_count": 0
           },
           {
@@ -85,8 +85,33 @@
           },
           {
             "name": "SteamDeckManager.exe",
-            "size": 56431994,
+            "size": 56460966,
             "download_count": 0
+          }
+        ],
+        "html_url": "https://github.com/FunnyRain/DeckDeck/releases/tag/v4.4.4"
+      },
+      {
+        "tag": "v4.4.3",
+        "name": "DeckDeck 4.4.3 — автообновление: проверка каждые 30 минут и ручная проверка по клику на версию",
+        "published_at": "2026-12-30T02:51:14Z",
+        "downloads": 6,
+        "prerelease": false,
+        "assets": [
+          {
+            "name": "DeckDeck-Setup-4.4.3.exe",
+            "size": 58346618,
+            "download_count": 2
+          },
+          {
+            "name": "SHA256SUMS.txt",
+            "size": 178,
+            "download_count": 2
+          },
+          {
+            "name": "SteamDeckManager.exe",
+            "size": 56431994,
+            "download_count": 2
           }
         ],
         "html_url": "https://github.com/FunnyRain/DeckDeck/releases/tag/v4.4.3"
@@ -95,23 +120,23 @@
         "tag": "v4.4.2",
         "name": "DeckDeck 4.4.2 — исправлен «Интервал» и другие выпадающие списки",
         "published_at": "2026-12-30T02:42:48Z",
-        "downloads": 0,
+        "downloads": 3,
         "prerelease": false,
         "assets": [
           {
             "name": "DeckDeck-Setup-4.4.2.exe",
             "size": 58343546,
-            "download_count": 0
+            "download_count": 1
           },
           {
             "name": "SHA256SUMS.txt",
             "size": 178,
-            "download_count": 0
+            "download_count": 1
           },
           {
             "name": "SteamDeckManager.exe",
             "size": 56428084,
-            "download_count": 0
+            "download_count": 1
           }
         ],
         "html_url": "https://github.com/FunnyRain/DeckDeck/releases/tag/v4.4.2"
