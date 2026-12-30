@@ -3,7 +3,7 @@
 DeckDeck (Steam Deck Manager) is a dark Windows app for managing a **Steam Deck over SSH**: from connection and files to a live screen, mods, saves, an FPS meter, and settings presets. Below is a detailed overview of every module. UI screenshots are in the [gallery](screenshots.md), and step-by-step walkthroughs are in the [user guide](guide.md).
 
 > [!NOTE]
-> **New in 4.4.0–4.4.1:** Russian and English interface with an EN/RU switch in the footer, anonymous statistics and the "Statistics" window, a GitHub Pages dashboard, auto-update, the first-run wizard, and a built-in web interface for controlling the Deck from your phone. Version 4.4.1 fixed clipped labels and text in RU/EN (tiles, footer, pages, dialogs, web pages). Details are in the sections below; installation is in [installation](installation.md).
+> **New in 4.4.0–4.4.2:** Russian and English interface with an EN/RU switch in the footer, anonymous statistics and the "Statistics" window, a GitHub Pages dashboard, auto-update, the first-run wizard, and a built-in web interface for controlling the Deck from your phone. Version 4.4.2 fixed clipped text in drop-down lists (e.g. "Interval" on the Screen page); version 4.4.1 fixed clipped labels and text in RU/EN (tiles, footer, pages, dialogs, web pages). Details are in the sections below; installation is in [installation](installation.md).
 
 ---
 

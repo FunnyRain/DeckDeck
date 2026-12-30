@@ -197,8 +197,8 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed ^
 The installer is built **after** the exe:
 
 1. Install [Inno Setup 6](https://jrsoftware.org/isinfo.php) (in CI it is installed via `choco install innosetup -y`, locally via `winget install JRSoftware.InnoSetup`) and make sure `dist\SteamDeckManager.exe` has already been built.
-2. Run `build_installer.bat` (you can pass a version as an argument: `build_installer.bat 4.4.1`; without an argument the version is taken from `#define MyAppVersion` in `installer\DeckDeck.iss`). Manually: `ISCC.exe /DMyAppVersion=4.4.1 installer\DeckDeck.iss`.
-3. The result is **`dist\DeckDeck-Setup-<version>.exe`** (for 4.4.1 — `dist\DeckDeck-Setup-4.4.1.exe`). The installer bundles `dist\SteamDeckManager.exe` and `LICENSE`, creates a Start menu shortcut and (optionally) a desktop shortcut, installs for the current user by default (`PrivilegesRequired=lowest`) with an option to install for all users, and uninstalls cleanly via "Settings → Apps".
+2. Run `build_installer.bat` (you can pass a version as an argument: `build_installer.bat 4.4.2`; without an argument the version is taken from `#define MyAppVersion` in `installer\DeckDeck.iss`). Manually: `ISCC.exe /DMyAppVersion=4.4.2 installer\DeckDeck.iss`.
+3. The result is **`dist\DeckDeck-Setup-<version>.exe`** (for 4.4.2 — `dist\DeckDeck-Setup-4.4.2.exe`). The installer bundles `dist\SteamDeckManager.exe` and `LICENSE`, creates a Start menu shortcut and (optionally) a desktop shortcut, installs for the current user by default (`PrivilegesRequired=lowest`) with an option to install for all users, and uninstalls cleanly via "Settings → Apps".
 
 The installer script is `installer\DeckDeck.iss` (branding — `installer\branding\`, generator — `installer\make_branding.py`).
 

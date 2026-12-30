@@ -4,9 +4,18 @@
 
 Key DeckDeck changes by version. The full list of commits and files for each release is on the **[Releases](https://github.com/FunnyRain/DeckDeck/releases)** page.
 
-**Versions:** [4.4.1](#441) · [4.4.0](#440) · [4.3.0](#430) · [4.2.0](#420) · [4.1.0](#410) · [4.0.0](#400) · [3.4.0](#340) · [3.3.1](#331) · [3.3.0](#330) · [3.2.0](#320) · [3.1.0](#310) · [3.0.0](#300) · [2.0.0](#200)
+**Versions:** [4.4.2](#442) · [4.4.1](#441) · [4.4.0](#440) · [4.3.0](#430) · [4.2.0](#420) · [4.1.0](#410) · [4.0.0](#400) · [3.4.0](#340) · [3.3.1](#331) · [3.3.0](#330) · [3.2.0](#320) · [3.1.0](#310) · [3.0.0](#300) · [2.0.0](#200)
 
 ---
+
+## 4.4.2
+
+**Fixed clipped text in drop-down lists ("Interval" on the Screen page).**
+
+**Release:** [v4.4.2](https://github.com/FunnyRain/DeckDeck/releases/tag/v4.4.2) · [Compare 4.4.1…4.4.2](https://github.com/FunnyRain/DeckDeck/compare/v4.4.1...v4.4.2)
+
+- **Drop-down lists (`QComboBox`)** — removed the extra `padding-right: 34px` that was applied on top of the 34 px drop-down area already reserved for the chevron. Narrow combos were left with only ~12 px for text, so values like `1 с` were cut off. Now the text uses the full width up to the arrow, and the **"Interval"** selector on the **Screen** page (`0.5 с` / `1 с` / `2 с` / `5 с`; EN `0.5 s` / `1 s` / `2 s` / `5 s`) sizes itself to its contents and shows the current value in full (also in other pages' combos — Games, Mods, etc.).
+- Version **4.4.2**, **1343 tests** (1 skipped); `DeckDeck-Setup-4.4.2.exe`, `SteamDeckManager.exe` and `SHA256SUMS.txt` in the release.
 
 ## 4.4.1
 

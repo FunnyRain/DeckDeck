@@ -258,7 +258,8 @@ QLineEdit#TerminalInput:disabled {
     color: $MUTED; background-color: rgba(8,12,19,170); border-color: rgba(255,255,255,12);
 }
 
-QComboBox { padding-right: 34px; }
+/* ::drop-down уже резервирует 34 px справа под стрелку; дополнительный
+   padding-right здесь «съедал» текст в узких комбобоксах (например, «Интервал»). */
 QComboBox::drop-down { border: none; width: 34px; background: transparent; }
 QComboBox::down-arrow { image: none; width: 0; height: 0; }
 QComboBox QAbstractItemView {

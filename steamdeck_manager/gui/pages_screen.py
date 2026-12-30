@@ -991,6 +991,7 @@ class ScreenPage(QWidget):
         self.interval_combo.setFixedWidth(92)
         for caption, seconds in self.INTERVALS:
             self.interval_combo.addItem(caption, seconds)
+        self.interval_combo.setFixedWidth(max(92, self.interval_combo.sizeHint().width() + 8))
         self.interval_combo.setCurrentIndex(self.DEFAULT_INTERVAL_INDEX)
         self._interval = float(self.INTERVALS[self.DEFAULT_INTERVAL_INDEX][1])
         self.interval_combo.activated.connect(self._on_interval_changed)

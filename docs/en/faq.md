@@ -42,7 +42,7 @@ DeckDeck executables **are not digitally signed**, so on first launch SmartScree
 <details>
 <summary><b>5. Do I need Python on Windows?</b></summary>
 
-- For the **installer** `DeckDeck-Setup-4.4.1.exe` and the **portable** `SteamDeckManager.exe` — **no**, Python is not required.
+- For the **installer** `DeckDeck-Setup-4.4.2.exe` and the **portable** `SteamDeckManager.exe` — **no**, Python is not required.
 - Python 3.11+ is only needed to run from source (`python run.py`) and to build. Details — in [installation](installation.md).
 
 </details>

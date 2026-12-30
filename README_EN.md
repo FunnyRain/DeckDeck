@@ -37,7 +37,7 @@
 - 📈 **FPS and settings** — FPS meter from gamescope, Deck Verified and ShareDeck reports, UE settings presets.
 - 🔒 **Privacy** — everything is local and over SSH: profile passwords are protected with Windows DPAPI; anonymous statistics (random ID, version, OS, language — once a day) are used only for counting downloads and installs and can be disabled with one checkbox.
 
-> **New in 4.4.1:** clipped labels and text in the Russian and English UI are fixed (Statistics window tiles, footer, pages, dialogs, web pages), and the README features grid renders as two equal columns again. Version 4.4.0 added: RU/EN interface with an EN/RU switch, anonymous statistics and the "Statistics" window, a GitHub Pages dashboard, auto-update, the first-run wizard, and a built-in web interface for controlling the Deck from your phone. More in the [changelog](CHANGELOG.md#441) and [features](docs/en/features.md).
+> **New in 4.4.2:** text in drop-down lists is fixed — the "Interval" selector on the Screen page is no longer clipped (the extra reserved space for the arrow in the `QComboBox` style is removed and the width follows the content). Version 4.4.1 fixed clipped labels and text in RU/EN (Statistics tiles, footer, pages, dialogs, web pages) and the features grid layout; version 4.4.0 added: RU/EN interface with an EN/RU switch, anonymous statistics and the "Statistics" window, a GitHub Pages dashboard, auto-update, the first-run wizard, and a built-in web interface for controlling the Deck from your phone. More in the [changelog](CHANGELOG.md#442) and [features](docs/en/features.md).
 
 ---
 
@@ -112,7 +112,7 @@ See the **[Features](docs/en/features.md)** page for a full overview of every mo
 
 ## Installation in a Minute
 
-1. Download the installer **`DeckDeck-Setup-4.4.1.exe`** or the portable **`SteamDeckManager.exe`** (runs without installation) from the **[Releases](https://github.com/FunnyRain/DeckDeck/releases/latest)** page.
+1. Download the installer **`DeckDeck-Setup-4.4.2.exe`** or the portable **`SteamDeckManager.exe`** (runs without installation) from the **[Releases](https://github.com/FunnyRain/DeckDeck/releases/latest)** page.
 2. Run the file — **no Python is required on your PC**. The installer will offer an install folder and a shortcut; the portable build is ready to go right away.
 3. On first launch, the **setup wizard** will walk you through enabling SSH on the Deck and checking the connection in 4 steps. After that, the app checks for new versions itself (the **"Update X.Y.Z"** button in the footer) and offers to install an update with SHA-256 verification.
 4. Enable SSH on your Deck ([instructions](docs/en/installation.md#enabling-ssh-on-steam-deck)), enter the password `deck` in DeckDeck, and click "Connect".
@@ -161,7 +161,7 @@ Step-by-step walkthroughs are in the **[User Guide](docs/en/guide.md)**.
 | **[Screenshot Gallery](docs/en/screenshots.md)** | All 53 screenshots grouped by topic |
 | **[FAQ and Troubleshooting](docs/en/faq.md)** | Common questions, connection errors, limitations |
 | **[Development](docs/en/development.md)** | Stack, project structure, tests, building the exe and installer, CI/CD, architecture |
-| **[Changelog](CHANGELOG.md)** | What's new in 4.4.1 and earlier versions |
+| **[Changelog](CHANGELOG.md)** | What's new in 4.4.2 and earlier versions |
 | **[Website and Dashboard](https://funnyrain.github.io/DeckDeck/)** | Live project stats: users, DAU/MAU, downloads, activity chart, countries, versions, and OS |
 | **[Releases and Changelog](https://funnyrain.github.io/DeckDeck/releases.html)** | Download history by release and asset, changelog (EN/RU) |
 

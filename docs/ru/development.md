@@ -197,8 +197,8 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed ^
 Установщик собирается **после** сборки exe:
 
 1. Установите [Inno Setup 6](https://jrsoftware.org/isinfo.php) (в CI ставится через `choco install innosetup -y`, локально — `winget install JRSoftware.InnoSetup`) и убедитесь, что `dist\SteamDeckManager.exe` уже собран.
-2. Запустите `build_installer.bat` (можно передать версию аргументом: `build_installer.bat 4.4.1`; без аргумента версия берётся из `#define MyAppVersion` в `installer\DeckDeck.iss`). Вручную: `ISCC.exe /DMyAppVersion=4.4.1 installer\DeckDeck.iss`.
-3. Результат — **`dist\DeckDeck-Setup-<версия>.exe`** (для 4.4.1 — `dist\DeckDeck-Setup-4.4.1.exe`). Установщик упаковывает `dist\SteamDeckManager.exe` и `LICENSE`, создаёт ярлык в меню «Пуск» и (опционально) на рабочем столе, по умолчанию ставится для текущего пользователя (`PrivilegesRequired=lowest`) с возможностью выбрать установку для всех пользователей и штатно удаляется через «Параметры → Приложения».
+2. Запустите `build_installer.bat` (можно передать версию аргументом: `build_installer.bat 4.4.2`; без аргумента версия берётся из `#define MyAppVersion` в `installer\DeckDeck.iss`). Вручную: `ISCC.exe /DMyAppVersion=4.4.2 installer\DeckDeck.iss`.
+3. Результат — **`dist\DeckDeck-Setup-<версия>.exe`** (для 4.4.2 — `dist\DeckDeck-Setup-4.4.2.exe`). Установщик упаковывает `dist\SteamDeckManager.exe` и `LICENSE`, создаёт ярлык в меню «Пуск» и (опционально) на рабочем столе, по умолчанию ставится для текущего пользователя (`PrivilegesRequired=lowest`) с возможностью выбрать установку для всех пользователей и штатно удаляется через «Параметры → Приложения».
 
 Скрипт установщика — `installer\DeckDeck.iss` (брендинг — `installer\branding\`, генератор — `installer\make_branding.py`).
 
