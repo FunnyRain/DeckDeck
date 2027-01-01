@@ -79,6 +79,17 @@ class SteamStats:
     account_id: str = ""
     entries: list[AppPlaytime] = field(default_factory=list)
     source_path: str = ""
+    persona_name: str = ""
+    account_name: str = ""
+    steamid64: str = ""
+
+    def profile_name(self) -> str:
+        """Отображаемое имя профиля: персона → логин → account_id."""
+        for value in (self.persona_name, self.account_name, self.account_id):
+            text = str(value or "").strip()
+            if text:
+                return text
+        return ""
 
     @property
     def total_minutes(self) -> int:
@@ -262,6 +273,10 @@ def summarize_playtime(
     entries: Iterable[AppPlaytime],
     account_id: str = "",
     source_path: str = "",
+    *,
+    persona_name: str = "",
+    account_name: str = "",
+    steamid64: str = "",
 ) -> SteamStats:
     """Собрать :class:`SteamStats` из списка записей (сортирует по Playtime)."""
     items = [e for e in (entries or []) if isinstance(e, AppPlaytime)]
@@ -276,7 +291,36 @@ def summarize_playtime(
         account_id=str(account_id or ""),
         entries=items,
         source_path=str(source_path or ""),
+        persona_name=str(persona_name or ""),
+        account_name=str(account_name or ""),
+        steamid64=str(steamid64 or ""),
     )
+
+
+def _account_profile(ssh: DeckSSH, account_id: str) -> tuple[str, str, str]:
+    """Найти (persona_name, account_name, steamid64) профиля в loginusers.vdf.
+
+    Ошибки чтения не выбрасываются — возвращаются пустые строки.
+    """
+    uid = str(account_id or "").strip()
+    if not uid:
+        return "", "", ""
+    try:
+        from .steam_accounts import list_steam_accounts
+    except Exception:  # noqa: BLE001
+        return "", "", ""
+    try:
+        accounts = list_steam_accounts(ssh)
+    except Exception:  # noqa: BLE001
+        return "", "", ""
+    for acc in accounts or []:
+        if str(getattr(acc, "account_id", "") or "") == uid:
+            return (
+                str(getattr(acc, "persona_name", "") or ""),
+                str(getattr(acc, "account_name", "") or ""),
+                str(getattr(acc, "steamid64", "") or ""),
+            )
+    return "", "", ""
 
 
 # ---------------------------------------------------------------------------
@@ -388,12 +432,27 @@ def fetch_steam_stats(ssh: DeckSSH, account_id: str = "") -> SteamStats:
     if not uid:
         return empty
 
+    persona_name, account_name, steamid64 = _account_profile(ssh, uid)
     path = localconfig_path(home, uid)
     text = _read_localconfig_text(sftp, path)
     if text is None:
-        return SteamStats(account_id=uid, entries=[], source_path=path)
+        return SteamStats(
+            account_id=uid,
+            entries=[],
+            source_path=path,
+            persona_name=persona_name,
+            account_name=account_name,
+            steamid64=steamid64,
+        )
     entries = parse_localconfig_playtime(text)
-    return summarize_playtime(entries, account_id=uid, source_path=path)
+    return summarize_playtime(
+        entries,
+        account_id=uid,
+        source_path=path,
+        persona_name=persona_name,
+        account_name=account_name,
+        steamid64=steamid64,
+    )
 
 
 # ---------------------------------------------------------------------------

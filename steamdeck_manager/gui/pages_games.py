@@ -6,10 +6,12 @@ import time
 from typing import Optional
 
 from PySide6.QtCore import QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QIcon, QPalette, QPixmap
+from PySide6.QtGui import QAction, QColor, QIcon, QPalette, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QGridLayout,
+    QApplication,
+    QGridLayout,  # noqa: F401
+    QMenu,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -65,6 +67,7 @@ from .covers import (
 from .game_perf_dialog import GamePerfDialog
 from .pages_games_install import InstallView
 from .saves_dialog import SavesDialog
+from .steam_stats_dialog import SteamStatsPanel
 from .sgdb_dialog import (
     SGDB_KEY_HINT,
     SGDB_KEY_SETTING,
@@ -91,6 +94,7 @@ from .widgets import (
     StatusChip,
     Tile,
     make_button,
+    make_icon,
     make_label,
     make_search_edit,
     wrap_scroll,
@@ -147,19 +151,23 @@ class GameItem(QTreeWidgetItem):
 class GameItemDelegate(QStyledItemDelegate):
     def initStyleOption(self, option, index) -> None:
         super().initStyleOption(option, index)
+        from .theme import current_theme
+
+        th = current_theme()
         col = index.column()
         if col == 0:
-            color = "#E8EEF9"
+            color = th.text
         elif col == 1:
-            color = TEXT
+            color = th.text
         elif col == 2:
-            color = TEXT2
+            color = th.text2
         else:
-            color = MUTED
+            color = th.muted
         option.palette.setColor(QPalette.ColorRole.Text, QColor(color))
         if option.state & QStyle.StateFlag.State_Selected:
-            option.palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#FFFFFF"))
-            option.palette.setColor(QPalette.ColorRole.Text, QColor("#FFFFFF"))
+            sel = QColor(th.selection_text)
+            option.palette.setColor(QPalette.ColorRole.HighlightedText, sel)
+            option.palette.setColor(QPalette.ColorRole.Text, sel)
 
 
 class GamesPage(QWidget):
@@ -207,15 +215,33 @@ class GamesPage(QWidget):
         root.setContentsMargins(24, 8, 24, 14)
         root.setSpacing(8)
 
-        # --- переключатель «Установленные | Установить на Deck»
+        # --- переключатель «Установленные | Установить на Deck | Статистика»
         top = QHBoxLayout()
         top.setSpacing(10)
-        self.mode_seg = SegmentedControl(["Установленные", "Установить на Deck"])
-        self.mode_seg.setFixedWidth(316)
+        self.mode_seg = SegmentedControl(["Установленные", "Установить на Deck", "Статистика"])
+        self.mode_seg.setFixedWidth(468)
         self.mode_seg.setFixedHeight(38)
+        self.mode_seg.setToolTip("Установленные игры, установка на Deck и статистика Steam")
         self.mode_seg.changed.connect(self._on_mode_changed)
         top.addWidget(self.mode_seg)
         top.addStretch(1)
+        self.tracker_queue_chip = StatusChip("Очередь: 0", icon_name="star", color=WARNING, font_size=11, pad_h=9, pad_v=4)
+        self.tracker_queue_chip.setToolTip("Игр в очереди трекера прохождения")
+        top.addWidget(self.tracker_queue_chip, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.btn_tracker_ctx = make_button(
+            "Трекер прохождения…", "secondary", icon_name="star", icon_color=WARNING, icon_size=14, height=34,
+            tooltip="Трекер прохождения: статусы, оценки, заметки и очередь «во что играть»",
+        )
+        self.btn_tracker_ctx.clicked.connect(self._open_tracker_dialog)
+        self.btn_tracker_ctx.setVisible(False)
+        top.addWidget(self.btn_tracker_ctx, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.btn_profiles_ctx = make_button(
+            "Профили Steam…", "secondary", icon_name="user", icon_color=VIOLET, icon_size=14, height=34,
+            tooltip="Профили Steam на Deck: активный аккаунт, автологин и переключение",
+        )
+        self.btn_profiles_ctx.clicked.connect(self._open_steam_accounts_dialog)
+        self.btn_profiles_ctx.setVisible(False)
+        top.addWidget(self.btn_profiles_ctx, 0, Qt.AlignmentFlag.AlignVCenter)
         self.mode_hint = make_label("", 11, 500, MUTED)
         top.addWidget(self.mode_hint, 0, Qt.AlignmentFlag.AlignVCenter)
         root.addLayout(top)
@@ -313,15 +339,15 @@ class GamesPage(QWidget):
         tcard.body.addWidget(self.tree, 1)
         split.addWidget(tcard)
 
-        # --- панель деталей
-        dcard = Card(padding=(16, 14, 16, 14), radius=16)
+        # --- панель деталей (компактная компоновка: всё помещается без прокрутки)
+        dcard = Card(padding=(14, 11, 14, 11), radius=16)
         dh = QHBoxLayout()
         dh.setSpacing(8)
-        dh.addWidget(IconBadge("gamepad", VIOLET, 26, 14))
-        dh.addWidget(make_label("Детали игры", 14, 600))
+        dh.addWidget(IconBadge("gamepad", VIOLET, 24, 13))
+        dh.addWidget(make_label("Детали игры", 13, 600))
         dh.addStretch(1)
         dcard.body.addLayout(dh)
-        dcard.body.addSpacing(4)
+        dcard.body.addSpacing(3)
 
         self.detail_stack = QStackedWidget()
         self.detail_stack.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
@@ -347,161 +373,179 @@ class GamesPage(QWidget):
         dw = QWidget()
         dl = QVBoxLayout(dw)
         dl.setContentsMargins(0, 0, 0, 0)
-        dl.setSpacing(0)
-        # крупная обложка выбранной игры (или буквенная плитка-заглушка)
-        self.d_cover = CoverBanner(height=104, radius=12.0)
-        dl.addWidget(self.d_cover)
-        dl.addSpacing(4)
-        top = QHBoxLayout()
-        top.setSpacing(12)
-        tcol = QVBoxLayout()
-        tcol.setSpacing(2)
-        self.d_name = make_label("—", 16, 600, wrap=True)
+        dl.setSpacing(6)
+        # --- герой 46 px: миниатюра 62×40, имя, строка AppID, иконка SteamGridDB
+        hero = QHBoxLayout()
+        hero.setSpacing(10)
+        self.d_cover = CoverBanner(height=40, radius=8.0, aspect=0.0, min_height=40, max_height=40)
+        self.d_cover.setFixedSize(62, 40)
+        hero.addWidget(self.d_cover, 0, Qt.AlignmentFlag.AlignTop)
+        hcol = QVBoxLayout()
+        hcol.setSpacing(1)
+        self.d_name = make_label("—", 15, 600, TEXT)
+        self.d_name.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.d_appid = make_label("AppID —", 11, 600, MUTED, mono=True)
-        tcol.addWidget(self.d_name)
-        tcol.addWidget(self.d_appid)
-        top.addLayout(tcol, 1)
-        dl.addLayout(top)
-
-        # --- SteamGridDB: подсказка про ключ и кнопка диалога (только для Non-Steam игр)
-        dl.addSpacing(2)
-        self.sgdb_hint = make_label(SGDB_HINT_NO_KEY, 11, 500, MUTED, wrap=True)
-        self.sgdb_hint.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.sgdb_hint.setVisible(False)
-        dl.addWidget(self.sgdb_hint)
+        self.d_appid.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        hcol.addWidget(self.d_name)
+        hcol.addWidget(self.d_appid)
+        hero.addLayout(hcol, 1)
         self.btn_sgdb = make_button(
-            "Обложка (SteamGridDB)…",
-            "secondary",
-            icon_name="image",
-            icon_color=VIOLET,
-            height=34,
-            tooltip="Найти игру в SteamGridDB и загрузить обложки (grid/hero/logo/icon) в Steam на Deck. "
-            "Нужен бесплатный API-ключ SteamGridDB.",
+            "", "secondary", icon_name="image", icon_color=VIOLET, icon_size=15, size=30,
+            tooltip="Обложка (SteamGridDB)… Найти игру в SteamGridDB и загрузить обложки (grid/hero/logo/icon) в Steam на Deck. Нужен бесплатный API-ключ SteamGridDB.",
         )
         self.btn_sgdb.clicked.connect(self._open_sgdb_dialog)
         self.btn_sgdb.setVisible(False)
-        dl.addWidget(self.btn_sgdb)
-        dl.addSpacing(2)
+        hero.addWidget(self.btn_sgdb, 0, Qt.AlignmentFlag.AlignTop)
+        dl.addLayout(hero)
+        self.sgdb_hint = make_label(SGDB_HINT_NO_KEY, 11, 500, MUTED, wrap=True)
+        self.sgdb_hint.setVisible(False)
+        dl.addWidget(self.sgdb_hint)
 
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(10)
-        grid.setVerticalSpacing(3)
-        grid.setColumnStretch(1, 1)
-        self.d_size = make_label("—", 12, 600, TEXT)
-        self.d_updated = make_label("—", 12, 500, TEXT2)
-        self.d_path = make_label("—", 11, 500, TEXT2, mono=True, wrap=True, selectable=True)
-        self.d_path.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.d_location = make_label("—", 11, 600, TEXT2, wrap=True)
-        self.d_proton = make_label("—", 11, 600, TEXT2, wrap=True)
-        rows = (
-            ("Размер", self.d_size, False),
-            ("Обновлено", self.d_updated, False),
-            ("Папка", self.d_path, True),
-            ("Расположение", self.d_location, True),
-            ("Proton", self.d_proton, True),
-        )
-        self._detail_row_captions = {}
-        for r, (caption, widget, top_align) in enumerate(rows):
-            cap = make_label(caption, 11, 600, MUTED)
-            self._detail_row_captions[caption] = cap
-            grid.addWidget(cap, r, 0, Qt.AlignmentFlag.AlignTop if top_align else Qt.AlignmentFlag.AlignVCenter)
-            grid.addWidget(widget, r, 1)
-        dl.addLayout(grid)
-
-        # --- HowLongToBeat и трекер прохождения (4.6.0)
+        # --- прогресс: HowLongToBeat + трекер (плитка ≈66 px)
         info_tile = Tile(padding=(9, 6, 9, 6), radius=10)
-        info_tile.body.setSpacing(3)
-        self.d_hltb = make_label("HowLongToBeat: —", 11, 600, TEXT2, wrap=True)
+        info_tile.body.setSpacing(2)
+        self.d_hltb = make_label("HowLongToBeat: —", 11, 600, TEXT2)
         self.d_hltb.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         info_tile.body.addWidget(self.d_hltb)
-        self.d_tracker = make_label("Трекер: —", 11, 600, TEXT2, wrap=True)
+        trow = QHBoxLayout()
+        trow.setSpacing(6)
+        self.d_tracker = make_label("Трекер: —", 11, 600, TEXT2)
         self.d_tracker.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        info_tile.body.addWidget(self.d_tracker)
+        trow.addWidget(self.d_tracker, 1)
+        self.btn_tracker_link = make_button(
+            "Трекер ›", "ghost", height=24, tooltip="Открыть трекер прохождения",
+        )
+        self.btn_tracker_link.setStyleSheet("padding-left: 6px; padding-right: 6px;")
+        self.btn_tracker_link.clicked.connect(self._open_tracker_dialog)
+        trow.addWidget(self.btn_tracker_link, 0, Qt.AlignmentFlag.AlignVCenter)
+        info_tile.body.addLayout(trow)
         self.info_tile = info_tile
-        dl.addSpacing(2)
         dl.addWidget(info_tile)
 
-        # --- ручное сопоставление ярлыка Non-Steam со Steam AppID (компактная плитка)
-        self.appid_map_box = Tile(padding=(9, 6, 9, 6), radius=10)
-        self.appid_map_box.body.setSpacing(3)
-        amap_top = QHBoxLayout()
-        amap_top.setSpacing(6)
-        amap_top.addWidget(make_label("Steam AppID", 11, 600, MUTED))
-        self.d_steam_map = make_label("не указан", 12, 600, TEXT, wrap=False)
-        self.d_steam_map.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        amap_top.addWidget(self.d_steam_map, 1)
-        self.d_steam_kind = make_label("", 10, 600, CYAN)
-        amap_top.addWidget(self.d_steam_kind, 0, Qt.AlignmentFlag.AlignRight)
-        self.appid_map_box.body.addLayout(amap_top)
+        # --- метаданные: 2 строки по 2 пары + путь одной строкой с «Копировать»
+        mgrid = QGridLayout()
+        mgrid.setHorizontalSpacing(8)
+        mgrid.setVerticalSpacing(2)
+        mgrid.setColumnStretch(1, 1)
+        mgrid.setColumnStretch(3, 1)
+        self.d_size = make_label("—", 12, 600, TEXT)
+        self.d_updated = make_label("—", 12, 500, TEXT2)
+        self.d_location = make_label("—", 11, 600, TEXT2)
+        self.d_proton = make_label("—", 11, 600, TEXT2)
+        self._detail_row_captions = {}
+        for caption, widget in (("Размер", self.d_size), ("Обновлено", self.d_updated), ("Расположение", self.d_location), ("Proton", self.d_proton)):
+            self._detail_row_captions[caption] = make_label(caption, 11, 600, MUTED)
+        mgrid.addWidget(self._detail_row_captions["Размер"], 0, 0)
+        mgrid.addWidget(self.d_size, 0, 1)
+        mgrid.addWidget(self._detail_row_captions["Обновлено"], 0, 2)
+        mgrid.addWidget(self.d_updated, 0, 3)
+        mgrid.addWidget(self._detail_row_captions["Расположение"], 1, 0)
+        mgrid.addWidget(self.d_location, 1, 1)
+        mgrid.addWidget(self._detail_row_captions["Proton"], 1, 2)
+        mgrid.addWidget(self.d_proton, 1, 3)
+        dl.addLayout(mgrid)
+
+        prow = QHBoxLayout()
+        prow.setSpacing(6)
+        self._detail_row_captions["Папка"] = make_label("Папка", 11, 600, MUTED)
+        prow.addWidget(self._detail_row_captions["Папка"])
+        self.d_path = make_label("—", 11, 500, TEXT2, mono=True, selectable=True)
+        self.d_path.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.d_path.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        prow.addWidget(self.d_path, 1)
+        self.btn_copy_path = make_button(
+            "", "ghost", icon_name="copy", icon_color=MUTED, icon_size=13, size=24,
+            tooltip="Копировать путь к папке игры",
+        )
+        self.btn_copy_path.clicked.connect(self._copy_game_path)
+        prow.addWidget(self.btn_copy_path, 0)
+        dl.addLayout(prow)
+
+        # --- Non-Steam: ручное сопоставление со Steam AppID одной строкой
+        self.appid_map_box = Tile(padding=(8, 5, 8, 5), radius=10)
         amap_row = QHBoxLayout()
         amap_row.setSpacing(6)
-        amap_row.addStretch(1)
+        amap_row.addWidget(make_label("Steam AppID", 11, 600, MUTED))
+        self.d_steam_map = make_label("не указан", 12, 600, TEXT)
+        self.d_steam_map.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        amap_row.addWidget(self.d_steam_map, 1)
+        self.d_steam_kind = make_label("", 11, 600, CYAN)
+        amap_row.addWidget(self.d_steam_kind, 0)
         self.btn_appid_map = make_button(
-            "Указать Steam AppID…", "secondary", icon_name="link", icon_color=CYAN, icon_size=12, height=28
-        )
-        self.btn_appid_map.setToolTip(
-            "Сопоставить ярлык Non-Steam с игрой в Steam по AppID — для отчётов сообщества и FPS"
+            "Изменить", "secondary", icon_name="link", icon_color=CYAN, icon_size=12, height=26,
+            tooltip="Сопоставить ярлык Non-Steam с игрой в Steam по AppID — для отчётов сообщества и FPS",
         )
         self.btn_appid_map.setStyleSheet("padding-left: 6px; padding-right: 6px;")
         self.btn_appid_map.clicked.connect(self._open_appid_dialog)
-        self.btn_appid_reset = make_button("Сбросить", "ghost", height=28)
-        self.btn_appid_reset.setStyleSheet("padding-left: 6px; padding-right: 6px;")
-        self.btn_appid_reset.setToolTip("Сбросить AppID: удалить сохранённое сопоставление со Steam")
+        amap_row.addWidget(self.btn_appid_map, 0)
+        self.btn_appid_reset = make_button(
+            "", "ghost", icon_name="close", icon_color=MUTED, icon_size=12, size=26,
+            tooltip="Сбросить AppID: удалить сохранённое сопоставление со Steam",
+        )
         self.btn_appid_reset.clicked.connect(self._reset_appid_map)
-        amap_row.addWidget(self.btn_appid_map)
-        amap_row.addWidget(self.btn_appid_reset)
+        amap_row.addWidget(self.btn_appid_reset, 0)
         self.appid_map_box.body.addLayout(amap_row)
         self.appid_map_box.setVisible(False)
-        dl.addSpacing(2)
         dl.addWidget(self.appid_map_box)
 
-        # --- вторичные действия сеткой 2×2, «Запустить» закреплена под прокруткой
-        self.btn_open = make_button("Открыть папку", "secondary", icon_name="folder", icon_color=CYAN, icon_size=14, height=34)
+        # --- действия 2×2 по 32 px: Папка, Сохранения, FPS и настройки, Ещё ▾
+        self.btn_open = make_button(
+            "Папка", "secondary", icon_name="folder", icon_color=CYAN, icon_size=14, height=32,
+            tooltip="Открыть папку игры на странице «Файлы»",
+        )
         self.btn_open.clicked.connect(self._open_folder)
         self.btn_open.setEnabled(False)
-        self.btn_open.setToolTip("Открыть папку игры на странице «Файлы»")
-        self.btn_saves = make_button("Сохранения…", "secondary", icon_name="save", icon_color=SUCCESS, icon_size=14, height=34)
+        self.btn_saves = make_button(
+            "Сохранения", "secondary", icon_name="save", icon_color=SUCCESS, icon_size=14, height=32,
+            tooltip="Бэкап и восстановление сохранений игры на ПК",
+        )
         self.btn_saves.clicked.connect(self._open_saves_dialog)
         self.btn_saves.setEnabled(False)
-        self.btn_saves.setToolTip("Бэкап и восстановление сохранений игры на ПК")
-        self.btn_transfer = make_button("Перенести…", "secondary", icon_name="sync", icon_color=VIOLET, icon_size=14, height=34)
-        self.btn_transfer.clicked.connect(self._open_transfer_dialog)
-        self.btn_transfer.setEnabled(False)
-        self.btn_transfer.setToolTip("Перенести игру в другую библиотеку Steam (внутренний диск ↔ microSD/USB)")
         self.btn_perf = make_button(
-            "FPS и настройки…", "secondary", icon_name="activity", icon_color=CYAN, icon_size=14, height=34
+            "FPS и настройки", "secondary", icon_name="activity", icon_color=CYAN, icon_size=14, height=32,
+            tooltip="Ожидаемый FPS (Deck Verified, ShareDeck, SteamDeckHQ, SteamFPS), ваши замеры и пресеты настроек Unreal Engine",
         )
         self.btn_perf.clicked.connect(self._open_perf_dialog)
         self.btn_perf.setEnabled(False)
-        self.btn_perf.setToolTip(
-            "Ожидаемый FPS (Deck Verified, ShareDeck, SteamDeckHQ, SteamFPS), ваши замеры и пресеты настроек Unreal Engine"
+        self.btn_more = make_button(
+            "Ещё ▾", "secondary", icon_name=None, height=32,
+            tooltip="Перенести игру, трекер прохождения, удалить игру",
         )
-        self.btn_tracker = make_button(
-            "Трекер…", "secondary", icon_name="star", icon_color=WARNING, icon_size=14, height=34,
-            tooltip="Статус прохождения, оценка, заметки и очередь «во что играть»",
-        )
-        self.btn_tracker.clicked.connect(self._open_tracker_dialog)
-        self.btn_tracker.setEnabled(False)
-        self.btn_delete = make_button(
-            "Удалить игру…", "secondary", icon_name="trash", icon_color=DANGER, icon_size=14, height=34,
-            tooltip="Прогноз освобождаемого места (игра, compatdata, shadercache) и удаление через Steam",
-        )
-        self.btn_delete.clicked.connect(self._open_delete_dialog)
-        self.btn_delete.setEnabled(False)
+        self.btn_more.clicked.connect(self._show_more_menu)
         actions_grid = QGridLayout()
         actions_grid.setHorizontalSpacing(6)
         actions_grid.setVerticalSpacing(6)
-        for _btn in (self.btn_open, self.btn_saves, self.btn_transfer, self.btn_perf, self.btn_tracker, self.btn_delete):
+        for _btn in (self.btn_open, self.btn_saves, self.btn_perf, self.btn_more):
             _btn.setStyleSheet("padding-left: 4px; padding-right: 4px;")
             _btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         actions_grid.addWidget(self.btn_open, 0, 0)
         actions_grid.addWidget(self.btn_saves, 0, 1)
-        actions_grid.addWidget(self.btn_transfer, 1, 0)
-        actions_grid.addWidget(self.btn_perf, 1, 1)
-        actions_grid.addWidget(self.btn_tracker, 2, 0)
-        actions_grid.addWidget(self.btn_delete, 2, 1)
-        dl.addSpacing(6)
+        actions_grid.addWidget(self.btn_perf, 1, 0)
+        actions_grid.addWidget(self.btn_more, 1, 1)
         dl.addLayout(actions_grid)
+
+        # Скрытые кнопки для совместимости (меню «Ещё ▾» и тесты используют их состояние)
+        self.btn_transfer = make_button(
+            "Перенести…", "secondary", icon_name="sync", icon_color=VIOLET, icon_size=14, height=32,
+            parent=dw, tooltip="Перенести игру в другую библиотеку Steam (внутренний диск ↔ microSD/USB)",
+        )
+        self.btn_transfer.clicked.connect(self._open_transfer_dialog)
+        self.btn_transfer.setEnabled(False)
+        self.btn_transfer.setVisible(False)
+        self.btn_tracker = make_button(
+            "Трекер…", "secondary", icon_name="star", icon_color=WARNING, icon_size=14, height=32,
+            parent=dw, tooltip="Статус прохождения, оценка, заметки и очередь «во что играть»",
+        )
+        self.btn_tracker.clicked.connect(self._open_tracker_dialog)
+        self.btn_tracker.setEnabled(False)
+        self.btn_tracker.setVisible(False)
+        self.btn_delete = make_button(
+            "Удалить игру…", "secondary", icon_name="trash", icon_color=DANGER, icon_size=14, height=32,
+            parent=dw, tooltip="Прогноз освобождаемого места (игра, compatdata, shadercache) и удаление через Steam",
+        )
+        self.btn_delete.clicked.connect(self._open_delete_dialog)
+        self.btn_delete.setEnabled(False)
+        self.btn_delete.setVisible(False)
         self.d_saves_note = make_label("", 11, 500, MUTED)
         self.d_saves_note.setVisible(False)
         dl.addWidget(self.d_saves_note)
@@ -525,7 +569,7 @@ class GamesPage(QWidget):
         split.addWidget(dcard)
         split.setStretchFactor(0, 3)
         split.setStretchFactor(1, 2)
-        split.setSizes([600, 360])
+        split.setSizes([552, 408])
         cl.addWidget(split, 1)
 
         self.stack.addWidget(content)
@@ -535,27 +579,62 @@ class GamesPage(QWidget):
         self.view_stack.addWidget(self.install_view)
         self.queue = self.install_view.queue
         self.queue.task_installed.connect(self._on_install_completed)
+
+        # --- вкладка «Статистика» (наигранное время, профиль Steam и топ игр)
+        self.stats_view = SteamStatsPanel(
+            self, self.host, games=self._all_games, on_open_accounts=self._open_steam_accounts_dialog
+        )
+        self.view_stack.addWidget(self.stats_view)
+
         self.view_stack.setCurrentIndex(0)
         self._update_details(None)
         self._on_mode_changed(0)
 
     # ------------------------------------------------------------------ вкладки
     def _on_mode_changed(self, index: int) -> None:
-        index = 1 if int(index) == 1 else 0
+        try:
+            requested = int(index)
+        except (TypeError, ValueError):
+            requested = 0
+        index = requested if requested in (1, 2) else 0
         self.view_stack.setCurrentIndex(index)
         if index == 1:
             self.mode_hint.setText("Steam Remote Install · очередь работает в фоне, пока открыто приложение")
             self.mode_hint.setVisible(True)
+            self.btn_tracker_ctx.setVisible(False)
+            self.tracker_queue_chip.setVisible(False)
+            self.btn_profiles_ctx.setVisible(False)
             self.install_view.on_shown()
             self.host.set_status("Игры: установка на Deck (Steam Remote Install)", "info")
+        elif index == 2:
+            self.mode_hint.setText("")
+            self.mode_hint.setVisible(False)
+            self.btn_tracker_ctx.setVisible(False)
+            self.tracker_queue_chip.setVisible(False)
+            # «Профили Steam…» уже есть в шапке панели статистики — второй кнопки не нужно
+            self.btn_profiles_ctx.setVisible(False)
+            try:
+                self.stats_view.set_games(self._all_games)
+                self.stats_view.refresh()
+            except Exception:
+                pass
+            self.host.set_status("Игры: статистика Steam", "info")
         else:
             self.mode_hint.setText("")
             self.mode_hint.setVisible(False)
+            self.btn_tracker_ctx.setVisible(True)
+            self.tracker_queue_chip.setVisible(True)
+            self.btn_profiles_ctx.setVisible(False)
+            self._refresh_tracker_queue_chip()
             self.host.set_status("Игры Steam: установленные", "info")
 
     def set_install_tab(self, index: int) -> None:
-        """Программно переключить вкладку «Установленные | Установить на Deck»."""
-        self.mode_seg.set_index(1 if int(index) == 1 else 0, animate=False, emit=True)
+        """Программно переключить вкладку «Установленные | Установить на Deck | Статистика»."""
+        try:
+            idx = int(index)
+        except (TypeError, ValueError):
+            idx = 0
+        self.mode_seg.set_index(idx if idx in (1, 2) else 0, animate=False, emit=True)
 
     def installed_appids(self) -> set[str]:
         return {str(g.appid) for g in self._all_games if getattr(g, "appid", "")}
@@ -883,6 +962,12 @@ class GamesPage(QWidget):
 
     def on_shown(self) -> None:
         self.install_view.on_shown()
+        self._refresh_tracker_queue_chip()
+        if self.view_stack.currentIndex() == 2:
+            try:
+                self.stats_view.refresh()
+            except Exception:
+                pass
 
     def on_hidden(self) -> None:
         pass
@@ -897,6 +982,10 @@ class GamesPage(QWidget):
         except Exception:
             pass
         self.install_view.shutdown()
+        try:
+            self.stats_view._shutdown()
+        except Exception:
+            pass
 
     # ------------------------------------------------------------------ данные
     def _load_games(self) -> None:
@@ -1050,6 +1139,10 @@ class GamesPage(QWidget):
         self.btn_refresh.setText("Обновить")
         self.btn_refresh.setEnabled(bool(getattr(self.host, "connected", False)))
         self._all_games = list(games or [])
+        try:
+            self.stats_view.set_games(self._all_games)
+        except Exception:
+            pass
         self._updated_text = f"Обновлено в {time.strftime('%H:%M:%S')}"
         self.loading_label.setText(self._updated_text)
         self._apply_filter()
@@ -1207,6 +1300,8 @@ class GamesPage(QWidget):
             self.d_hltb.setToolTip("")
             self.d_tracker.setText("Трекер: —")
             self.d_tracker.setToolTip("")
+            self.btn_tracker_link.setEnabled(False)
+            self.btn_copy_path.setEnabled(False)
             self._hltb_key = ""
             self._hltb_loading = False
             self.d_saves_note.setVisible(False)
@@ -1230,14 +1325,17 @@ class GamesPage(QWidget):
         self.d_cover.set_pixmap(pm)
         nonsteam = bool(game.appid) and is_non_steam_appid(str(game.appid))
         self.btn_sgdb.setVisible(nonsteam)
-        if nonsteam and pm is None:
-            self.sgdb_hint.setText(SGDB_HINT_HAS_KEY if self._sgdb_key() else SGDB_HINT_NO_KEY)
-            self.sgdb_hint.setVisible(True)
-        else:
-            self.sgdb_hint.setVisible(False)
+        if nonsteam:
+            hint = SGDB_HINT_HAS_KEY if self._sgdb_key() else SGDB_HINT_NO_KEY
+            self.sgdb_hint.setText(hint)
+            self.btn_sgdb.setToolTip("Обложка (SteamGridDB)…\n" + hint)
+        self.sgdb_hint.setVisible(False)
         self.d_name.setText(game.name)
         self.d_name.setToolTip(game.name)
-        appid_label = f"AppID ярлыка {game.appid or '—'}" if nonsteam else f"AppID {game.appid or '—'}"
+        if nonsteam:
+            appid_label = f"Non-Steam · AppID ярлыка {game.appid or '—'}"
+        else:
+            appid_label = f"AppID {game.appid or '—'}"
         if game.buildid:
             appid_label += f"  ·  Build {game.buildid}"
         if game.is_tool:
@@ -1247,6 +1345,7 @@ class GamesPage(QWidget):
         self.d_updated.setText(format_mtime(game.last_updated) or "—")
         self.d_path.setText(game.full_path or "—")
         self.d_path.setToolTip(game.full_path or "")
+        self.btn_copy_path.setEnabled(bool(game.full_path))
         # --- v12: расположение (внутренний диск / microSD / USB)
         lib_path = str(game.library_path or game.full_path or "")
         self.d_location.setText(location_text(lib_path, self._devices) if (connected and lib_path) else "—")
@@ -1314,6 +1413,7 @@ class GamesPage(QWidget):
         self.btn_perf.setToolTip(perf_tip)
         # --- 4.6.0: трекер, HowLongToBeat и удаление с прогнозом места
         self.btn_tracker.setEnabled(has_appid and not bool(game.is_tool))
+        self.btn_tracker_link.setEnabled(has_appid and not bool(game.is_tool))
         can_delete = connected and has_appid and not bool(game.is_tool) and not self._forecast_busy and not self._deleting
         self.btn_delete.setEnabled(can_delete)
         if self._deleting:
@@ -1437,8 +1537,69 @@ class GamesPage(QWidget):
             import traceback
 
             traceback.print_exc()
-        if game is not None:
+        if game is not None and self._detail_game is not None:
             self._refresh_tracker_line(self._detail_game)
+        self._refresh_tracker_queue_chip()
+
+    def _open_steam_accounts_dialog(self) -> None:
+        try:
+            from .steam_accounts_dialog import SteamAccountsDialog
+
+            SteamAccountsDialog(self, self.host).exec()
+        except Exception:
+            import traceback
+
+            traceback.print_exc()
+        if self.view_stack.currentIndex() == 2:
+            try:
+                self.stats_view.refresh()
+            except Exception:
+                pass
+
+    def _refresh_tracker_queue_chip(self) -> None:
+        try:
+            from steamdeck_manager.core import game_tracker
+
+            entries = game_tracker.load()
+            queue_n = sum(1 for e in entries if int(getattr(e, "queue_order", 0) or 0) > 0)
+        except Exception:
+            queue_n = 0
+        self.tracker_queue_chip.set_state(
+            f"Очередь: {queue_n}", icon_name="star", color=WARNING if queue_n else TEXT2,
+        )
+        self.tracker_queue_chip.setVisible(self.view_stack.currentIndex() == 0 and queue_n > 0)
+
+    def _copy_game_path(self) -> None:
+        game = self._detail_game
+        if game is None or not game.full_path:
+            return
+        try:
+            cb = QApplication.clipboard()
+            if cb is not None:
+                cb.setText(str(game.full_path))
+            self.host.set_status("Путь к папке игры скопирован", "ok")
+        except Exception:
+            pass
+
+    def _show_more_menu(self) -> None:
+        menu = QMenu(self)
+        act_transfer = QAction(make_icon("sync", VIOLET, 14), "Перенести…", menu)
+        act_transfer.setEnabled(self.btn_transfer.isEnabled())
+        act_transfer.setToolTip(self.btn_transfer.toolTip())
+        act_transfer.triggered.connect(self._open_transfer_dialog)
+        menu.addAction(act_transfer)
+        act_tracker = QAction(make_icon("star", WARNING, 14), "Трекер…", menu)
+        act_tracker.setEnabled(self.btn_tracker.isEnabled())
+        act_tracker.setToolTip(self.btn_tracker.toolTip())
+        act_tracker.triggered.connect(self._open_tracker_dialog)
+        menu.addAction(act_tracker)
+        menu.addSeparator()
+        act_delete = QAction(make_icon("trash", DANGER, 14), self.btn_delete.text(), menu)
+        act_delete.setEnabled(self.btn_delete.isEnabled())
+        act_delete.setToolTip(self.btn_delete.toolTip())
+        act_delete.triggered.connect(self._open_delete_dialog)
+        menu.addAction(act_delete)
+        menu.exec(self.btn_more.mapToGlobal(self.btn_more.rect().bottomLeft()))
 
     def _open_delete_dialog(self) -> None:
         game = self._detail_game

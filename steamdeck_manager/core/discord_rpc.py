@@ -15,10 +15,19 @@
     ``rpc_enabled(store)`` / ``set_rpc_enabled(store, enabled)`` — настройка
     ``discord_rpc_enabled`` в SettingsStore (по умолчанию выключено).
 
-Если ``client_id`` пуст (значение по умолчанию ``DEFAULT_CLIENT_ID``),
-клиент выключен: ``connect()`` сразу возвращает ``False`` и не открывает pipe.
-Укажите ID приложения Discord (Application ID) в ``DEFAULT_CLIENT_ID`` или
-передайте его в конструктор.
+``DEFAULT_CLIENT_ID`` — Application ID приложения DeckDeck в Discord
+(1588022426766282754): с ним Rich Presence работает «из коробки» и включён по
+умолчанию (настройка ``discord_rpc_enabled``; явное ``false`` выключает).
+Пользователь может переопределить ID своим приложением в настройке
+``discord_rpc_client_id`` (см. :func:`client_id_from_settings`). Если
+``client_id`` пуст, клиент выключен: ``connect()`` сразу возвращает ``False`` и
+не открывает pipe.
+
+Activity уходит с ``type: 0`` (Playing) и ``name`` = название запущенной игры
+(или «Steam Deck», если игра не запущена), поэтому Discord показывает сверху
+«Играет в <игра>» / «Играет в Steam Deck». Вторая строка — «другая информация»
+(батарея и режим Deck), внизу — кнопка «Установить DeckDeck» со ссылкой на
+последний релиз.
 """
 
 from __future__ import annotations
@@ -33,7 +42,11 @@ from typing import Any, Callable, Optional
 
 __all__ = [
     "SETTINGS_KEY",
+    "CLIENT_ID_SETTING_KEY",
     "DEFAULT_CLIENT_ID",
+    "DEFAULT_ACTIVITY_NAME",
+    "ACTIVITY_BUTTON_LABEL",
+    "ACTIVITY_BUTTON_URL",
     "PIPE_PREFIX",
     "PIPE_COUNT",
     "MAX_FRAME_BYTES",
@@ -53,15 +66,19 @@ __all__ = [
     "build_activity_payload",
     "rpc_enabled",
     "set_rpc_enabled",
+    "client_id_from_settings",
 ]
 
-#: Ключ настройки в SettingsStore.
+#: Ключ настройки в SettingsStore (включён ли Rich Presence).
 SETTINGS_KEY = "discord_rpc_enabled"
 #: Псевдоним с явным именем.
 DISCORD_RPC_ENABLED_KEY = SETTINGS_KEY
+#: Ключ настройки с пользовательским Application ID (переопределяет DEFAULT_CLIENT_ID).
+CLIENT_ID_SETTING_KEY = "discord_rpc_client_id"
 
-#: ID приложения Discord для Rich Presence. Пустая строка — функция выключена.
-DEFAULT_CLIENT_ID = ""
+#: Application ID приложения DeckDeck в Discord Developer Portal.
+#: С ним Rich Presence работает без дополнительной настройки; пустая строка — выключено.
+DEFAULT_CLIENT_ID = "1588022426766282754"
 
 PIPE_PREFIX = r"\\.\pipe\discord-ipc-"
 PIPE_COUNT = 10
@@ -76,6 +93,11 @@ OP_PONG = 4
 
 _ACTIVITY_TEXT_LIMIT = 128
 _DETAILS_DEFAULT = "DeckDeck — управление Steam Deck"
+#: Имя активности, когда игра на Deck не запущена: «Играет в Steam Deck».
+DEFAULT_ACTIVITY_NAME = "Steam Deck"
+#: Кнопка в карточке Rich Presence (Discord поддерживает до двух кнопок-ссылок).
+ACTIVITY_BUTTON_LABEL = "Установить DeckDeck"
+ACTIVITY_BUTTON_URL = "https://github.com/FunnyRain/DeckDeck/releases/latest"
 
 
 class DiscordRPCError(Exception):
@@ -215,12 +237,22 @@ def build_activity(
     start_ts: Optional[int] = None,
     large_image: str = "deckdeck",
     large_text: str = "DeckDeck",
+    name_override: str = "",
+    activity_type: int = 0,
+    button_label: str = ACTIVITY_BUTTON_LABEL,
+    button_url: str = ACTIVITY_BUTTON_URL,
 ) -> dict:
     """Собрать activity для SET_ACTIVITY из статуса Deck (чистая функция).
 
-    ``details`` — «Играет в <игра>» либо «DeckDeck — управление Steam Deck».
+    ``name`` — название активности: ``name_override`` → название запущенной игры
+    → «Steam Deck». С типом 0 (Playing) Discord показывает сверху
+    «Играет в <name>» (например, «Играет в Mixtape» или «Играет в Steam Deck»).
+    ``details`` — «DeckDeck — управление Steam Deck» (другая информация).
     ``state`` — батарея/режим Steam Deck (или «Steam Deck не подключён»).
     ``timestamps.start`` — ``start_ts`` либо ``now`` (по умолчанию текущее время).
+    ``buttons`` — кнопка «Установить DeckDeck» со ссылкой на последний релиз.
+    ``type`` — тип активности Discord (0 — Playing, 2 — Listening, 3 — Watching,
+    5 — Competing).
     """
     st = dict(status) if isinstance(status, dict) else {}
     if connected is None:
@@ -228,7 +260,7 @@ def build_activity(
     connected = bool(connected)
 
     game = _clip(game_name, _ACTIVITY_TEXT_LIMIT)
-    details = f"Играет в {game}" if game else _DETAILS_DEFAULT
+    details = _DETAILS_DEFAULT
     if not connected:
         state = "Steam Deck не подключён"
     else:
@@ -253,8 +285,22 @@ def build_activity(
         start_value = int(start_ts) if start_ts is not None else int(float(now))
     except (TypeError, ValueError):
         start_value = int(time.time())
+    try:
+        a_type = int(activity_type)
+    except (TypeError, ValueError):
+        a_type = 0
+    if a_type not in (0, 2, 3, 5):
+        a_type = 0
 
-    return {
+    # Discord принимает name в SET_ACTIVITY: «Играет в <name>».
+    override = (
+        _clip(name_override, _ACTIVITY_TEXT_LIMIT)
+        or game
+        or DEFAULT_ACTIVITY_NAME
+    )
+    activity: dict[str, Any] = {
+        "type": a_type,
+        "name": override,
         "details": _clip(details, _ACTIVITY_TEXT_LIMIT),
         "state": _clip(state, _ACTIVITY_TEXT_LIMIT),
         "timestamps": {"start": start_value},
@@ -264,6 +310,11 @@ def build_activity(
         },
         "instance": False,
     }
+    label = _clip(button_label, 32)
+    url = str(button_url or "").strip()
+    if label and (url.startswith("https://") or url.startswith("http://")):
+        activity["buttons"] = [{"label": label, "url": url}]
+    return activity
 
 
 def build_activity_payload(
@@ -289,15 +340,20 @@ def build_activity_payload(
 
 
 def rpc_enabled(store: Any) -> bool:
-    """Включён ли Discord Rich Presence (по умолчанию — нет)."""
+    """Включён ли Discord Rich Presence.
+
+    По умолчанию (ключ не задан) — **включён**: приложение использует встроенный
+    Application ID DeckDeck, и статус в Discord работает сразу после запуска.
+    Явное ``false`` / ``"off"`` в настройке выключает Rich Presence.
+    """
     if store is None:
         return False
     try:
-        value = store.get(SETTINGS_KEY, False)
+        value = store.get(SETTINGS_KEY, None)
     except Exception:  # noqa: BLE001
         return False
     if value is None:
-        return False
+        return True
     if isinstance(value, str):
         return value.strip().lower() in ("1", "true", "yes", "on", "да")
     return bool(value)
@@ -311,6 +367,21 @@ def set_rpc_enabled(store: Any, enabled: bool) -> None:
         store.set(SETTINGS_KEY, bool(enabled))
     except Exception:  # noqa: BLE001
         pass
+
+
+def client_id_from_settings(store: Any = None) -> str:
+    """Application ID для Rich Presence: пользовательский или :data:`DEFAULT_CLIENT_ID`.
+
+    Если в ``store`` задан непустой ключ :data:`CLIENT_ID_SETTING_KEY`, берётся он;
+    иначе — встроенный ID приложения DeckDeck.
+    """
+    custom = ""
+    if store is not None:
+        try:
+            custom = str(store.get(CLIENT_ID_SETTING_KEY, "") or "").strip()
+        except Exception:  # noqa: BLE001
+            custom = ""
+    return custom or str(DEFAULT_CLIENT_ID or "").strip()
 
 
 # ---------------------------------------------------------------------------
@@ -489,22 +560,30 @@ class DiscordRPC:
         start_ts: Optional[int] = None,
         large_image: str = "deckdeck",
         large_text: str = "DeckDeck",
+        name_override: str = "",
+        activity_type: int = 0,
     ) -> bool:
         """Обновить присутствие по статусу Deck и названию игры.
 
         Если ``connected=False`` — присутствие очищается (когда есть соединение
         с Discord); иначе собирается :func:`build_activity` и отправляется.
+        При запущенной игре ``name_override`` = название игры (карточка
+        «Играет в <игра>»).
         """
         if not connected:
             return self.clear()
+        # connected=None: если в status есть ключ "connected" (связь с Deck),
+        # состояние («Steam Deck не подключён») берётся из него; иначе — True.
         activity = build_activity(
             status,
             game_name,
-            connected=True,
+            connected=None,
             now=now,
             start_ts=start_ts,
             large_image=large_image,
             large_text=large_text,
+            name_override=name_override,
+            activity_type=activity_type,
         )
         return self.set_activity(activity)
 

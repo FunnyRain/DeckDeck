@@ -254,7 +254,7 @@ class HealthPage(QWidget):
 
         # --- строка прогресса/повтора
         top = QHBoxLayout()
-        top.setSpacing(10)
+        top.setSpacing(6)
         self.progress_label = make_label("Проверка не выполнялась", 12, 600, TEXT2)
         top.addWidget(self.progress_label)
         self.progress_bar = QProgressBar()
@@ -266,9 +266,37 @@ class HealthPage(QWidget):
         self.progress_bar.setVisible(False)
         top.addWidget(self.progress_bar)
         top.addStretch(1)
-        self.btn_recheck = make_button("Проверить снова", "secondary", icon_name="refresh", icon_color=CYAN, height=38)
+        self.btn_doctor = make_button(
+            "Доктор Deck…", "secondary", icon_name="shield-check", icon_color=SUCCESS, icon_size=14, height=34,
+            tooltip="Доктор Deck: проверка типовых проблем и исправление в один клик",
+        )
+        self.btn_doctor.clicked.connect(lambda checked=False: self._open_page_tool("doctor"))
+        self.btn_journal = make_button(
+            "Журнал…", "secondary", icon_name="terminal", icon_color=TEXT2, icon_size=14, height=34,
+            tooltip="Журнал системы (journalctl): фильтры по юниту, уровню, периоду и поиску",
+        )
+        self.btn_journal.clicked.connect(lambda checked=False: self._open_page_tool("journal"))
+        self.btn_parental = make_button(
+            "Родительский контроль…", "secondary", icon_name="lock", icon_color=VIOLET, icon_size=14, height=34,
+            tooltip="Родительский контроль: PIN, дневной лимит, время тишины и лимиты по играм",
+        )
+        self.btn_parental.clicked.connect(lambda checked=False: self._open_page_tool("parental"))
+        self.btn_tools = make_button(
+            "Инструменты Deck…",
+            "secondary",
+            icon_name="package-open",
+            icon_color=CYAN,
+            icon_size=14,
+            height=34,
+            tooltip="Decky Loader, EmuDeck, CryoUtilities, Flatseal: что это, статус на Deck и установка",
+        )
+        self.btn_tools.clicked.connect(self._open_tools)
+        self.btn_tools.setEnabled(False)
+        self.btn_recheck = make_button("Проверить снова", "primary", icon_name="refresh", height=34)
         self.btn_recheck.clicked.connect(lambda checked=False: self._run_check(manual=True))
-        top.addWidget(self.btn_recheck)
+        for btn in (self.btn_doctor, self.btn_journal, self.btn_parental, self.btn_tools, self.btn_recheck):
+            btn.setStyleSheet("padding-left: 8px; padding-right: 8px;")
+            top.addWidget(btn)
         page.addLayout(top)
 
         # --- карточка-вердикт
@@ -415,20 +443,8 @@ class HealthPage(QWidget):
         ah.setSpacing(9)
         ah.addWidget(IconBadge("wrench", ORANGE, 26, 14))
         ah.addWidget(make_label("Обслуживание", 14, 600))
-        ah.addWidget(make_label("быстрые действия и каталог инструментов Deck", 11, 500, MUTED))
+        ah.addWidget(make_label("быстрые действия обслуживания", 11, 500, MUTED))
         ah.addStretch(1)
-        self.btn_tools = make_button(
-            "Инструменты Deck…",
-            "secondary",
-            icon_name="package-open",
-            icon_color=CYAN,
-            icon_size=14,
-            height=34,
-            tooltip="Decky Loader, EmuDeck, CryoUtilities, Flatseal: что это, статус на Deck и установка",
-        )
-        self.btn_tools.clicked.connect(self._open_tools)
-        self.btn_tools.setEnabled(False)
-        ah.addWidget(self.btn_tools)
         acard.body.addLayout(ah)
         self.actions_box = QVBoxLayout()
         self.actions_box.setSpacing(4)
@@ -534,9 +550,21 @@ class HealthPage(QWidget):
         self.btn_copy.setEnabled(has_report and not self._checking)
         for key, btn in self._action_rows.items():
             btn.setEnabled(conn and not self._checking and not busy_action)
-        if hasattr(self, "btn_tools"):
-            self.btn_tools.setEnabled(conn and not self._checking and not busy_action)
+        for btn in (self.btn_doctor, self.btn_journal, self.btn_parental, self.btn_tools):
+            btn.setEnabled(conn and not self._checking and not busy_action)
         self._update_proton_enabled()
+
+    def _open_page_tool(self, key: str) -> None:
+        """Открыть инструмент обслуживания из верхней панели (Доктор, Журнал, Родительский контроль)."""
+        if not bool(getattr(self.host, "connected", False)):
+            try:
+                self.host.require_connection()
+            except Exception:  # noqa: BLE001
+                pass
+            return
+        from .pages_tools import open_tool
+
+        open_tool(self.host, key, parent=self)
 
     def _open_tools(self) -> None:
         """Открыть каталог инструментов Deck (Decky Loader, EmuDeck, CryoUtilities, Flatseal)."""

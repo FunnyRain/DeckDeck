@@ -47,6 +47,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from . import theme as _theme_mod
 from .theme import CYAN, DANGER, SUCCESS, TEXT, TEXT2, VIOLET, WARNING, font
 from .widgets import IconBadge, make_button, make_label
 
@@ -76,22 +77,29 @@ BUTTON_H = 40
 BUTTON_MIN_W = 104
 CLOSE_SIZE = 30
 
-#: тип сообщения → (имя иконки, цвет акцента)
-KIND_STYLES: dict[str, tuple[str, str]] = {
-    "error": ("x-circle", DANGER),
-    "warn": ("alert", WARNING),
-    "warning": ("alert", WARNING),
-    "info": ("info", CYAN),
-    "success": ("check", SUCCESS),
-    "question": ("info", VIOLET),
-    "danger": ("alert", DANGER),
-}
+def _kind_styles() -> dict[str, tuple[str, str]]:
+    """Актуальные цвета типов сообщений (из токенов текущей темы)."""
+    t = _theme_mod.current_theme()
+    return {
+        "error": ("x-circle", t.danger),
+        "warn": ("alert", t.warning),
+        "warning": ("alert", t.warning),
+        "info": ("info", t.accent),
+        "success": ("check", t.success),
+        "question": ("info", t.violet),
+        "danger": ("alert", t.danger),
+    }
+
+
+#: тип сообщения → (имя иконки, цвет акцента); обновляется при смене темы
+KIND_STYLES: dict[str, tuple[str, str]] = _kind_styles()
 DEFAULT_KIND = ("info", CYAN)
 
 
 def kind_style(kind: str) -> tuple[str, str]:
-    """Вернуть ``(иконка, цвет)`` для типа сообщения ``kind``."""
-    return KIND_STYLES.get(str(kind or "").strip().lower(), DEFAULT_KIND)
+    """Вернуть ``(иконка, цвет)`` для типа сообщения ``kind`` (по текущей теме)."""
+    t = _theme_mod.current_theme()
+    return _kind_styles().get(str(kind or "").strip().lower(), ("info", t.accent))
 
 
 # ---------------------------------------------------------------------------
@@ -109,16 +117,21 @@ class GlassCard(QFrame):
         radius: float = CARD_RADIUS,
         padding: tuple[int, int, int, int] = (22, 20, 22, 20),
         accent: Optional[str] = None,
-        top: str = CARD_BG_TOP,
-        bottom: str = CARD_BG_BOTTOM,
+        top: Optional[str] = None,
+        bottom: Optional[str] = None,
         alpha: int = CARD_BG_ALPHA,
     ) -> None:
         super().__init__(parent)
         self._radius = float(radius)
         self._accent: Optional[QColor] = QColor(accent) if accent else None
-        self._bg_top = QColor(top)
+        # None → градиент карточки берётся из токенов текущей темы при отрисовке
+        self._top_custom = top
+        self._bottom_custom = bottom
+        self._alpha = int(alpha)
+        t = _theme_mod.current_theme()
+        self._bg_top = QColor(top or t.card_top)
         self._bg_top.setAlpha(int(alpha))
-        self._bg_bottom = QColor(bottom)
+        self._bg_bottom = QColor(bottom or t.card_bottom)
         self._bg_bottom.setAlpha(int(alpha))
         self._glow_alpha = 34
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
@@ -137,9 +150,15 @@ class GlassCard(QFrame):
     def paintEvent(self, event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        t = _theme_mod.current_theme()
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         path = QPainterPath()
         path.addRoundedRect(rect, self._radius, self._radius)
+        alpha = 255 if t.mode == "light" else self._alpha
+        self._bg_top = QColor(self._top_custom or t.card_top)
+        self._bg_top.setAlpha(alpha)
+        self._bg_bottom = QColor(self._bottom_custom or t.card_bottom)
+        self._bg_bottom.setAlpha(alpha)
         grad = QLinearGradient(rect.topLeft(), rect.bottomLeft())
         grad.setColorAt(0.0, self._bg_top)
         grad.setColorAt(1.0, self._bg_bottom)
@@ -151,26 +170,29 @@ class GlassCard(QFrame):
             reach = max(rect.width() * 0.82, 280.0)
             center = QPointF(rect.left() + rect.width() * 0.10, rect.top() + rect.height() * 0.04)
             glow = QRadialGradient(center, reach)
+            glow_alpha = 34 if t.mode != "light" else 18
             c0 = QColor(self._accent)
-            c0.setAlpha(self._glow_alpha)
+            c0.setAlpha(glow_alpha)
             c1 = QColor(self._accent)
             c1.setAlpha(0)
             glow.setColorAt(0.0, c0)
-            glow.setColorAt(0.55, QColor(c1.red(), c1.green(), c1.blue(), int(self._glow_alpha * 0.35)))
+            glow.setColorAt(0.55, QColor(c1.red(), c1.green(), c1.blue(), int(glow_alpha * 0.35)))
             glow.setColorAt(1.0, c1)
             p.fillRect(rect, glow)
             # тонкий блик по верхней кромке
             sheen = QLinearGradient(rect.topLeft(), rect.topRight())
             sheen.setColorAt(0.0, QColor(self._accent.red(), self._accent.green(), self._accent.blue(), 0))
-            sheen.setColorAt(0.35, QColor(255, 255, 255, 26))
-            sheen.setColorAt(0.65, QColor(255, 255, 255, 16))
+            sheen.setColorAt(0.35, _theme_mod.qcolor(t.text, 26))
+            sheen.setColorAt(0.65, _theme_mod.qcolor(t.text, 16))
             sheen.setColorAt(1.0, QColor(255, 255, 255, 0))
             p.setPen(QPen(sheen, 1.0))
             inner = QPainterPath()
             inner.addRoundedRect(rect.adjusted(1.0, 1.0, -1.0, -1.0), self._radius - 1.0, self._radius - 1.0)
             p.drawPath(inner)
             p.restore()
-        p.setPen(QPen(QColor(*CARD_BORDER), 1.0))
+        border_color = QColor(t.border) if t.id == "high_contrast" else _theme_mod.qcolor(t.border, 255 if t.mode == "light" else 150)
+        border_w = 2.0 if t.id == "high_contrast" else 1.0
+        p.setPen(QPen(border_color, border_w))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawPath(path)
         p.end()

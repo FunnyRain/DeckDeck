@@ -2,12 +2,12 @@
 ;  DeckDeck - Inno Setup 6 installer script
 ;
 ;  Build:            ISCC.exe installer\DeckDeck.iss
-;  Version override: ISCC.exe /DMyAppVersion=4.6.0 installer\DeckDeck.iss
+;  Version override: ISCC.exe /DMyAppVersion=4.6.1 installer\DeckDeck.iss
 ;  Output:           dist\DeckDeck-Setup-<version>.exe
 ; ============================================================================
 
 #ifndef MyAppVersion
-  #define MyAppVersion "4.6.0"
+  #define MyAppVersion "4.6.1"
 #endif
 #define MyAppName "DeckDeck"
 #define MyAppPublisher "FunnyRain"

@@ -13,17 +13,19 @@ import traceback
 from pathlib import Path
 from typing import Callable, Optional
 
-from PySide6.QtCore import QEasingCurve, QEvent, QObject, QProcess, QPropertyAnimation, QRectF, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QCoreApplication, QEasingCurve, QEvent, QObject, QProcess, QPropertyAnimation, QRectF, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (
     QBrush,
     QColor,
     QDesktopServices,
     QFontMetrics,
     QIcon,
+    QKeySequence,
     QLinearGradient,
     QPainter,
     QPainterPath,
     QPixmap,
+    QShortcut,
 )
 from PySide6.QtWidgets import (
     QApplication,
@@ -103,6 +105,7 @@ from .theme import (
     DANGER,
     MUTED,
     PINK,
+    SIDEBAR,
     SUCCESS,
     TEXT,
     TEXT2,
@@ -171,17 +174,17 @@ PAGES = (
 PAGE_META = (
     ("Подключение", "Настройте доступ к Steam Deck по SSH: профили, поиск в сети и ключи"),
     ("Экран", "Живой экран Steam Deck на ПК: поток кадров, пауза и интерактивное управление"),
-    ("Файлы", "Локальный компьютер и Steam Deck: передача, синхронизация, архивы и редактор"),
-    ("Игры", "Установленные игры Steam, размеры, запуск и установка на Deck (Steam Remote Install)"),
+    ("Файлы", "Локальный компьютер и Steam Deck: передача, синхронизация, пары папок, архивы и редактор"),
+    ("Игры", "Установленные игры Steam, размеры, запуск, статистика и установка на Deck (Steam Remote Install)"),
     ("Моды", "Моды для любых игр: каталог Nexus Mods и установка архивов в папку игры на Deck"),
     ("Мониторинг", "Живые метрики Steam Deck: CPU, GPU, память, температуры и сеть"),
     ("Диск", "Анализ занятого места, категории данных, крупнейшие папки и карта диска"),
-    ("Процессы", "Диспетчер процессов Deck: нагрузка, поиск и завершение"),
-    ("Сеть", "Wi-Fi, сетевые интерфейсы, шлюз и проверка связи (ping)"),
-    ("Команды", "Быстрые команды, сниппеты и интерактивный PTY-терминал"),
-    ("Устройство", "Состояние Steam Deck, питание, режим сна и скриншоты"),
-    ("Обслуживание", "Health-check Steam Deck: оценка состояния, проверки и быстрые действия"),
-    ("Инструменты", "Дополнительные инструменты DeckDeck: Deck и система, игры и аккаунты, пульт и связь, диагностика, расширения и помощь"),
+    ("Процессы", "Диспетчер процессов Deck: дерево процессов, нагрузка, поиск и завершение"),
+    ("Сеть", "Wi-Fi, сетевые интерфейсы, шлюз, проверка связи (ping) и скорость интернета"),
+    ("Команды", "Быстрые команды, сниппеты, автоматизации и интерактивный PTY-терминал"),
+    ("Устройство", "Состояние Steam Deck, питание, режим сна, инструменты устройства и скриншоты"),
+    ("Обслуживание", "Health-check Steam Deck: оценка состояния, проверки, диагностика и быстрый сервис"),
+    ("Инструменты", "Расширения, справка и интеграции DeckDeck"),
 )
 NAV_ITEMS = (
     ("Подключение", "link"),
@@ -345,6 +348,11 @@ class MainWindow(QMainWindow):
 
         self._init_tray()
         self._load_profiles()
+        try:
+            self._shortcut_prefs = QShortcut(QKeySequence("Ctrl+,"), self)
+            self._shortcut_prefs.activated.connect(self.open_preferences)
+        except Exception:
+            self._shortcut_prefs = None
         self._start_status_polling()
         self._restore_integrations()
         self._update_connection_ui()
@@ -378,6 +386,11 @@ class MainWindow(QMainWindow):
         self._discord_rpc = None
         self._discord_last_key = None
         self._current_game_name = ""
+        self._current_game_appid = ""
+        self._running_game = None
+        self._game_was_running = False
+        self._game_started_at: Optional[float] = None
+        self._appid_lookup_busy = ""
         self._automation_store = None
         self._automation_ctx: dict = {}
         self._automation_timer: Optional[QTimer] = None
@@ -843,7 +856,7 @@ class MainWindow(QMainWindow):
         sb.setFixedWidth(232)
         sb.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         sb.setStyleSheet(
-            "QWidget#Sidebar { background-color: #0D1320; border-right: 1px solid rgba(255,255,255,16); }"
+            f"QWidget#Sidebar {{ background-color: {SIDEBAR}; border-right: 1px solid rgba(255,255,255,16); }}"
         )
         sl = QVBoxLayout(sb)
         sl.setContentsMargins(16, 12, 16, 12)
@@ -854,7 +867,7 @@ class MainWindow(QMainWindow):
         brand.addWidget(LogoMark(36), 0, Qt.AlignmentFlag.AlignVCenter)
         bcol = QVBoxLayout()
         bcol.setSpacing(0)
-        name = QLabel('<span style="color:#F8FAFC;">Deck</span><span style="color:#22D3EE;">Deck</span>')
+        name = QLabel(f'<span style="color:{TEXT};">Deck</span><span style="color:{CYAN};">Deck</span>')
         name.setTextFormat(Qt.TextFormat.RichText)
         name.setFont(font(19, 700, spacing=-0.2))
         sub = make_label("Управление по SSH", 11, 500, MUTED, spacing=0.3)
@@ -923,6 +936,7 @@ class MainWindow(QMainWindow):
         self.page_title = make_label("Подключение", 24, 700, TEXT, spacing=-0.3)
         self.page_subtitle = _ElideLabel(PAGE_META[0][1], 12, 500, TEXT2)
         self.page_subtitle.setToolTip(tr(PAGE_META[0][1]))
+        titles.addWidget(self.page_title)
         titles.addWidget(self.page_subtitle)
         hl.addLayout(titles, 1)
 
@@ -1017,7 +1031,7 @@ class MainWindow(QMainWindow):
             icon_name=None,
             icon_color=TEXT2,
             parent=footer,
-            tooltip=tr("Ещё: статистика, язык, GitHub, проверка обновлений"),
+            tooltip=tr("Ещё: настройки интерфейса, тема, статистика, язык, GitHub, проверка обновлений"),
             height=footer_btn_h,
         )
         self.footer_more_btn.setFixedWidth(40)
@@ -1029,11 +1043,60 @@ class MainWindow(QMainWindow):
         fl.addWidget(self.footer_more_btn, 0, Qt.AlignmentFlag.AlignVCenter)
         return footer
 
+    def _theme_swatch_icon(self, theme_id: str) -> QIcon:
+        """Маленький свотч темы (4 полосы: фон, карточка, акцент, дополнительный акцент)."""
+        try:
+            from .themes import get_theme
+
+            th = get_theme(theme_id)
+            colors = (th.bg, th.card_top, th.primary, th.accent)
+            pm = QPixmap(16, 16)
+            pm.fill(Qt.GlobalColor.transparent)
+            p = QPainter(pm)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            clip = QPainterPath()
+            clip.addRoundedRect(0.5, 0.5, 15.0, 15.0, 4.0, 4.0)
+            p.setClipPath(clip)
+            for i, col in enumerate(colors):
+                p.fillRect(i * 4, 0, 4, 16, QColor(col))
+            p.setClipping(False)
+            p.setPen(QColor(255, 255, 255, 60))
+            p.drawRoundedRect(0.5, 0.5, 15.0, 15.0, 4.0, 4.0)
+            p.end()
+            return QIcon(pm)
+        except Exception:
+            return QIcon()
+
     def _show_footer_menu(self) -> None:
-        """Меню «⋯» в футере: статистика, язык, GitHub, проверка обновлений."""
+        """Меню «⋯» в футере: настройки интерфейса, тема, статистика, язык, GitHub, обновления."""
         from PySide6.QtWidgets import QMenu
 
+        from ..core.ui_prefs import THEMES, THEME_TITLES, load_ui_prefs
+
         menu = QMenu(self)
+
+        # --- Оформление и интерфейс
+        act_prefs = menu.addAction(tr("Настройки интерфейса…"))
+        act_prefs.setIcon(make_icon("settings", TEXT2, 14))
+        act_prefs.setShortcut(QKeySequence("Ctrl+,"))
+        act_prefs.triggered.connect(self.open_preferences)
+        theme_menu = menu.addMenu(tr("Тема"))
+        theme_menu.setIcon(make_icon("image", TEXT2, 14))
+        try:
+            current = load_ui_prefs(self._settings).theme
+        except Exception:
+            current = "dark_neon"
+        for tid in THEMES:
+            act = theme_menu.addAction(self._theme_swatch_icon(tid), tr(THEME_TITLES.get(tid, tid)))
+            act.setCheckable(True)
+            act.setChecked(tid == current)
+            act.triggered.connect(lambda checked=False, theme_id=tid: self.apply_ui_theme(theme_id))
+        theme_menu.addSeparator()
+        act_all_theme = theme_menu.addAction(tr("Все настройки оформления…"))
+        act_all_theme.setIcon(make_icon("settings", TEXT2, 14))
+        act_all_theme.triggered.connect(self.open_preferences)
+        menu.addSeparator()
+
         act_stats = menu.addAction(tr("Статистика"))
         act_stats.setIcon(make_icon("activity", TEXT2, 14))
         act_stats.triggered.connect(self.stats_btn.click)
@@ -2543,6 +2606,12 @@ class MainWindow(QMainWindow):
         if status is None:
             self.refresh_status(manual=False)
         self._maybe_fetch_mac(gen, ssh, ops)
+        self._running_game = None
+        self._game_was_running = False
+        self._game_started_at = None
+        self._current_game_name = ""
+        self._current_game_appid = ""
+        self._discord_last_key = None
         self._emit_automation_event({"type": "connect"})
         try:
             if self._desktop_widget is not None:
@@ -2588,6 +2657,11 @@ class MainWindow(QMainWindow):
         self._set_status("Отключение…", "info")
         self._emit_automation_event({"type": "disconnect"})
         self._current_game_name = ""
+        self._current_game_appid = ""
+        self._appid_lookup_busy = ""
+        self._running_game = None
+        self._game_was_running = False
+        self._game_started_at = None
         try:
             if self._desktop_widget is not None:
                 self._desktop_widget.update_state(False, {})
@@ -2653,7 +2727,29 @@ class MainWindow(QMainWindow):
                 aw = bool(ops.is_awake_enabled())
             except Exception:
                 aw = None
-            return st, aw
+            running = None
+            try:
+                from ..core.running_game import RunningGame, detect_running_game
+
+                running = detect_running_game(ssh)
+                # Ярлыки Non-Steam не имеют appmanifest — берём название из shortcuts.vdf на Deck.
+                if running is not None and not str(getattr(running, "name", "") or "").strip():
+                    aid = str(getattr(running, "appid", "") or "")
+                    if aid.isdigit() and int(aid) >= 2 ** 31:
+                        try:
+                            from steamdeck_manager.core.games import list_non_steam_games
+
+                            for shortcut in list_non_steam_games(ssh):
+                                sid = str(getattr(shortcut, "appid", "") or "")
+                                sname = str(getattr(shortcut, "name", "") or "").strip()
+                                if sid == aid and sname:
+                                    running = RunningGame(appid=aid, name=sname)
+                                    break
+                        except Exception:
+                            pass
+            except Exception:
+                running = None
+            return st, aw, running
 
         if manual:
             self._set_status("Получение статуса Deck…", "info")
@@ -2666,7 +2762,15 @@ class MainWindow(QMainWindow):
         )
 
     def _on_status_loaded(self, res, manual: bool) -> None:
-        status, awake = res
+        running = None
+        if isinstance(res, (tuple, list)) and len(res) >= 3:
+            status, awake, running = res[0], res[1], res[2]
+        else:
+            status, awake = res
+        try:
+            self._apply_running_game(running)
+        except Exception:
+            traceback.print_exc()
         self._status_busy = False
         self._last_status_ts = time.monotonic()
         self.status = dict(status or {})
@@ -2842,9 +2946,15 @@ class MainWindow(QMainWindow):
             except Exception:
                 pass
 
-    # --- настройки интерфейса ------------------------------------------------
-    def apply_ui_prefs(self, prefs) -> None:
-        """Применить и сохранить настройки интерфейса (масштаб, шрифт, контраст)."""
+    # --- инструменты и оформление ---------------------------------------------
+    def open_tool(self, key: str, parent=None, tab: str = "") -> object:
+        """Открыть любой инструмент DeckDeck по ключу (общий Helper из pages_tools)."""
+        from .pages_tools import open_tool
+
+        return open_tool(self, str(key), parent=parent if parent is not None else self, tab=tab)
+
+    def _apply_theme_live(self, prefs) -> None:
+        """Применить настройки интерфейса без пересоздания страниц (живой предпросмотр)."""
         self._ui_prefs = prefs
         try:
             from ..core.ui_prefs import apply_to_application
@@ -2852,6 +2962,183 @@ class MainWindow(QMainWindow):
             app = QApplication.instance()
             if app is not None:
                 apply_to_application(app, prefs)
+        except Exception:
+            traceback.print_exc()
+        try:
+            if self._desktop_widget is not None:
+                self._desktop_widget.update_prefs(prefs)
+        except Exception:
+            pass
+
+    def open_preferences(self) -> None:
+        """Открыть диалог «Оформление и интерфейс» (темы, акценты, масштаб, шрифт)."""
+        from ..core.settings import SettingsStore
+        from ..core.ui_prefs import load_ui_prefs, save_ui_prefs
+
+        store = getattr(self, "_settings", None) or SettingsStore()
+        current = load_ui_prefs(store)
+        previews: list = []
+
+        def _preview(prefs) -> None:
+            previews.append(prefs)
+            self._apply_theme_live(prefs)
+
+        try:
+            from .preferences_dialog import PreferencesDialog
+
+            dlg = PreferencesDialog(
+                self, current, settings=store, persist=False, apply_preview=_preview
+            )
+            dlg.exec()
+            accepted = bool(getattr(dlg, "is_accepted", lambda: False)())
+            result_prefs = (
+                dlg.current_prefs() if accepted and callable(getattr(dlg, "current_prefs", None)) else current
+            )
+        except Exception:
+            traceback.print_exc()
+            result_prefs = current
+            accepted = False
+        if accepted:
+            try:
+                save_ui_prefs(store, result_prefs)
+            except Exception:
+                traceback.print_exc()
+            self.apply_ui_prefs(result_prefs)
+        elif previews:
+            # Вернуть исходную тему после предпросмотра
+            self._apply_theme_live(current)
+            self._rebuild_ui_after_theme()
+
+    def apply_ui_theme(self, theme_id: str, accent: Optional[str] = None, persist: bool = True) -> None:
+        """Быстро сменить тему из меню «Тема» (сохраняет выбор в settings.json)."""
+        from ..core.settings import SettingsStore
+        from ..core.ui_prefs import load_ui_prefs, save_ui_prefs, validate_prefs
+
+        store = getattr(self, "_settings", None) or SettingsStore()
+        try:
+            current = load_ui_prefs(store)
+            data = current.to_dict() if hasattr(current, "to_dict") else dict(vars(current))
+            data["theme"] = str(theme_id)
+            if accent is not None:
+                data["accent"] = str(accent)
+            elif data.get("theme") != getattr(current, "theme", None):
+                data["accent"] = ""
+            prefs = validate_prefs(data)
+            if persist:
+                save_ui_prefs(store, prefs)
+            self.apply_ui_prefs(prefs)
+        except Exception:
+            traceback.print_exc()
+
+    def _rebuild_ui_after_theme(self) -> None:
+        """Пересоздать интерфейс после смены темы/шрифта: инлайн-цвета и иконки берутся из новой темы."""
+        if getattr(self, "_closing", False):
+            return
+        try:
+            idx = int(self._current_page_index if self._current_page_index is not None else 0)
+        except Exception:
+            idx = 0
+        connected = bool(getattr(self, "connected", False) and getattr(self, "ssh", None) is not None)
+        ssh, ops = getattr(self, "ssh", None), getattr(self, "ops", None)
+        home = getattr(self, "home", "/")
+        status = dict(getattr(self, "status", None) or {})
+        awake = bool(getattr(self, "_awake", False))
+        form = {}
+        for attr in ("host_edit", "port_edit", "user_edit", "password_edit"):
+            w = getattr(self, attr, None)
+            if w is not None and hasattr(w, "text"):
+                form[attr] = w.text()
+        try:
+            auth_idx = self.auth_seg.current_index() if hasattr(self, "auth_seg") else None
+        except Exception:
+            auth_idx = None
+        old = self.centralWidget()
+        # Останавливаем таймеры старых страниц
+        for page in list(getattr(self, "_pages", {}).values()):
+            fn = getattr(page, "shutdown", None)
+            if callable(fn):
+                try:
+                    fn()
+                except Exception:
+                    pass
+        self._stack_ready = False
+        self._current_page_index = None
+        self._pages = {}
+        try:
+            self._build_ui()
+            # Восстановить поля подключения
+            if "host_edit" in form and hasattr(self, "host_edit"):
+                self.host_edit.blockSignals(True)
+                self.host_edit.setText(form["host_edit"])
+                self.host_edit.blockSignals(False)
+            if "port_edit" in form and hasattr(self, "port_edit"):
+                self.port_edit.setText(form["port_edit"])
+            if "user_edit" in form and hasattr(self, "user_edit"):
+                self.user_edit.setText(form["user_edit"])
+            if "password_edit" in form and hasattr(self, "password_edit"):
+                self.password_edit.setText(form["password_edit"])
+            if auth_idx is not None and hasattr(self, "auth_seg"):
+                try:
+                    self.auth_seg.set_index(int(auth_idx), animate=False)
+                except Exception:
+                    pass
+            self._update_connection_ui()
+            self._update_chips()
+            self._update_sidebar_status()
+            if connected and ssh is not None:
+                for key in PAGES:
+                    page = self._pages.get(key)
+                    if page is None:
+                        continue
+                    fn = getattr(page, "on_connected", None)
+                    if callable(fn):
+                        try:
+                            fn(ssh, ops, home)
+                        except Exception:
+                            traceback.print_exc()
+                try:
+                    self.device_page.set_connected(True)
+                    self.device_page.apply_status(status)
+                    self.device_page.apply_awake(awake)
+                    self._apply_status_connection_card(status if status else None)
+                except Exception:
+                    traceback.print_exc()
+                self._update_chips()
+                self._update_sidebar_status()
+                if status:
+                    self._set_status(f"Подключено: {self._current_target}", "ok")
+            self._go_to(idx, animate=False)
+            self._sync_tools_page()
+        except Exception:
+            traceback.print_exc()
+        if old is not None:
+            try:
+                old.hide()
+                old.deleteLater()
+                # Немедленно обработать отложенное удаление, чтобы старые страницы не жили до следующего цикла
+                QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+            except Exception:
+                pass
+
+    # --- настройки интерфейса ------------------------------------------------
+    def apply_ui_prefs(self, prefs) -> None:
+        """Применить настройки интерфейса (тема, акцент, масштаб, шрифт, компактность)."""
+        self._ui_prefs = prefs
+        try:
+            from ..core.ui_prefs import apply_to_application
+
+            app = QApplication.instance()
+            if app is not None:
+                apply_to_application(app, prefs)
+        except Exception:
+            traceback.print_exc()
+        try:
+            if self._desktop_widget is not None:
+                self._desktop_widget.update_prefs(prefs)
+        except Exception:
+            pass
+        try:
+            self._rebuild_ui_after_theme()
         except Exception:
             traceback.print_exc()
         try:
@@ -2922,25 +3209,29 @@ class MainWindow(QMainWindow):
 
     # --- Discord Rich Presence -------------------------------------------------
     def discord_client_id(self) -> str:
+        """Application ID для Rich Presence — всегда встроенное приложение DeckDeck (скрыто от пользователя)."""
         try:
-            if self._settings is None:
-                return ""
-            return str(self._settings.get("discord_rpc_client_id", "") or "").strip()
+            from ..core.discord_rpc import DEFAULT_CLIENT_ID
+
+            return str(DEFAULT_CLIENT_ID or "").strip()
         except Exception:
             return ""
 
     def set_discord_client_id(self, client_id: str) -> None:
-        """Сохранить Application ID Discord и перезапустить RPC при необходимости."""
+        """Сохранить свой Application ID Discord (пусто — приложение DeckDeck) и перезапустить RPC."""
         value = str(client_id or "").strip()
         if self._settings is not None:
             self._settings.set("discord_rpc_client_id", value)
         was_enabled = self.discord_rpc_enabled()
         self._stop_discord_rpc()
-        if was_enabled and value:
+        if was_enabled and self.discord_client_id():
             self._start_discord_rpc()
-            self._set_status("Discord Rich Presence: Application ID сохранён", "ok")
-        elif was_enabled and not value:
-            self._set_status("Discord Rich Presence: укажите Application ID", "warn")
+            if value:
+                self._set_status("Discord Rich Presence: Application ID сохранён", "ok")
+            else:
+                self._set_status(
+                    "Discord Rich Presence: используется встроенное приложение DeckDeck", "ok"
+                )
 
     def discord_rpc_enabled(self) -> bool:
         try:
@@ -3001,31 +3292,170 @@ class MainWindow(QMainWindow):
             except Exception:
                 pass
 
+    def _apply_running_game(self, running) -> None:
+        """Обновить состояние запущенной на Deck игры (для Discord RPC и автоматизаций)."""
+        prev_appid = ""
+        if self._running_game is not None:
+            prev_appid = str(getattr(self._running_game, "appid", "") or "")
+        if running is not None:
+            appid = str(getattr(running, "appid", "") or "")
+            raw_name = str(getattr(running, "name", "") or "").strip()
+            # Для ярлыков Non-Steam appmanifest может отсутствовать — берём имя из списка игр DeckDeck.
+            if not raw_name and appid:
+                try:
+                    for game in self.games_provider():
+                        if str(getattr(game, "appid", "") or "") == appid:
+                            raw_name = str(getattr(game, "name", "") or "").strip()
+                            break
+                except Exception:
+                    raw_name = ""
+                if raw_name:
+                    try:
+                        from ..core.running_game import RunningGame
+
+                        running = RunningGame(appid=appid, name=raw_name)
+                    except Exception:
+                        pass
+            name = ""
+            display = getattr(running, "display_name", None)
+            if callable(display):
+                name = str(display() or "")
+            else:
+                name = str(getattr(running, "name", "") or "")
+            if appid and appid != prev_appid:
+                self._game_started_at = time.time()
+            self._running_game = running
+            self._current_game_name = name
+            self._current_game_appid = appid
+            self._game_was_running = True
+            if appid and appid != prev_appid:
+                self._emit_automation_event({"type": "game_launched", "appid": appid})
+            # Для ярлыка Non-Steam без сохранённого соответствия ищем Steam AppID в фоне
+            # (нужен для обложки игры в карточке Discord).
+            if appid.isdigit() and int(appid) >= 2 ** 31 and name and not name.startswith("AppID "):
+                mapped = ""
+                try:
+                    from steamdeck_manager.core.appid_map import get_steam_appid
+
+                    mapped, _manual = get_steam_appid(appid, self._settings)
+                except Exception:
+                    mapped = ""
+                if not mapped:
+                    self._spawn_game_appid_lookup(appid, name)
+        else:
+            self._running_game = None
+            if self._game_was_running:
+                self._current_game_name = ""
+                self._current_game_appid = ""
+                self._game_started_at = None
+                self._game_was_running = False
+
+    def _spawn_game_appid_lookup(self, appid: str, name: str) -> None:
+        """Фоном найти Steam AppID ярлыка Non-Steam по названию (для обложки Discord)."""
+        if not appid or self._appid_lookup_busy == appid or self._closing:
+            return
+        self._appid_lookup_busy = appid
+        gen = self._gen
+        settings = self._settings
+
+        def work() -> None:
+            found = ""
+            try:
+                from ..core.fps import resolve_steam_appid_by_name
+                from ..core.appid_map import set_steam_appid
+
+                found = resolve_steam_appid_by_name(name)
+                if found:
+                    set_steam_appid(appid, found, manual=False, settings=settings)
+            except Exception:
+                found = ""
+
+            def done() -> None:
+                if self._appid_lookup_busy == appid:
+                    self._appid_lookup_busy = ""
+                if found:
+                    try:
+                        self._update_discord_presence(force=True)
+                    except Exception:
+                        pass
+
+            self.ui_if_gen(gen, done)
+
+        self.spawn(work, "game-appid-lookup")
+
+    def _game_cover_url(self, appid: str) -> str:
+        """URL обложки игры для карточки Discord (Steam CDN; для ярлыков — по Steam AppID)."""
+        aid = str(appid or "").strip()
+        if not aid:
+            return ""
+        try:
+            from ..core.running_game import game_cover_url
+
+            url = game_cover_url(aid)
+            if url:
+                return url
+        except Exception:
+            url = ""
+        # Ярлык Non-Steam: пробуем сохранённое сопоставление со Steam AppID.
+        try:
+            from steamdeck_manager.core.appid_map import get_steam_appid
+            from ..core.running_game import game_cover_url
+
+            mapped, _manual = get_steam_appid(aid, self._settings)
+            if mapped:
+                return game_cover_url(mapped)
+        except Exception:
+            pass
+        return ""
+
     def _update_discord_presence(self, force: bool = False) -> None:
         rpc = self._discord_rpc
         if rpc is None:
             return
         connected = bool(self.connected)
         status = dict(self.status or {})
-        game = self._current_game_name if connected else ""
+        game = ""
+        game_appid = ""
+        if connected:
+            if self._running_game is not None:
+                display = getattr(self._running_game, "display_name", None)
+                game = str(display() if callable(display) else getattr(self._running_game, "name", "") or "")
+                game_appid = str(getattr(self._running_game, "appid", "") or "")
+            if not game:
+                game = self._current_game_name
+                game_appid = self._current_game_appid
+        start_ts = int(self._game_started_at or self._started_at) if connected else int(self._started_at)
+        cover_url = self._game_cover_url(game_appid) if (connected and game) else ""
         key = (
             connected,
             status.get("battery_percent"),
             status.get("battery_status"),
             status.get("session_mode"),
             game,
+            cover_url,
+            start_ts,
         )
-        if not force and key == self._discord_last_key:
+        if not force and rpc.connected and key == self._discord_last_key:
             return
         self._discord_last_key = key
-        start_ts = int(self._started_at)
+        name_override = game if game else ""
+        large_image = cover_url or "deckdeck"
+        large_text = game if game else "DeckDeck — Steam Deck Manager"
+        presence_status = dict(status)
+        presence_status["connected"] = connected
 
         def work() -> None:
             try:
-                if connected:
-                    rpc.set_from_status(status, game, connected=True, start_ts=start_ts)
-                else:
-                    rpc.clear()
+                rpc.set_from_status(
+                    presence_status,
+                    game,
+                    connected=True,
+                    start_ts=start_ts,
+                    large_image=large_image,
+                    large_text=large_text,
+                    name_override=name_override,
+                    activity_type=0,
+                )
             except Exception:
                 pass
 
@@ -3098,6 +3528,9 @@ class MainWindow(QMainWindow):
     def note_game_launched(self, name: str, appid: str = "") -> None:
         """Запомнить запущенную из DeckDeck игру (Discord RPC, автоматизации)."""
         self._current_game_name = str(name or "")
+        self._current_game_appid = str(appid or "")
+        self._game_was_running = True
+        self._game_started_at = time.time()
         self._emit_automation_event({"type": "game_launched", "appid": str(appid or "")})
         try:
             self._update_discord_presence(force=True)
@@ -3108,6 +3541,13 @@ class MainWindow(QMainWindow):
         if self._closing:
             return
         self._emit_automation_event({"type": "tick"})
+        # Discord мог быть запущен позже DeckDeck — периодически пробуем подключиться.
+        try:
+            if self._discord_rpc is not None and not self._discord_rpc.connected:
+                self._discord_last_key = None
+                self._update_discord_presence(force=True)
+        except Exception:
+            pass
 
     # --- автосинхронизация папок ПК ↔ Deck --------------------------------------
     def _folder_sync_store_get(self):

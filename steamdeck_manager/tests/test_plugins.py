@@ -25,6 +25,7 @@ from steamdeck_manager.core.plugins import (
     PluginError,
     PluginManifest,
     PluginStateStore,
+    create_plugin_template,
     default_plugins_dir,
     default_plugins_state_path,
     ensure_example_plugin,
@@ -322,7 +323,8 @@ class ExamplePluginAndStateTests(unittest.TestCase):
             self.assertEqual({a.kind for a in example.actions}, {"deck_command", "pc_command", "url"})
             self.assertEqual(example.version, "1.0.0")
             self.assertEqual(example.author, "DeckDeck")
-            self.assertIn("on_connect", example.triggers)
+            # triggers зарезервировано и в примере не используется
+            self.assertEqual(example.triggers, [])
             by_kind = {a.kind: a for a in example.actions}
             self.assertTrue(by_kind["deck_command"].requires_connection)
             self.assertFalse(by_kind["pc_command"].requires_connection)
@@ -347,6 +349,75 @@ class ExamplePluginAndStateTests(unittest.TestCase):
                 self.assertIn("marker-123", fh.read())
             with open(manifest_path, "r", encoding="utf-8") as fh:
                 self.assertEqual(fh.read(), original)
+
+    def test_create_plugin_template(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            plugins_dir = os.path.join(td, "plugins")
+            folder = create_plugin_template(plugins_dir, "my-plugin")
+            self.assertEqual(folder, os.path.join(os.path.abspath(plugins_dir), "my-plugin"))
+            manifest = load_plugin_manifest(folder)
+            self.assertEqual(manifest.id, "my-plugin")
+            self.assertEqual(manifest.name, "my-plugin")
+            self.assertEqual(manifest.version, "1.0.0")
+            self.assertEqual({a.kind for a in manifest.actions}, {"deck_command", "pc_command", "url"})
+            readme_path = os.path.join(folder, "README.md")
+            self.assertTrue(os.path.isfile(readme_path))
+            with open(readme_path, encoding="utf-8") as fh:
+                readme = fh.read()
+            self.assertIn("my-plugin", readme)
+            self.assertIn("plugin.json", readme)
+            # шаблон не включается автоматически
+            state = PluginStateStore(os.path.join(td, "plugins_state.json"))
+            self.assertFalse(state.is_enabled("my-plugin"))
+            self.assertFalse(os.path.exists(state.path))
+            # id приводится к нижнему регистру, имя можно задать
+            folder2 = create_plugin_template(plugins_dir, " My-Second ", name="Второй плагин")
+            manifest2 = load_plugin_manifest(folder2)
+            self.assertEqual(manifest2.id, "my-second")
+            self.assertEqual(manifest2.name, "Второй плагин")
+            # существующая папка/некорректный id/длинное имя
+            for bad in ("My-Second", "a", "bad id", "../evil", "UPPER!", ""):
+                with self.subTest(bad=bad):
+                    with self.assertRaises(PluginError):
+                        create_plugin_template(plugins_dir, bad)
+            with self.assertRaises(PluginError):
+                create_plugin_template(plugins_dir, "ok-id", name="x" * 81)
+            taken = os.path.join(plugins_dir, "taken")
+            with open(taken, "w", encoding="utf-8") as fh:
+                fh.write("file")
+            with self.assertRaises(PluginError):
+                create_plugin_template(plugins_dir, "taken")
+            # пустая существующая папка допустима
+            os.makedirs(os.path.join(plugins_dir, "empty-one"))
+            created = create_plugin_template(plugins_dir, "empty-one")
+            self.assertTrue(os.path.isfile(os.path.join(created, "plugin.json")))
+
+    def test_repository_examples_and_docs(self) -> None:
+        root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        examples_dir = os.path.join(root, "examples", "plugins")
+        self.assertTrue(os.path.isdir(examples_dir))
+        plugins, errors = scan_plugins_with_errors(examples_dir)
+        self.assertEqual(errors, [])
+        self.assertEqual(
+            sorted(p.id for p in plugins),
+            ["deck-report", "example-hello", "my-plugin", "pc-tools"],
+        )
+        by_id = {p.id: p for p in plugins}
+        self.assertEqual({a.kind for a in by_id["deck-report"].actions}, {"deck_command", "url"})
+        self.assertEqual({a.kind for a in by_id["pc-tools"].actions}, {"pc_command"})
+        self.assertEqual({a.kind for a in by_id["example-hello"].actions}, {"deck_command", "pc_command", "url"})
+        for plugin in plugins:
+            self.assertTrue(plugin.actions)
+            for action in plugin.actions:
+                self.assertIn(action.kind, ACTION_KINDS)
+                self.assertTrue(action.title.strip())
+        for rel in ("docs/ru/plugins.md", "docs/en/plugins.md"):
+            path = os.path.join(root, *rel.split("/"))
+            self.assertTrue(os.path.isfile(path), rel)
+            with open(path, encoding="utf-8") as fh:
+                text = fh.read()
+            for token in ("plugin.json", "deck_command", "pc_command", "url", "create_plugin_template"):
+                self.assertIn(token, text)
 
     def test_state_store(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -799,6 +870,31 @@ class PluginsDialogTests(unittest.TestCase):
         self.assertTrue(dlg.errors_label.isHidden())
         self.assertNotIn("ошибок", dlg.status_label.text())
         self.assertEqual(list(dlg._rows), ["first", "second"])
+
+    def test_template_button_creates_plugin(self) -> None:
+        td = self._tempdir()
+        plugins_dir = os.path.join(td, "plugins")
+        state_path = os.path.join(td, "plugins_state.json")
+        host = self._host()
+        host.ask_text = mock.Mock(return_value="my-new-plugin")
+        dlg = self._dialog(host, plugins_dir, state_path)
+        # «Пустой шаблон для разработчиков…» живёт в меню «⋯» тулбара (QAction)
+        self.assertIn("шаблон", dlg.act_template.text().lower())
+        dlg.act_template.trigger()
+        host.ask_text.assert_called_once()
+        self.assertIn("my-new-plugin", dlg._rows)
+        self.assertTrue(os.path.isfile(os.path.join(plugins_dir, "my-new-plugin", "plugin.json")))
+        self.assertFalse(PluginStateStore(state_path).is_enabled("my-new-plugin"))
+        self.assertIn("Создан шаблон", dlg.status_label.text())
+        # отмена диалога — ничего не создаётся
+        host.ask_text = mock.Mock(return_value=None)
+        dlg.act_template.trigger()
+        self.assertEqual(sorted(dlg._rows), ["example-hello", "my-new-plugin"])
+        # некорректный id — статус ошибки без падения
+        host.ask_text = mock.Mock(return_value="Bad ID!")
+        dlg.act_template.trigger()
+        self.assertIn("Шаблон не создан", dlg.status_label.text())
+        self.assertEqual(sorted(dlg._rows), ["example-hello", "my-new-plugin"])
 
     def test_open_folder_uses_desktop_services(self) -> None:
         from PySide6.QtCore import QUrl

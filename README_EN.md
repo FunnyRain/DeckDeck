@@ -8,7 +8,7 @@
 
 # DeckDeck — Steam Deck Manager
 
-**Manage your Steam Deck over SSH from Windows: a live screen and gamepad, files, games and covers, mods, saves, an FPS meter, and settings presets — all in one dark app.**
+**Manage your Steam Deck over SSH from Windows: a live screen and gamepad, files, games and covers, mods, saves, an FPS meter and settings presets — in one app with six themes.**
 
 [![Release](https://img.shields.io/github/v/release/FunnyRain/DeckDeck?style=for-the-badge&label=release&color=3B82F6)](https://github.com/FunnyRain/DeckDeck/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/FunnyRain/DeckDeck/total?style=for-the-badge&color=22D3EE)](https://github.com/FunnyRain/DeckDeck/releases)
@@ -20,184 +20,120 @@
 [![Python](https://img.shields.io/badge/python-3.11-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![PySide6](https://img.shields.io/badge/PySide6-6.7%2B-41CD52?style=for-the-badge&logo=qt&logoColor=white)](https://pypi.org/project/PySide6-Essentials/)
 
-[Features](#features) · [Installation in a Minute](#installation-in-a-minute) · [User Guide](docs/en/guide.md) · [Screenshots](docs/en/screenshots.md) · [FAQ](docs/en/faq.md) · [Development](docs/en/development.md) · [Changelog](CHANGELOG.md) · [Releases](https://github.com/FunnyRain/DeckDeck/releases/latest)
+[Features](#features) · [What's new](#whats-new-in-461) · [Installation](#installation-in-a-minute) · [Screenshots](#screenshots) · [Documentation](#documentation) · [User Guide](docs/en/guide.md) · [Releases](https://github.com/FunnyRain/DeckDeck/releases/latest)
 
 </div>
 
----
-
 ## What is DeckDeck?
 
-**DeckDeck (Steam Deck Manager)** is an open-source Windows app for managing a Steam Deck over SSH. It takes care of all the everyday Steam Deck chores: file transfers, a live screen and control from your PC, installing games and mods, Non-Steam covers, save backups, moving games to a microSD card, GE-Proton, an FPS meter, and settings presets. The dark interface is built with PySide6, while networking and transfers use Paramiko.
+**DeckDeck (Steam Deck Manager)** is an open-source Windows app that manages your Steam Deck over SSH from a single window: 13 pages — from the live screen and files to mods, saves, an FPS meter and plugins. No Python is required on your PC.
 
-- 🖥️ **Live Deck screen on your PC** — frame streaming, mouse and keyboard in Desktop Mode, virtual gamepad in Gaming Mode.
-- 🎮 **Games and covers** — installed Steam and Non-Steam games, installing to Deck, Steam CDN and SteamGridDB covers.
-- 🧩 **Mods without the hassle** — Nexus Mods and Thunderstore, automatic folder detection, preview, backup, and rollback.
-- 💾 **Saves and storage** — zip save backups, microSD, game transfers, GE-Proton with SHA-512 verification.
-- 📈 **FPS and settings** — FPS meter from gamescope, Deck Verified and ShareDeck reports, UE settings presets.
-- 🔒 **Privacy** — everything is local and over SSH: profile passwords are protected with Windows DPAPI; anonymous statistics (random ID, version, OS, language — once a day) are used only for counting downloads and installs and can be disabled with one checkbox.
+- 🖥️ **Live screen** of the Deck and full control from your PC
+- 🎮 **Games:** library, installs to Deck, covers and Steam stats
+- 🧩 **Mods:** Nexus Mods and Thunderstore with backup and rollback
+- 💾 **Saves and storage:** backups, microSD, game transfers, GE-Proton
+- 📈 **FPS meter**, community reports and settings presets
+- 🎨 **Six themes** and accents, live preview and UI scale
+- 🧰 **Plugins:** no-code constructor, `.deckplugin` sharing, import and delete
+- 🌐 **Phone Web UI**, Discord Rich Presence and RU/EN UI
 
-> **New in 4.6.0:** the **Tools hub** (13th page, 19 tools) — **Deck Doctor**, **system journal**, **Deck system settings**, **parental control** (PIN, daily limits, quiet hours), **trigger → action automations**, **completion tracker**, **playtime stats** and **Steam profiles**, **battery autonomy calculator**, **remote panel & media**, **shared clipboard**, **Bluetooth**, **charging data**, **internet & Steam CDN speed test**, **PC ↔ Deck folder sync**, **controller & display diagnostics**, **process tree**, **plugins**, **gamepad macros**, **built-in guide**, **problem report**, **interface preferences**, **desktop widget** and **Discord Rich Presence**; game details now show **HowLongToBeat**, a **delete space forecast**, and the Web UI gets a **guest PIN**. More in the [changelog](CHANGELOG.md#460) and [features](docs/en/features.md).
+## What's new in 4.6.1
 
----
+- **Interface redesign.** **Tools** is now a compact hub: "Extensions" tiles (DeckDeck Plugins, Gamepad Macros) and "Help" tiles (Deck Guide, Report a Problem), a "Where things are now" card and an "Integrations" panel. The other tools moved to the pages of their category: "Battery life…", "Deck settings…", "Controller & screen" and Bluetooth → **Device**; "Deck Doctor…", "Journal…", "Parental control…" and "Deck tools…" → the **Maintenance** header; the tracker and "Steam profiles…" → **Games**; "Folder pairs…" → **Files**; "Internet speed…" → **Network**; "Automations…" → **Commands**. Game details became more compact, and transfer, tracker and delete are grouped under **"More ▾"**.
+- **Appearance:** 6 themes — "Dark Neon", "AMOLED", "Graphite Midnight", "Daylight", "Green CRT" and "High Contrast" — with 4 accents for the main themes; every combination passes WCAG AA. Switch them in the footer menu **"⋯ → Theme"** or in the **"Appearance & Interface…"** window (`Ctrl+,`) with a live preview.
+- **Plugins:** a no-code constructor (action blocks, ready-made presets, card and JSON preview, checks), **`.deckplugin`** file sharing, import with pre-write validation and a "Replace / Install as …" choice, and delete with confirmation. New and imported plugins stay off until enabled; the developer "Blank developer template…" is still in the "⋯" menu.
+- **Games → "Stats":** a Steam profile card (initial avatar, persona, `@login · AccountID`, SteamID64 with copy), metric tiles and a top-50 with bars; "Steam profiles…" lives in the panel header.
+- **Processes:** process tree by default, right-aligned numbers in the header, softer colours for dangerous processes, a "N kernel threads hidden" indicator and **"End"** / **"Force end"** buttons.
+- **Discord Rich Presence is on by default:** DeckDeck ships a built-in Discord app and hides its Application ID — Integrations has only a checkbox. Run DeckDeck with Discord open: the status shows **"Playing &lt;game&gt;"** with the game's cover and an **"Install DeckDeck"** button.
+- **FPS meter:** the `stats.pipe` probe takes ~0.2 s instead of ~18 s, so the meter works while a game is running.
+- **From 4.6.0:** the Tools hub (13th page); see the [changelog](CHANGELOG.md#460).
 
 ## Features
 
 <table>
 <tr>
-<td width="50%" valign="top">
-<b>🖥️ <a href="docs/en/features.md#screen-and-remote-control">Screen and Control</a></b><br>
-Live Deck screen on your PC, mouse and keyboard in Desktop Mode, virtual gamepad (uinput) in Gaming Mode.
-</td>
-<td width="50%" valign="top">
-<b>🎮 <a href="docs/en/features.md#games-installing-on-deck-and-non-steam-covers">Games and Covers</a></b><br>
-Steam and Non-Steam games, installing to Deck by AppID or link, Steam CDN and SteamGridDB covers.
-</td>
+<td width="50%" valign="top"><b>🖥️ <a href="docs/en/features.md#screen-and-remote-control">Screen and Control</a></b><br>Live Deck screen on your PC, mouse and keyboard in Desktop Mode, virtual gamepad in Gaming Mode, the "Deck remote…".</td>
+<td width="50%" valign="top"><b>🎮 <a href="docs/en/features.md#games-installing-on-deck-and-non-steam-covers">Games, Covers and Stats</a></b><br>Steam and Non-Steam games, installs to Deck, the "Stats" tab with a Steam profile, Steam CDN and SteamGridDB covers.</td>
 </tr>
 <tr>
-<td width="50%" valign="top">
-<b>🧩 <a href="docs/en/features.md#mods-nexus-mods-and-thunderstore">Mods (Nexus + Thunderstore)</a></b><br>
-Catalogs without an API key, automatic source and folder selection, safe installation with backup and rollback, BepInEx.
-</td>
-<td width="50%" valign="top">
-<b>💾 <a href="docs/en/features.md#saves">Saves, microSD, Proton</a></b><br>
-Backup and restore saves, removable drives and game transfers, official Proton and GE-Proton.
-</td>
+<td width="50%" valign="top"><b>🧩 <a href="docs/en/features.md#mods-nexus-mods-and-thunderstore">Mods: Nexus and Thunderstore</a></b><br>Catalogs without an API key, automatic source and folder choice, preview, backup and rollback.</td>
+<td width="50%" valign="top"><b>💾 <a href="docs/en/features.md#saves">Saves and Storage</a></b><br>Zip save backups, microSD, game transfers, Proton and GE-Proton with SHA-512 verification.</td>
 </tr>
 <tr>
-<td width="50%" valign="top">
-<b>📈 <a href="docs/en/features.md#fps-meter-and-fps-settings">FPS Meter and Presets</a></b><br>
-FPS from gamescope, Deck Verified and ShareDeck reports, Unreal Engine settings presets with a "What Will Change" window.
-</td>
-<td width="50%" valign="top">
-<b>🛠️ <a href="docs/en/features.md#maintenance-health-check">Diagnostics and Maintenance</a></b><br>
-Monitoring, disk map, processes, network, 0–100 health check, and quick maintenance actions.
-</td>
+<td width="50%" valign="top"><b>📈 <a href="docs/en/features.md#fps-meter-and-fps-settings">FPS Meter and Presets</a></b><br>FPS from gamescope, Deck Verified, ShareDeck, SteamDeckHQ and SteamFPS reports, settings presets with a "What Will Change" window.</td>
+<td width="50%" valign="top"><b>🩺 <a href="docs/en/features.md#maintenance-health-check">Diagnostics and Maintenance</a></b><br>Monitoring, disk map, processes, network, a 0–100 health check, Deck Doctor and quick actions.</td>
 </tr>
 <tr>
-<td width="50%" valign="top">
-<b>🌐 <a href="docs/en/features.md#web-interface-controlling-the-deck-from-your-phone">Web Interface from Your Phone</a></b><br>
-Built-in server with PIN and QR code: Deck screen, files, commands, and power right from your phone on the home network.
-</td>
-<td width="50%" valign="top">
-<b>🌍 <a href="docs/en/features.md#interface-russian-and-english">Russian and English</a></b><br>
-Full RU/EN UI localization, EN/RU language switch in the footer, and app restart.
-</td>
+<td width="50%" valign="top"><b>🧰 <a href="docs/en/features.md#tools-hub-461">Tools Hub</a></b><br>Plugins with a constructor and `.deckplugin` sharing, gamepad macros, Deck guide and "Report a problem"; the other tools live on their own pages.</td>
+<td width="50%" valign="top"><b>🌐 <a href="docs/en/features.md#web-interface-controlling-the-deck-from-your-phone">Web Interface from Your Phone</a></b><br>PIN and a view-only guest PIN, QR code: Deck screen, files, commands and power from your phone on the home network.</td>
 </tr>
 <tr>
-<td width="50%" valign="top">
-<b>🚀 <a href="docs/en/features.md#auto-update">Auto-Update</a></b><br>
-Checks for a new release at startup, "Update X.Y.Z" button, installer download with SHA-256 verification.
-</td>
-<td width="50%" valign="top">
-<b>🧭 <a href="docs/en/features.md#first-run-wizard">First-Run Wizard</a></b><br>
-4 setup steps: overview, SSH on the Deck, connection check, and ready to go.
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-<b>📊 <a href="docs/en/features.md#deckdeck-statistics">DeckDeck Statistics</a></b><br>
-Statistics window with local activity and an anonymous collection checkbox; collection is used only for download and install counts.
-</td>
-<td width="50%" valign="top">
-<b>🌐 <a href="https://funnyrain.github.io/DeckDeck/">Website and Dashboard</a></b><br>
-Live GitHub Pages dashboard (daily chart, countries, versions, OS, languages) and the <a href="https://funnyrain.github.io/DeckDeck/releases.html">releases page</a> with changelog.
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-<b>🧰 <a href="docs/en/features.md#tools-hub-460">Tools Hub</a></b><br>
-19 tools: Deck Doctor, journal, Deck settings, parental control, automations, tracker, remote panel, folder sync, controller diagnostics, process tree, plugins, macros, guide.
-</td>
-<td width="50%" valign="top">
-<b>🔌 <a href="docs/en/features.md#integrations-and-interface-460">Integrations and interface</a></b><br>
-Interface preferences, desktop widget, Discord Rich Presence, HowLongToBeat and delete forecast in game details, Web UI guest PIN.
-</td>
+<td width="50%" valign="top"><b>🎨 <a href="docs/en/features.md#integrations-and-interface-461">Appearance, Integrations and Interface</a></b><br>6 themes and accents, live preview, Discord Rich Presence, desktop widget, HowLongToBeat and delete forecast, RU/EN.</td>
+<td width="50%" valign="top"><b>🚀 <a href="docs/en/features.md#auto-update">Auto-Update</a></b><br>Checks for a new release at startup and in the background, an "Update X.Y.Z" button, SHA-256 verified installs.</td>
 </tr>
 </table>
 
 See the **[Features](docs/en/features.md)** page for a full overview of every module.
 
----
-
 ## Installation in a Minute
 
-1. Download the installer **`DeckDeck-Setup-4.6.0.exe`** or the portable **`SteamDeckManager.exe`** (runs without installation) from the **[Releases](https://github.com/FunnyRain/DeckDeck/releases/latest)** page.
-2. Run the file — **no Python is required on your PC**. The installer will offer an install folder and a shortcut; the portable build is ready to go right away.
-3. On first launch, the **setup wizard** will walk you through enabling SSH on the Deck and checking the connection in 4 steps. After that, the app checks for new versions itself (the **"Update X.Y.Z"** button in the footer) and offers to install an update with SHA-256 verification.
-4. Enable SSH on your Deck ([instructions](docs/en/installation.md#enabling-ssh-on-steam-deck)), enter the password `deck` in DeckDeck, and click "Connect".
+1. Download **`DeckDeck-Setup-4.6.1.exe`** or the portable **`SteamDeckManager.exe`** from the **[Releases](https://github.com/FunnyRain/DeckDeck/releases/latest)** page.
+2. Run the file — **no Python is required on your PC**: the installer creates a shortcut, and the portable build runs without installation.
+3. Follow the **setup wizard** (4 steps): enabling SSH on the Deck, the address, and the connection check.
+4. Enter the password `deck` and click "Connect". New versions are found automatically — the "Update X.Y.Z" button appears in the footer.
 
-> ⚠️ **SmartScreen:** the exe is not digitally signed, so on first launch click **"More info" → "Run anyway"**. Download files only from the [Releases](https://github.com/FunnyRain/DeckDeck/releases/latest) page.
+⚠️ **SmartScreen:** the installer is not signed — on first launch click **"More info" → "Run anyway"**. Download files only from the [Releases](https://github.com/FunnyRain/DeckDeck/releases/latest) page.
 
-More: [Installation](docs/en/installation.md) · [First Launch](docs/en/installation.md#first-launch-and-connection) · [Updating](docs/en/installation.md#updating) · [Building from Source](docs/en/installation.md#method-3-from-source).
-
----
+More: [Installation](docs/en/installation.md) · [Enabling SSH on Deck](docs/en/installation.md#enabling-ssh-on-steam-deck) · [First Launch](docs/en/installation.md#first-launch-and-connection) · [Building from Source](docs/en/installation.md#method-3-from-source).
 
 ## Screenshots
 
-![DeckDeck preview: games, FPS meter, and "FPS and Settings"](docs/assets/preview.png)
+![DeckDeck — interface overview](docs/assets/preview.png)
 
 <table>
 <tr>
-<td width="50%" align="center" valign="top"><img src="docs/screenshots/22-screen-gamepad.png" alt="Screen and virtual gamepad" width="100%"><br><sub><b>Screen</b> — live Deck screen and virtual gamepad</sub></td>
-<td width="50%" align="center" valign="top"><img src="docs/screenshots/25-mods-catalog.png" alt="Nexus Mods mod catalog" width="100%"><br><sub><b>Mods</b> — Nexus Mods catalog without an API key</sub></td>
+<td width="50%" align="center" valign="top"><img src="docs/screenshots/04-games.png" alt="Games: cover library, compact details and the More menu" width="100%"><br><sub><b>Games</b> — cover library, compact details and the "More ▾" menu</sub></td>
+<td width="50%" align="center" valign="top"><img src="docs/screenshots/13-tools.png" alt="Tools: a compact hub of extensions, help and integrations" width="100%"><br><sub><b>Tools</b> — compact hub: extensions, help, "Where things are now" and integrations</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center" valign="top"><img src="docs/screenshots/23-preferences.png" alt="Appearance &amp; Interface: 6 themes, accents, scale and live preview" width="100%"><br><sub><b>Appearance &amp; Interface</b> — 6 themes, accents, scale and live preview</sub></td>
+<td width="50%" align="center" valign="top"><img src="docs/screenshots/26-theme-light.png" alt="Daylight theme on the Games page" width="100%"><br><sub><b>Daylight theme</b> — the same interface in light mode, no restart needed</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center" valign="top"><img src="docs/screenshots/22-plugins.png" alt="DeckDeck plugins: cards, create, import and share" width="100%"><br><sub><b>DeckDeck plugins</b> — cards, "Create plugin", "Import…" and "Share…"</sub></td>
+<td width="50%" align="center" valign="top"><img src="docs/screenshots/29-constructor-filled.png" alt="Plugin constructor: action blocks, card preview and checks" width="100%"><br><sub><b>Plugin constructor</b> — action blocks, preview and checks without code or JSON</sub></td>
 </tr>
 </table>
 
-All **53 screenshots** are in the [gallery](docs/en/screenshots.md).
-
----
-
-## Quick Start
-
-On first launch, the **setup wizard** will prompt you through the steps: enabling SSH, connection settings, and checking the connection to the Deck (you can reopen it with the "Setup Wizard" button on the "Connection" page).
-
-1. **SSH on the Deck:** Desktop Mode → Konsole → `passwd` (if no password is set yet) → `sudo systemctl enable --now sshd` (on current SteamOS versions SSH is already enabled).
-2. **Address:** find the Deck's IP (`ip -4 addr show` or Steam Settings → Internet) and enter it in the "Host" field — on Windows, `steamdeck.local` can take about 14 seconds to resolve.
-3. **Connection:** enter the password `deck`, optionally enable "Save password" (Windows DPAPI encryption), and click "Connect".
-4. **Next:** "Screen" for the live screen and control, "Games" for the library, covers, and installing to Deck, "Mods" and "Saves" in game details, "Monitoring" for the FPS meter.
-
-Step-by-step walkthroughs are in the **[User Guide](docs/en/guide.md)**.
-
----
+All 34 screenshots are in the [gallery](docs/en/screenshots.md).
 
 ## Documentation
 
 | Section | What it covers |
 | --- | --- |
-| **[Features](docs/en/features.md)** | All modules in detail: connection, screen, files, commands, games, mods, saves, Proton, FPS, presets, disk, monitoring, maintenance |
-| **[Installation](docs/en/installation.md)** | Requirements, installer, portable build, source build, enabling SSH on Deck, first launch, updating |
-| **[User Guide](docs/en/guide.md)** | The 12 app pages, mods, saves, microSD, GE-Proton, FPS meter, presets, quick tips |
-| **[Screenshot Gallery](docs/en/screenshots.md)** | All 53 screenshots grouped by topic |
-| **[FAQ and Troubleshooting](docs/en/faq.md)** | Common questions, connection errors, limitations |
-| **[Development](docs/en/development.md)** | Stack, project structure, tests, building the exe and installer, CI/CD, architecture |
-| **[Changelog](CHANGELOG.md)** | What's new in 4.6.0 and earlier versions |
-| **[Website and Dashboard](https://funnyrain.github.io/DeckDeck/)** | Live project stats: users, DAU/MAU, downloads, activity chart, countries, versions, and OS |
-| **[Releases and Changelog](https://funnyrain.github.io/DeckDeck/releases.html)** | Download history by release and asset, changelog (EN/RU) |
-
-Also: [CONTRIBUTORS.md](CONTRIBUTORS.md) · [CHANGELOG.md](CHANGELOG.md) · [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [LICENSE](LICENSE).
-
----
+| **[Features](docs/en/features.md)** | Every module and all 13 app pages |
+| **[Plugins](docs/en/plugins.md)** | `plugin.json`, three action kinds, the constructor, `.deckplugin`, import and delete, `examples/plugins` samples |
+| **[Installation](docs/en/installation.md)** | Installer, portable build, building from source, SSH on Deck, updating |
+| **[User Guide](docs/en/guide.md)** | Step-by-step scenarios: connection, mods, saves, microSD, FPS meter, presets, themes, plugins |
+| **[Screenshot Gallery](docs/en/screenshots.md)** | Every DeckDeck screen, dialog, theme and plugin flow |
+| **[FAQ](docs/en/faq.md)** | Common questions, connection errors, limitations |
+| **[Development](docs/en/development.md)** | Stack, structure, tests, building the exe and installer, CI/CD |
+| **[Changelog](CHANGELOG.md)** | What's new in 4.6.1 and earlier versions |
+| **[Website and Dashboard](https://funnyrain.github.io/DeckDeck/)** | Live project stats and [releases with changelog](https://funnyrain.github.io/DeckDeck/releases.html) |
 
 ## Security and Privacy
 
-- **Profile passwords** are encrypted with Windows DPAPI and can only be decrypted under your Windows account; they are never stored in plain text.
-- **All traffic** (commands, SFTP, screen, screenshots) goes over SSH. **Anonymous statistics** (enabled by default) are used **only for download and install statistics**: once a day the app sends a random install ID (not linked to hardware), DeckDeck version, OS, UI language, and the `start` event; the server immediately replaces the ID with an HMAC-SHA256 pseudonym and never stores IP addresses, names, paths, game lists, Steam data, or passwords. It can be disabled with the "Send anonymous statistics" checkbox in the "Statistics" window; local usage stats (`usage_stats.json`) are never uploaded. Details — in [SECURITY.md](SECURITY.md) and [stats/worker/README.md](stats/worker/README.md). Profiles, settings, FPS history, and save backups are stored locally.
-- **Web interface for your phone** — 6-digit PIN login and a session cookie (`HttpOnly; SameSite=Strict`), POST requests are protected by a CSRF header, login attempts are rate-limited, and file operations are restricted to `/home/deck`. The server runs over HTTP without TLS and is intended for a trusted home network: never expose its port to the internet (for remote access, use a VPN/tunnel only).
-- **Trusted network only:** the app uses `paramiko.AutoAddPolicy` (the host key is accepted on first connection) — do not expose the Deck's SSH port to the internet.
-- More in [SECURITY.md](SECURITY.md); where data is stored is covered in the [guide](docs/en/guide.md#where-data-is-stored).
+- **Passwords and data.** Profile passwords are encrypted with Windows DPAPI and can only be decrypted under your Windows account; profiles, settings, FPS history, and save backups stay local.
+- **Anonymous statistics** (enabled by default) are used **only for download and install counts**: once a day the app sends a random install ID, version, OS, UI language, and the `start` event — no names, paths, games, Steam data, or IPs. Disable it with the checkbox in the [Statistics](docs/en/features.md#deckdeck-statistics) window.
+- **Plugins are not sandboxed:** on the Deck commands run over SSH as `deck`, on the PC they run in `cmd.exe` under your account. New and imported plugins stay off until confirmed, and every command and link is shown before installing or running — enable only what you understand.
+- **Web UI** — 6-digit PIN login (the guest PIN is view-only), an `HttpOnly; SameSite=Strict` cookie, a CSRF header and rate limiting; file operations are limited to `/home/deck`. The server runs over HTTP on your home network: never expose its port to the internet.
+- **Trusted network only:** all traffic goes over SSH, and the host key is accepted on first connection (`AutoAddPolicy`) — do not expose the Deck's SSH port to the internet. More in [SECURITY.md](SECURITY.md); where data is stored is covered in the [guide](docs/en/guide.md#where-data-is-stored).
 
----
+## Development
 
-## Development and Contributing
+**Python 3.11** (+ Paramiko, PySide6-Essentials). The `steamdeck_manager/core/` core has no GUI dependency and is covered by **2069 unit tests** (1 skipped); the UI lives in `steamdeck_manager/gui/`, builds use `build_exe.bat` and `build_installer.bat`, and CI/CD runs on GitHub Actions.
 
-DeckDeck is written in **Python 3.11** (+ Paramiko, PySide6-Essentials): the `steamdeck_manager/core/` core does not depend on the GUI and is covered by **1914 unit tests** that run without a network, the UI lives in `steamdeck_manager/gui/`, localization is in `assets/locales/` and `steamdeck_manager/i18n.py`, cloud statistics live in the `stats/worker/` worker, the website and dashboard are in `docs/` (GitHub Pages), builds use `build_exe.bat` and `build_installer.bat`, and CI/CD runs on GitHub Actions.
-
-- [Development](docs/en/development.md) — structure, tests, builds, releases, architecture
-- [CONTRIBUTING.md](CONTRIBUTING.md) — rules and code style
-- [Issues](https://github.com/FunnyRain/DeckDeck/issues) — bug reports and ideas (templates are ready)
-
----
+[Development](docs/en/development.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [Issues](https://github.com/FunnyRain/DeckDeck/issues)
 
 ## Credits
 
@@ -205,8 +141,6 @@ DeckDeck is written in **Python 3.11** (+ Paramiko, PySide6-Essentials): the `st
 - **🤖 DeepSeek V4.1 Flash ([OpenCode](https://opencode.ai))** — AI assistant and co-author: core and UI code, tests, installer, RU/EN documentation, and release engineering.
 
 See [CONTRIBUTORS.md](CONTRIBUTORS.md) for the full list.
-
----
 
 <div align="center">
 

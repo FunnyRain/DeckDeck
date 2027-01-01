@@ -1,20 +1,20 @@
-"""Настройки интерфейса DeckDeck: масштаб, размер шрифта, компактный режим, тема.
+"""Настройки интерфейса DeckDeck: масштаб, размер шрифта, компактный режим, тема и акцент.
 
 Настройки хранятся в :class:`~steamdeck_manager.core.settings.SettingsStore`
-под ключом ``ui_prefs`` (словарь). Модуль не зависит от ``gui.theme``:
-чистые помощники ``scaled_font`` и ``prefs_stylesheet`` можно использовать
-отдельно, а ``apply_to_application(app, prefs)`` применяет шрифт и добавляет
-поверх базового QSS (из ``gui.theme``) дополнительные правила для компактного
-режима и темы высокой контрастности.
+под ключом ``ui_prefs`` (словарь). Чистые помощники ``scaled_font`` и
+``prefs_stylesheet`` можно использовать отдельно, а ``apply_to_application(app,
+prefs)`` применяет тему (``gui.theme.apply_theme`` — QSS из токенов, палитра,
+шрифт), масштабирует шрифт и добавляет поверх базового QSS правила компактного
+режима.
 
-Пример интеграции (после ``apply_theme(app)``)::
+Пример интеграции::
 
     from steamdeck_manager.core.ui_prefs import load_ui_prefs, apply_to_application
 
     prefs = load_ui_prefs(settings)
     apply_to_application(app, prefs)
 
-Повторный вызов не «наслаивает» масштаб шрифта и не дублирует QSS.
+Повторный вызов не «наслаивает» масштаб шрифта и не дублирует правила.
 """
 
 from __future__ import annotations
@@ -24,6 +24,8 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 from PySide6.QtGui import QFont
+
+from ..gui import themes as _themes
 
 __all__ = [
     "SETTINGS_KEY",
@@ -35,19 +37,24 @@ __all__ = [
     "FONT_SCALE_DEFAULT",
     "THEMES",
     "DEFAULT_THEME",
+    "DEFAULT_ACCENT",
     "THEME_TITLES",
+    "ACCENT_TITLES",
     "PREFS_QSS_BEGIN",
     "PREFS_QSS_END",
     "UiPrefs",
     "validate_scale",
     "validate_font_scale",
     "validate_theme",
+    "validate_accent",
     "validate_prefs",
     "normalize_prefs",
+    "accent_titles_for",
     "load_ui_prefs",
     "save_ui_prefs",
     "reset_ui_prefs",
     "scaled_font",
+    "apply_scale",
     "prefs_stylesheet",
     "apply_to_application",
     "apply_ui_prefs",
@@ -66,12 +73,24 @@ FONT_SCALE_MIN = 0.85
 FONT_SCALE_MAX = 1.3
 FONT_SCALE_DEFAULT = 1.0
 
-#: Темы оформления.
-THEMES = ("dark_neon", "high_contrast")
+#: Темы оформления (id каталога ``gui.themes``).
+THEMES = tuple(t.id for t in _themes.THEMES)
 DEFAULT_THEME = "dark_neon"
-THEME_TITLES = {
-    "dark_neon": "Тёмная неоновая",
-    "high_contrast": "Высокая контрастность",
+DEFAULT_ACCENT = "neon"
+
+THEME_TITLES = {t.id: t.title for t in _themes.THEMES}
+
+#: Плоский словарь русских названий акцентов (для меню/подсказок).
+ACCENT_TITLES = {
+    "neon": _themes.ACCENTS["neon"]["title"],
+    "violet": _themes.ACCENTS["violet"]["title"],
+    "emerald": _themes.ACCENTS["emerald"]["title"],
+    "sunset": _themes.ACCENTS["sunset"]["title"],
+    "steel": _themes.GRAPHITE_ACCENTS["steel"]["title"],
+    "lavender": _themes.GRAPHITE_ACCENTS["lavender"]["title"],
+    "sage": _themes.GRAPHITE_ACCENTS["sage"]["title"],
+    "amber": _themes.GRAPHITE_ACCENTS["amber"]["title"],
+    "phosphor": _themes.FIXED_ACCENTS["crt"]["title"],
 }
 
 ANIMATIONS_DEFAULT = True
@@ -149,16 +168,31 @@ def validate_font_scale(value: Any, default: Any = FONT_SCALE_DEFAULT) -> float:
 
 
 def validate_theme(value: Any, default: str = DEFAULT_THEME) -> str:
-    """Название темы из :data:`THEMES`; неизвестное → ``default``/тёмная."""
+    """Название темы из :data:`THEMES`; алиасы ``hc``/``highcontrast``/``contrast``.
+
+    Неизвестное значение → ``default`` (по умолчанию ``dark_neon``).
+    """
     fallback = str(default or DEFAULT_THEME).strip().lower()
     if fallback not in THEMES:
+        # default тоже может быть алиасом
+        fallback = _themes.normalize_theme_id(fallback, DEFAULT_THEME)
+    if fallback not in THEMES:
         fallback = DEFAULT_THEME
-    text = str(value or "").strip().lower().replace("-", "_").replace(" ", "_")
-    if text in THEMES:
-        return text
-    if text in ("highcontrast", "contrast", "hc"):
-        return "high_contrast"
-    return fallback
+    return _themes.normalize_theme_id(value, fallback)
+
+
+def validate_accent(value: Any, theme: Any = DEFAULT_THEME) -> str:
+    """Акцент для темы ``theme``; неизвестный/недоступный → акцент темы по умолчанию.
+
+    Для ``crt`` и ``high_contrast`` акцент фиксирован («Фосфор» / «Неон»).
+    """
+    tid = _themes.normalize_theme_id(theme, DEFAULT_THEME)
+    return _themes.normalize_accent(tid, value)
+
+
+def accent_titles_for(theme: Any) -> dict[str, str]:
+    """Доступные акценты темы и их русские названия."""
+    return _themes.accent_titles(theme)
 
 
 # ---------------------------------------------------------------------------
@@ -174,7 +208,9 @@ class UiPrefs:
     * ``font_scale`` — множитель размера шрифта (0.85–1.3);
     * ``compact_mode`` — уменьшенные отступы и высота строк;
     * ``show_animations`` — разрешить анимации переключателей/сегментов;
-    * ``theme`` — ``"dark_neon"`` или ``"high_contrast"``.
+    * ``theme`` — id темы из :data:`THEMES` (``dark_neon`` по умолчанию);
+    * ``accent`` — акцент темы (``neon`` / ``steel`` / ``phosphor`` …;
+      для ``crt``/``high_contrast`` фиксирован).
     """
 
     scale: int = SCALE_DEFAULT
@@ -182,15 +218,18 @@ class UiPrefs:
     compact_mode: bool = COMPACT_DEFAULT
     show_animations: bool = ANIMATIONS_DEFAULT
     theme: str = DEFAULT_THEME
+    accent: str = DEFAULT_ACCENT
 
     def normalized(self) -> "UiPrefs":
         """Копия с приведёнными к допустимым диапазонам значениями."""
+        theme = validate_theme(self.theme)
         return UiPrefs(
             scale=validate_scale(self.scale),
             font_scale=validate_font_scale(self.font_scale),
             compact_mode=_as_bool(self.compact_mode, COMPACT_DEFAULT),
             show_animations=_as_bool(self.show_animations, ANIMATIONS_DEFAULT),
-            theme=validate_theme(self.theme),
+            theme=theme,
+            accent=_themes.normalize_accent(theme, self.accent),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -202,6 +241,7 @@ class UiPrefs:
             "compact_mode": norm.compact_mode,
             "show_animations": norm.show_animations,
             "theme": norm.theme,
+            "accent": norm.accent,
         }
 
     @classmethod
@@ -213,12 +253,15 @@ class UiPrefs:
             return cls()
         compact = data.get("compact_mode", data.get("compact", COMPACT_DEFAULT))
         animations = data.get("show_animations", data.get("animations", ANIMATIONS_DEFAULT))
+        theme = validate_theme(data.get("theme", DEFAULT_THEME))
+        accent = _themes.normalize_accent(theme, data.get("accent", None))
         return cls(
             scale=validate_scale(data.get("scale", SCALE_DEFAULT)),
             font_scale=validate_font_scale(data.get("font_scale", FONT_SCALE_DEFAULT)),
             compact_mode=_as_bool(compact, COMPACT_DEFAULT),
             show_animations=_as_bool(animations, ANIMATIONS_DEFAULT),
-            theme=validate_theme(data.get("theme", DEFAULT_THEME)),
+            theme=theme,
+            accent=accent,
         )
 
 
@@ -296,6 +339,13 @@ def scaled_font(font: QFont, factor: float) -> QFont:
     return result
 
 
+def apply_scale(font: QFont, scale_percent: Any = SCALE_DEFAULT) -> QFont:
+    """Вернуть копию ``font``, масштабированную на процент интерфейса (``80–150``)."""
+    pct = validate_scale(scale_percent)
+    return scaled_font(font, pct / 100.0)
+
+
+#: Компактный режим: только геометрия (цвета — из токенов темы в базовом QSS).
 _COMPACT_QSS = """/* Компактный режим: уменьшенные отступы и высота строк */
 QPushButton { padding: 4px 8px; border-radius: 8px; }
 QPushButton#PrimaryButton, QPushButton#VioletButton, QPushButton#DangerPrimaryButton { padding: 6px 10px; }
@@ -307,50 +357,18 @@ QMenu::item { padding: 3px 14px; }
 QScrollBar:vertical { width: 8px; }
 """
 
-_HIGH_CONTRAST_QSS = """/* Высокая контрастность: яркие рамки, фокус и текст */
-QWidget { color: #FFFFFF; }
-QLineEdit, QComboBox, QSpinBox, QPlainTextEdit {
-    background-color: #04070D;
-    border: 2px solid #93C5FD;
-    color: #FFFFFF;
-}
-QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QPlainTextEdit:focus {
-    border: 2px solid #FDE047;
-}
-QPushButton {
-    background-color: #0B1220;
-    border: 2px solid #93C5FD;
-    color: #FFFFFF;
-}
-QPushButton:hover { background-color: #16233A; border-color: #BFDBFE; }
-QPushButton:focus { border: 2px solid #FDE047; }
-QPushButton#GhostButton { border: 2px solid #CBD5E1; }
-QPushButton#PrimaryButton, QPushButton#VioletButton, QPushButton#DangerPrimaryButton {
-    color: #000000;
-    border: 2px solid #FFFFFF;
-}
-QComboBox QAbstractItemView {
-    background-color: #04070D;
-    border: 2px solid #93C5FD;
-    color: #FFFFFF;
-}
-QScrollBar::handle:vertical, QScrollBar::handle:horizontal { background: #93C5FD; }
-QToolTip { background-color: #04070D; color: #FFFFFF; border: 2px solid #FDE047; }
-"""
-
 
 def prefs_stylesheet(prefs: Any) -> str:
-    """Дополнительный QSS для настроек (пустая строка для обычной тёмной темы).
+    """Дополнительный QSS для настроек (только компактный режим).
 
-    Правила рассчитаны на добавление *после* базового QSS из ``gui.theme``:
-    селекторы с той же специфичностью перекрывают базовые значения.
+    Темы (включая «Высокую контрастность») теперь приходят токенами из
+    ``gui.theme.apply_theme`` — отдельного QSS-оверлея больше нет.
+    Правила рассчитаны на добавление *после* базового QSS из ``gui.theme``.
     """
     p = validate_prefs(prefs)
     parts: list[str] = []
     if p.compact_mode:
         parts.append(_COMPACT_QSS.rstrip())
-    if p.theme == "high_contrast":
-        parts.append(_HIGH_CONTRAST_QSS.rstrip())
     return "\n".join(parts)
 
 
@@ -370,13 +388,13 @@ def apply_to_application(
     base_stylesheet: Optional[str] = None,
     base_font: Optional[QFont] = None,
 ) -> UiPrefs:
-    """Применить настройки к ``QApplication``: шрифт, дополнительный QSS, свойства.
+    """Применить настройки к ``QApplication``: тема/акцент, шрифт, компактный QSS.
 
-    Базовый шрифт и базовый QSS запоминаются на объекте приложения
-    (``_deckdeck_base_font`` / ``_deckdeck_base_qss``), поэтому повторные вызовы
-    с другими настройками не накапливают масштаб и не размножают правила.
-    Если приложение уже перерисовано через ``apply_theme`` (шрифт/QSS
-    изменились извне), новые базовые значения подхватываются автоматически.
+    Тема применяется через ``gui.theme.apply_theme(app, p.theme, p.accent)``
+    (QSS из токенов + палитра + базовый шрифт темы, для CRT — моноширинный).
+    Затем шрифт масштабируется на ``p.font_scale``, а поверх базового QSS
+    добавляется блок компактного режима. Повторные вызовы не наслаивают
+    масштаб и не дублируют правила.
 
     Возвращает нормализованные настройки. Никогда не выбрасывает исключений.
     """
@@ -384,71 +402,82 @@ def apply_to_application(
     if app is None:
         return p
 
-    # --- Шрифт ------------------------------------------------------------
+    theme_module = None
+    applied_theme = None
     try:
-        current_font: Optional[QFont]
+        from ..gui import theme as theme_module  # ленивый импорт: gui.theme → PySide6
+    except Exception:  # noqa: BLE001
+        theme_module = None
+
+    # --- QSS: базовый (из токенов темы) + компактный блок ------------------
+    extra = prefs_stylesheet(p)
+    block = ""
+    if extra:
+        block = PREFS_QSS_BEGIN + "\n" + extra.rstrip() + "\n" + PREFS_QSS_END + "\n"
+
+    # Тема применяется одним вызовом: палитра, шрифт с учётом font_scale и QSS
+    # (на большом дереве — адресно видимым окнам, см. theme._apply_qss_fast).
+    if theme_module is not None:
         try:
-            current_font = QFont(app.font())
+            applied_theme = theme_module.apply_theme(
+                app, p.theme, p.accent, extra_qss=block, font_scale=p.font_scale
+            )
         except Exception:  # noqa: BLE001
-            current_font = None
-        base: Optional[QFont] = None
-        if base_font is not None:
-            base = QFont(base_font)
-        elif current_font is not None:
-            stored_base = getattr(app, "_deckdeck_base_font", None)
-            last_applied = getattr(app, "_deckdeck_last_font", None)
-            if (
-                isinstance(stored_base, QFont)
-                and isinstance(last_applied, QFont)
-                and QFont(last_applied) == current_font
-            ):
-                base = QFont(stored_base)
-            else:
-                base = QFont(current_font)
-        if base is not None:
-            scaled = scaled_font(base, p.font_scale)
-            app._deckdeck_base_font = QFont(base)
-            app._deckdeck_last_font = QFont(scaled)
+            applied_theme = None
+
+    # --- совместимость: явный базовый шрифт/ QSS поверх темы --------------
+    if base_font is not None:
+        try:
+            scaled = scaled_font(base_font, p.font_scale)
             app.setFont(scaled)
-    except Exception:  # noqa: BLE001
-        pass
+            app._deckdeck_last_font = QFont(scaled)
+        except Exception:  # noqa: BLE001
+            pass
+    if base_stylesheet is not None:
+        try:
+            base_qss = _strip_prefs_block(str(base_stylesheet))
+            full_qss = base_qss
+            if block:
+                sep = "\n" if base_qss and not base_qss.endswith("\n") else ""
+                full_qss = base_qss + sep + block
+            app.setStyleSheet(full_qss)
+            app._deckdeck_base_qss = base_qss
+            app._deckdeck_theme_scoped = False
+            app._deckdeck_theme_base_qss = base_qss
+            app._deckdeck_theme_extra_qss = block
+            app._deckdeck_theme_full_qss = full_qss
+            app._deckdeck_theme_full_qss_prev = full_qss
+            app._deckdeck_app_qss_seen = app.styleSheet() or ""
+        except Exception:  # noqa: BLE001
+            pass
+    elif theme_module is None:
+        # Аварийный путь без gui.theme: только масштаб шрифта.
+        try:
+            base = QFont(app.font())
+            scaled = scaled_font(base, p.font_scale)
+            app._deckdeck_base_font = base
+            app._deckdeck_last_font = scaled
+            app.setFont(scaled)
+        except Exception:  # noqa: BLE001
+            pass
 
-    # --- QSS --------------------------------------------------------------
+    # Базовый шрифт темы (без масштаба) — для совместимости/диагностики.
     try:
-        current_qss = app.styleSheet() or ""
-        stored_qss = getattr(app, "_deckdeck_base_qss", None)
-        if base_stylesheet is not None:
-            base_qss = str(base_stylesheet)
-        elif PREFS_QSS_BEGIN in current_qss:
-            base_qss = (
-                stored_qss if isinstance(stored_qss, str) else _strip_prefs_block(current_qss)
-            )
-        else:
-            base_qss = current_qss
-        app._deckdeck_base_qss = base_qss
-        extra = prefs_stylesheet(p)
-        if extra:
-            sep = "\n" if base_qss and not base_qss.endswith("\n") else ""
-            new_qss = (
-                base_qss
-                + sep
-                + PREFS_QSS_BEGIN
-                + "\n"
-                + extra.rstrip()
-                + "\n"
-                + PREFS_QSS_END
-                + "\n"
-            )
-        else:
-            new_qss = base_qss
-        app.setStyleSheet(new_qss)
+        if applied_theme is not None and theme_module is not None:
+            app._deckdeck_base_font = theme_module.font_for(applied_theme, 13, 500)
+        app._deckdeck_last_font = QFont(app.font())
     except Exception:  # noqa: BLE001
         pass
 
-    # --- Свойства приложения (доступны другим виджетам) -------------------
+    # --- свойства приложения (доступны другим виджетам) -------------------
+    try:
+        app._deckdeck_applied_mono = bool(getattr(applied_theme, "ui_mono", False))
+    except Exception:  # noqa: BLE001
+        pass
     for name, value in (
         ("deckdeck_compact_mode", p.compact_mode),
         ("deckdeck_theme", p.theme),
+        ("deckdeck_accent", p.accent),
         ("deckdeck_show_animations", p.show_animations),
         ("deckdeck_scale", p.scale),
         ("deckdeck_font_scale", p.font_scale),

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -205,6 +206,17 @@ class SteamStatsSummaryTests(unittest.TestCase):
         self.assertEqual(stats.games_count, 0)
         self.assertEqual(stats.top_games(), [])
         self.assertEqual(stats.last_played_games(), [])
+        self.assertEqual(stats.profile_name(), "")
+        self.assertEqual(stats.persona_name, "")
+        self.assertEqual(stats.account_name, "")
+        self.assertEqual(stats.steamid64, "")
+
+    def test_profile_name_fallback_chain(self) -> None:
+        self.assertEqual(SteamStats(account_id="12345").profile_name(), "12345")
+        self.assertEqual(SteamStats(account_id="12345", account_name="deck").profile_name(), "deck")
+        self.assertEqual(
+            SteamStats(account_id="12345", account_name="deck", persona_name="Nick").profile_name(), "Nick"
+        )
 
     def test_format_helpers(self) -> None:
         self.assertEqual(format_hours(0), "0.0 ч")
@@ -232,6 +244,11 @@ class FetchSteamStatsTests(unittest.TestCase):
         self.assertEqual(stats.total_minutes, 10620)
         self.assertEqual(stats.games_count, 2)
         self.assertEqual([e.appid for e in stats.entries], ["440", "620", "999"])
+        # Профиль из loginusers.vdf: ник, логин и SteamID64 (а не только account_id)
+        self.assertEqual(stats.persona_name, "Deck Master")
+        self.assertEqual(stats.account_name, "deck")
+        self.assertEqual(stats.steamid64, str(STEAMID64_BASE + 12345))
+        self.assertEqual(stats.profile_name(), "Deck Master")
 
     def test_fetch_explicit_account_id(self) -> None:
         ssh = _FakeSSH(_make_sftp())
@@ -292,11 +309,20 @@ class SteamStatsDialogTests(unittest.TestCase):
         def run_remote(name, fn, on_ok=None, on_err=None, auto_reconnect=True, use_lock=True):
             calls.append({"name": name, "fn": fn, "on_ok": on_ok, "on_err": on_err})
 
+        def spawn(fn, name="worker"):
+            fn()
+            return None
+
+        def ui_post(fn):
+            fn()
+
         host = SimpleNamespace(
             connected=connected,
             run_remote=run_remote,
             set_status=mock.Mock(),
             msg_error=mock.Mock(),
+            spawn=spawn,
+            ui_post=ui_post,
             _calls=calls,
         )
         return host
@@ -357,6 +383,103 @@ class SteamStatsDialogTests(unittest.TestCase):
         self.assertEqual(host._calls, [])
         self.assertIn("Нет подключения", dlg.placeholder.text())
         self.assertEqual(dlg._game_rows, [])
+
+    def test_dialog_shows_full_account_and_cloud_meta(self) -> None:
+        import tempfile
+        from steamdeck_manager.gui.steam_stats_dialog import SteamStatsDialog
+
+        host = self._host()
+        with tempfile.TemporaryDirectory() as td:
+            dlg = SteamStatsDialog(
+                None, host, games=self._games(), names_cache_path=os.path.join(td, "names.json")
+            )
+            self.addCleanup(dlg._shutdown)
+            self.addCleanup(dlg.deleteLater)
+            stats = summarize_playtime(
+                parse_localconfig_playtime(LOCALCONFIG_VDF),
+                account_id="12345",
+                persona_name="Deck Master",
+                account_name="deck",
+                steamid64=str(STEAMID64_BASE + 12345),
+            )
+            dlg._on_stats(dlg._seq, stats)
+            # В карточке профиля — ник персонажа, логин, SteamID64 и AccountID
+            self.assertEqual(dlg.account_value.text(), "Deck Master")
+            self.assertIn("@deck", dlg.account_login.text())
+            self.assertIn("AccountID 12345", dlg.account_login.text())
+            self.assertIn(f"SteamID64: {STEAMID64_BASE + 12345}", dlg.account_steamid.text())
+            self.assertFalse(dlg.active_chip.isHidden())
+            self.assertTrue(dlg.btn_copy_steamid.isEnabled())
+            # В строке игры — название, AppID, дата запуска и облако
+            first = dlg._game_rows[0]
+            self.assertEqual(first["name"], "Team Fortress 2")
+            meta = first["meta_label"].text()
+            self.assertIn("AppID 440", meta)
+            self.assertIn("Запуск:", meta)
+            self.assertNotIn("Облако:", meta)  # у 440 нет CloudLastSyncTime в фикстуре
+            portal = next(row for row in dlg._game_rows if row["appid"] == "620")
+            self.assertIn("Облако:", portal["meta_label"].text())
+
+    def test_dialog_resolves_names_from_cache_and_resolver(self) -> None:
+        import tempfile
+        from steamdeck_manager.core.steam_app_names import save_app_names_cache
+        from steamdeck_manager.gui.steam_stats_dialog import SteamStatsDialog
+
+        host = self._host()
+        with tempfile.TemporaryDirectory() as td:
+            cache_path = os.path.join(td, "names.json")
+            save_app_names_cache({"620": "Portal 2 (кэш)"}, path=cache_path)
+            calls: list[list[str]] = []
+
+            def resolver(ids: list[str]) -> dict:
+                calls.append(list(ids))
+                return {aid: f"Store Game {aid}" for aid in ids}
+
+            dlg = SteamStatsDialog(
+                None,
+                host,
+                games=self._games(),
+                names_resolver=resolver,
+                names_cache_path=cache_path,
+            )
+            self.addCleanup(dlg._shutdown)
+            self.addCleanup(dlg.deleteLater)
+            stats = summarize_playtime(
+                [
+                    AppPlaytime(appid="440", playtime_minutes=600, last_played=1700000000),
+                    AppPlaytime(appid="620", playtime_minutes=120, last_played=1700000100),
+                    AppPlaytime(appid="777", playtime_minutes=60, last_played=1700000200),
+                ],
+                account_id="12345",
+            )
+            dlg._on_stats(dlg._seq, stats)
+            names = {row["appid"]: row["name"] for row in dlg._game_rows}
+            self.assertEqual(names["440"], "Team Fortress 2")       # из установленных игр
+            self.assertEqual(names["620"], "Portal 2")              # установленные игры важнее кэша
+            self.assertEqual(names["777"], "Store Game 777")        # догружено резолвером
+            self.assertTrue(calls)
+            # повторный рендер не запускает резолвер заново для тех же данных
+            before = len(calls)
+            dlg._resolve_missing_names()
+            self.assertEqual(len(calls), before)
+
+    def test_panel_standalone_embedded(self) -> None:
+        from steamdeck_manager.gui.steam_stats_dialog import SteamStatsPanel
+
+        host = self._host()
+        stats = summarize_playtime(
+            [AppPlaytime(appid="440", playtime_minutes=120, last_played=1700000000)],
+            account_id="12345",
+            persona_name="Nick",
+        )
+        panel = SteamStatsPanel(None, host, games=self._games())
+        self.addCleanup(panel._shutdown)
+        self.addCleanup(panel.deleteLater)
+        panel._on_stats(panel._seq, stats)
+        self.assertEqual(panel.account_value.text(), "Nick")
+        self.assertEqual(panel._game_rows[0]["name"], "Team Fortress 2")
+        panel.refresh()
+        self.assertEqual(len(host._calls), 2)
 
 
 if __name__ == "__main__":

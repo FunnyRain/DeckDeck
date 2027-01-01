@@ -55,6 +55,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
 )
 
+from . import theme as _theme_mod
 from .theme import (
     BLUE,
     CARD_BOTTOM,
@@ -77,6 +78,11 @@ from .theme import (
 )
 
 from ..i18n import tr
+
+
+def _tk():
+    """Текущие токены темы (читаются в момент отрисовки/создания виджета)."""
+    return _theme_mod.current_theme()
 
 __all__ = [
     "BackdropWidget", "BatteryRing", "Card", "CheckBox", "ComboBox", "DevicePlaceholder",
@@ -130,8 +136,10 @@ def _render_icon(name: str, color: str, size: int) -> QPixmap:
     return pm
 
 
-def make_pixmap(name: str, color: str = TEXT, size: int = 18) -> QPixmap:
+def make_pixmap(name: str, color: Optional[str] = None, size: int = 18) -> QPixmap:
     """Тонированная иконка-картинка (логический размер ``size`` px)."""
+    if color is None:
+        color = _tk().text
     key = (name, color, int(size))
     pm = _PIX_CACHE.get(key)
     if pm is None:
@@ -140,14 +148,16 @@ def make_pixmap(name: str, color: str = TEXT, size: int = 18) -> QPixmap:
     return pm
 
 
-def make_icon(name: str, color: str = TEXT, size: int = 18) -> QIcon:
-    """QIcon с обычным (color) и отключённым (MUTED) состоянием."""
+def make_icon(name: str, color: Optional[str] = None, size: int = 18) -> QIcon:
+    """QIcon с обычным (color) и отключённым (muted) состоянием."""
+    if color is None:
+        color = _tk().text
     key = (name, color, int(size))
     icon = _ICON_CACHE.get(key)
     if icon is None:
         icon = QIcon()
         icon.addPixmap(make_pixmap(name, color, size))
-        icon.addPixmap(make_pixmap(name, MUTED, size), QIcon.Mode.Disabled)
+        icon.addPixmap(make_pixmap(name, _tk().muted, size), QIcon.Mode.Disabled)
         _ICON_CACHE[key] = icon
     return icon
 
@@ -156,13 +166,15 @@ def make_label(
     text: str = "",
     size: int = 13,
     weight: int = 500,
-    color: str = TEXT,
+    color: Optional[str] = None,
     spacing: float = 0.0,
     mono: bool = False,
     wrap: bool = False,
     selectable: bool = False,
 ) -> QLabel:
     """QLabel с единым стилем шрифта и цвета."""
+    if color is None:
+        color = _tk().text
     lbl = QLabel(tr(text))
     lbl.setFont(font(size, weight, mono=mono, spacing=spacing))
     lbl.setStyleSheet(f"color: {color}; background: transparent;")
@@ -204,16 +216,17 @@ def make_button(
         btn.setObjectName(obj_name)
     if icon_name:
         if icon_color is None:
+            t = _tk()
             if kind == "primary":
-                icon_color = "#05121D"
+                icon_color = t.on_accent
             elif kind == "violet":
-                icon_color = "#FFFFFF"
+                icon_color = t.on_accent
             elif kind == "danger":
-                icon_color = DANGER_SOFT
+                icon_color = t.danger_soft
             elif kind == "chip":
-                icon_color = TEXT_SOFT
+                icon_color = t.text_soft
             else:
-                icon_color = TEXT
+                icon_color = t.text
         btn.setIcon(make_icon(icon_name, icon_color, icon_size))
         btn.setIconSize(QSize(icon_size, icon_size))
     if size is not None:
@@ -244,16 +257,29 @@ class BackdropWidget(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         rect = self.rect()
-        p.fillRect(rect, QColor("#0A0E16"))
+        t = _tk()
+        p.fillRect(rect, QColor(t.bg))
         w = float(max(1, rect.width()))
         h = float(max(1, rect.height()))
         scale = max(w, h)
-        blobs = (
-            (QPointF(w * 0.20, h * 0.08), scale * 0.52, QColor(59, 130, 246, 58)),
-            (QPointF(w * 0.88, h * 0.12), scale * 0.48, QColor(139, 92, 246, 46)),
-            (QPointF(w * 0.74, h * 0.95), scale * 0.52, QColor(34, 211, 238, 30)),
-            (QPointF(w * 0.34, h * 0.98), scale * 0.42, QColor(236, 72, 153, 22)),
-        )
+        # Сила фоновых свечений зависит от темы (у AMOLED и высокой контрастности — 0).
+        factor = {
+            "dark_neon": 1.0,
+            "graphite": 0.35,
+            "light": 0.16,
+            "crt": 0.50,
+        }.get(t.id, 0.0)
+        if factor > 0:
+            def _a(value: int) -> int:
+                return max(1, int(round(value * factor)))
+            blobs = (
+                (QPointF(w * 0.20, h * 0.08), scale * 0.52, qcolor(t.primary, _a(58))),
+                (QPointF(w * 0.88, h * 0.12), scale * 0.48, qcolor(t.violet, _a(46))),
+                (QPointF(w * 0.74, h * 0.95), scale * 0.52, qcolor(t.accent, _a(30))),
+                (QPointF(w * 0.34, h * 0.98), scale * 0.42, qcolor(t.pink, _a(22))),
+            )
+        else:
+            blobs = ()
         for center, radius, color in blobs:
             grad = QRadialGradient(center, radius)
             grad.setColorAt(0.0, color)
@@ -274,8 +300,8 @@ class Card(QFrame):
         radius: int = 18,
         hoverable: bool = False,
         accent: Optional[str] = None,
-        top: str = CARD_TOP,
-        bottom: str = CARD_BOTTOM,
+        top: Optional[str] = None,
+        bottom: Optional[str] = None,
     ) -> None:
         super().__init__(parent)
         if isinstance(padding, (int, float)):
@@ -285,6 +311,7 @@ class Card(QFrame):
         self._hoverable = bool(hoverable)
         self._hover = False
         self._accent: Optional[QColor] = QColor(accent) if accent else None
+        # None → градиент берётся из токенов текущей темы в момент отрисовки
         self._bg_top = top
         self._bg_bottom = bottom
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
@@ -314,25 +341,27 @@ class Card(QFrame):
     def paintEvent(self, event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        t = _tk()
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         path = QPainterPath()
         path.addRoundedRect(rect, self._radius, self._radius)
         grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
-        top_color = QColor(self._bg_top)
+        top_color = QColor(self._bg_top or t.card_top)
         if self._hover:
             top_color = top_color.lighter(114)
         grad.setColorAt(0.0, top_color)
-        grad.setColorAt(1.0, QColor(self._bg_bottom))
+        grad.setColorAt(1.0, QColor(self._bg_bottom or t.card_bottom))
         p.fillPath(path, QBrush(grad))
         if self._accent is not None:
             pen_color = QColor(self._accent)
             pen_color.setAlpha(170 if not self._hover else 230)
             width = 1.2
         elif self._hover:
-            pen_color = QColor(59, 130, 246, 140)
+            pen_color = QColor(t.primary)
+            pen_color.setAlpha(140)
             width = 1.0
         else:
-            pen_color = QColor(255, 255, 255, 20)
+            pen_color = qcolor(t.text, 20)
             width = 1.0
         p.setPen(QPen(pen_color, width))
         p.setBrush(Qt.BrushStyle.NoBrush)
@@ -341,23 +370,26 @@ class Card(QFrame):
 
 
 class Tile(QFrame):
-    """Небольшая внутренняя плитка (фон rgba(255,255,255,9), радиус 14)."""
+    """Небольшая внутренняя плитка (по умолчанию — полупрозрачная поверхность темы)."""
 
     def __init__(
         self,
         parent: Optional[QWidget] = None,
         padding=(14, 12, 14, 12),
         radius: int = 14,
-        bg: QColor = QColor(255, 255, 255, 9),
-        border: QColor = QColor(255, 255, 255, 16),
+        bg: Optional[QColor] = None,
+        border: Optional[QColor] = None,
     ) -> None:
         super().__init__(parent)
         if isinstance(padding, (int, float)):
             padding = (int(padding),) * 4
         left, top_pad, right, bottom_pad = padding
         self._radius = float(radius)
-        self._bg = QColor(bg)
-        self._border = QColor(border)
+        self._custom_bg: Optional[QColor] = QColor(bg) if bg is not None else None
+        self._custom_border: Optional[QColor] = QColor(border) if border is not None else None
+        t = _tk()
+        self._bg = QColor(self._custom_bg) if self._custom_bg is not None else qcolor(t.text, 9)
+        self._border = QColor(self._custom_border) if self._custom_border is not None else qcolor(t.text, 16)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
         self.body = QVBoxLayout(self)
         self.body.setContentsMargins(int(left), int(top_pad), int(right), int(bottom_pad))
@@ -366,11 +398,16 @@ class Tile(QFrame):
     def paintEvent(self, event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        t = _tk()
+        bg = self._custom_bg if self._custom_bg is not None else qcolor(t.text, 9)
+        border = self._custom_border if self._custom_border is not None else qcolor(t.text, 16)
+        self._bg = QColor(bg)
+        self._border = QColor(border)
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         path = QPainterPath()
         path.addRoundedRect(rect, self._radius, self._radius)
-        p.fillPath(path, self._bg)
-        p.setPen(QPen(self._border, 1.0))
+        p.fillPath(path, bg)
+        p.setPen(QPen(border, 1.0))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawPath(path)
         p.end()
@@ -382,14 +419,14 @@ class IconBadge(QWidget):
     def __init__(
         self,
         icon_name: str,
-        color: str = BLUE,
+        color: Optional[str] = None,
         size: int = 34,
         icon_size: int = 18,
         parent: Optional[QWidget] = None,
     ) -> None:
         super().__init__(parent)
         self._icon_name = icon_name
-        self._color = color
+        self._color = color if color is not None else _tk().primary
         self._icon_size = int(icon_size)
         self.setFixedSize(int(size), int(size))
 
@@ -470,7 +507,7 @@ class StatusChip(QWidget):
         self,
         text: str = "",
         icon_name: Optional[str] = None,
-        color: str = TEXT2,
+        color: Optional[str] = None,
         dot: bool = False,
         parent: Optional[QWidget] = None,
         font_size: int = 12,
@@ -481,7 +518,7 @@ class StatusChip(QWidget):
         super().__init__(parent)
         self._text = text
         self._icon_name = icon_name
-        self._color = color
+        self._color = color if color is not None else _tk().text2
         self._dot = bool(dot)
         self._font = font(font_size, 600 if bold else 500)
         self._pad_h = int(pad_h)
@@ -544,7 +581,7 @@ class StatusChip(QWidget):
             p.drawEllipse(QPointF(x + 3.5, cy), 3.5, 3.5)
             x += 7.0 + 6.0
         p.setFont(self._font)
-        p.setPen(mix(self._color, "#FFFFFF", 0.22))
+        p.setPen(mix(self._color, _tk().text, 0.22))
         p.drawText(
             QRectF(x, 0.0, max(1.0, self.width() - x - self._pad_h), float(self.height())),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
@@ -620,40 +657,55 @@ class SidebarButton(QPushButton):
     def paintEvent(self, event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        t = _tk()
+        enabled = self.isEnabled()
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         checked = self.isChecked()
-        hover = self._hover and self.isEnabled()
+        hover = self._hover and enabled
         if checked:
             path = QPainterPath()
             path.addRoundedRect(rect, 12.0, 12.0)
             grad = QLinearGradient(rect.topLeft(), rect.topRight())
-            grad.setColorAt(0.0, QColor(59, 130, 246, 48))
-            grad.setColorAt(1.0, QColor(34, 211, 238, 14))
+            grad.setColorAt(0.0, qcolor(t.primary, 48 if enabled else 22))
+            grad.setColorAt(1.0, qcolor(t.accent, 14 if enabled else 6))
             p.fillPath(path, QBrush(grad))
-            p.setPen(QPen(QColor(59, 130, 246, 96), 1.0))
+            p.setPen(QPen(qcolor(t.primary, 96 if enabled else 48), 1.0))
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawPath(path)
             bar = QRectF(0.0, 8.0, 3.5, self.height() - 16.0)
             bar_path = QPainterPath()
             bar_path.addRoundedRect(bar, 1.75, 1.75)
             bar_grad = QLinearGradient(0.0, bar.top(), 0.0, bar.bottom())
-            bar_grad.setColorAt(0.0, QColor(CYAN))
-            bar_grad.setColorAt(1.0, QColor(BLUE))
+            bar_grad.setColorAt(0.0, QColor(t.accent if enabled else t.muted))
+            bar_grad.setColorAt(1.0, QColor(t.primary if enabled else t.muted))
             p.fillPath(bar_path, QBrush(bar_grad))
         elif hover:
             path = QPainterPath()
             path.addRoundedRect(rect, 12.0, 12.0)
-            p.fillPath(path, QColor(255, 255, 255, 11))
+            p.fillPath(path, qcolor(t.text, 11))
         if self.hasFocus():
-            p.setPen(QPen(QColor(59, 130, 246, 110), 1.0))
+            p.setPen(QPen(QColor(t.focus), 1.6))
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawRoundedRect(rect.adjusted(1.0, 1.0, -1.0, -1.0), 11.0, 11.0)
-        icon_color = "#7DD3FC" if checked else (TEXT if hover else TEXT2)
+        if not enabled:
+            icon_color = t.muted if checked else t.muted
+        elif checked:
+            icon_color = t.accent
+        else:
+            icon_color = t.text if hover else t.text2
         pm = make_pixmap(self._icon_name, icon_color, 18)
         p.drawPixmap(12, (self.height() - 18) // 2, pm)
         text_font = font(13, 600 if checked else 500, spacing=0.1)
         p.setFont(text_font)
-        p.setPen(QColor("#FFFFFF" if checked else (TEXT if hover else "#A3B1C6")))
+        if not enabled:
+            text_color = QColor(t.muted)
+        elif checked:
+            text_color = QColor(t.text)
+        elif hover:
+            text_color = QColor(t.text)
+        else:
+            text_color = QColor(t.text_soft)
+        p.setPen(text_color)
         p.drawText(
             QRectF(40.0, 0.0, max(1.0, self.width() - 48.0), float(self.height())),
             Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
@@ -676,8 +728,8 @@ class ToggleSwitch(QWidget):
         self,
         parent: Optional[QWidget] = None,
         checked: bool = False,
-        accent1: str = BLUE,
-        accent2: str = CYAN,
+        accent1: Optional[str] = None,
+        accent2: Optional[str] = None,
     ) -> None:
         super().__init__(parent)
         self._checked = bool(checked)
@@ -762,8 +814,8 @@ class ToggleSwitch(QWidget):
     def paintEvent(self, event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        if not self.isEnabled():
-            p.setOpacity(0.42)
+        th = _tk()
+        enabled = self.isEnabled()
         w = float(self.width())
         h = float(self.height())
         track = QRectF(1.5, 3.0, w - 3.0, h - 6.0)
@@ -771,17 +823,22 @@ class ToggleSwitch(QWidget):
         path = QPainterPath()
         path.addRoundedRect(track, radius, radius)
         t = max(0.0, min(1.0, self._offset))
-        p.fillPath(path, QColor(255, 255, 255, 34 if self._hover else 24))
+        hover = self._hover and enabled
+        p.fillPath(path, qcolor(th.text, (34 if hover else 24) if enabled else 10))
         if t > 0.001:
             grad = QLinearGradient(track.topLeft(), track.topRight())
-            grad.setColorAt(0.0, qcolor(self._accent1, int(255 * t)))
-            grad.setColorAt(1.0, qcolor(self._accent2, int(255 * t)))
+            if enabled:
+                grad.setColorAt(0.0, qcolor(self._accent1 or th.primary, int(255 * t)))
+                grad.setColorAt(1.0, qcolor(self._accent2 or th.accent, int(255 * t)))
+            else:
+                grad.setColorAt(0.0, qcolor(th.muted, int(140 * t)))
+                grad.setColorAt(1.0, qcolor(th.muted, int(110 * t)))
             p.fillPath(path, QBrush(grad))
-        p.setPen(QPen(QColor(255, 255, 255, 34 if t < 0.5 else 70), 1.0))
+        p.setPen(QPen(qcolor(th.text, 34 if t < 0.5 else 70) if enabled else qcolor(th.text, 18), 1.0))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawPath(path)
         if self.hasFocus():
-            p.setPen(QPen(QColor(59, 130, 246, 160), 1.2))
+            p.setPen(QPen(QColor(th.focus), 1.6))
             p.drawRoundedRect(track.adjusted(-1.4, -1.4, 1.4, 1.4), radius + 1.4, radius + 1.4)
         pad = 2.5
         knob_r = (track.height() - 2.0 * pad) / 2.0
@@ -790,9 +847,9 @@ class ToggleSwitch(QWidget):
         kx = x0 + (x1 - x0) * t
         ky = track.center().y()
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(0, 0, 0, 80))
+        p.setBrush(QColor(0, 0, 0, 80 if enabled else 40))
         p.drawEllipse(QPointF(kx, ky + 1.3), knob_r, knob_r)
-        p.setBrush(QColor("#FFFFFF"))
+        p.setBrush(QColor(th.text if enabled else th.muted))
         p.drawEllipse(QPointF(kx, ky), knob_r, knob_r)
         p.end()
 
@@ -807,8 +864,8 @@ class SegmentedControl(QWidget):
         options,
         parent: Optional[QWidget] = None,
         current: int = 0,
-        accent1: str = BLUE,
-        accent2: str = CYAN,
+        accent1: Optional[str] = None,
+        accent2: Optional[str] = None,
     ) -> None:
         super().__init__(parent)
         self._options = list(options)
@@ -912,13 +969,13 @@ class SegmentedControl(QWidget):
     def paintEvent(self, event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        if not self.isEnabled():
-            p.setOpacity(0.45)
+        th = _tk()
+        enabled = self.isEnabled()
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         track = QPainterPath()
         track.addRoundedRect(rect, 12.0, 12.0)
-        p.fillPath(track, QColor(255, 255, 255, 9))
-        p.setPen(QPen(QColor(255, 255, 255, 20), 1.0))
+        p.fillPath(track, qcolor(th.text, 9 if enabled else 5))
+        p.setPen(QPen(qcolor(th.text, 20 if enabled else 14), 1.0))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawPath(track)
         n = max(1, len(self._options))
@@ -926,17 +983,25 @@ class SegmentedControl(QWidget):
         thumb = QRectF(rect.left() + 3.0 + self._pos * seg, rect.top() + 3.0, seg - 6.0, rect.height() - 6.0)
         thumb_path = QPainterPath()
         thumb_path.addRoundedRect(thumb, 9.0, 9.0)
-        grad = QLinearGradient(thumb.topLeft(), thumb.topRight())
-        grad.setColorAt(0.0, QColor(self._accent1))
-        grad.setColorAt(1.0, QColor(self._accent2))
-        p.fillPath(thumb_path, QBrush(grad))
+        if enabled:
+            grad = QLinearGradient(thumb.topLeft(), thumb.topRight())
+            grad.setColorAt(0.0, QColor(self._accent1 or th.primary))
+            grad.setColorAt(1.0, QColor(self._accent2 or th.accent))
+            p.fillPath(thumb_path, QBrush(grad))
+        else:
+            # Disabled: без opacity — приглушённая заливка и читаемый текст (≥ AA)
+            p.fillPath(thumb_path, QColor(th.card_top))
+            p.setPen(QPen(QColor(th.border), 1.0))
+            p.drawPath(thumb_path)
         for i, option in enumerate(self._options):
             active = i == self._index
             p.setFont(font(12, 700 if active else 500))
-            if active:
-                color = QColor("#05121D")
+            if not enabled:
+                color = QColor(th.text2 if active else th.muted)
+            elif active:
+                color = QColor(th.on_accent)
             else:
-                color = QColor(TEXT if i == self._hover else TEXT2)
+                color = QColor(th.text if i == self._hover else th.text2)
             p.setPen(color)
             p.drawText(
                 QRectF(rect.left() + i * seg, rect.top(), seg, rect.height()),
@@ -944,7 +1009,7 @@ class SegmentedControl(QWidget):
                 tr(option),
             )
         if self.hasFocus():
-            p.setPen(QPen(QColor(CYAN), 1.6))
+            p.setPen(QPen(QColor(th.focus), 1.6))
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawRoundedRect(
                 QRectF(self.rect()).adjusted(1.3, 1.3, -1.3, -1.3), 11.0, 11.0
@@ -983,25 +1048,34 @@ class CheckBox(QCheckBox):
     def paintEvent(self, event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        if not self.isEnabled():
-            p.setOpacity(0.45)
+        th = _tk()
+        enabled = self.isEnabled()
         box_size = 18.0
         top = (self.height() - box_size) / 2.0
         box = QRectF(1.0, top, box_size, box_size)
         checked = self.isChecked()
-        hover = self._hover
+        hover = self._hover and enabled
         path = QPainterPath()
         path.addRoundedRect(box, 5.5, 5.5)
         if checked:
-            grad = QLinearGradient(box.topLeft(), box.bottomRight())
-            grad.setColorAt(0.0, QColor(BLUE))
-            grad.setColorAt(1.0, QColor(CYAN))
-            p.fillPath(path, QBrush(grad))
-            if hover:
-                p.setPen(QPen(QColor(255, 255, 255, 96), 1.0))
+            if enabled:
+                grad = QLinearGradient(box.topLeft(), box.bottomRight())
+                grad.setColorAt(0.0, QColor(th.primary))
+                grad.setColorAt(1.0, QColor(th.accent))
+                p.fillPath(path, QBrush(grad))
+                if hover:
+                    p.setPen(QPen(qcolor(th.text, 96), 1.0))
+                    p.setBrush(Qt.BrushStyle.NoBrush)
+                    p.drawPath(path)
+                check_color = QColor(th.on_accent)
+            else:
+                # Disabled: сплошная приглушённая заливка (без opacity) и контрастная галочка
+                p.fillPath(path, QColor(th.muted))
+                p.setPen(QPen(qcolor(th.border, 160), 1.0))
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.drawPath(path)
-            pen = QPen(QColor("#FFFFFF"), 2.0)
+                check_color = QColor(th.card_top)
+            pen = QPen(check_color, 2.0)
             pen.setCapStyle(Qt.PenCapStyle.RoundCap)
             pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
             p.setPen(pen)
@@ -1012,17 +1086,20 @@ class CheckBox(QCheckBox):
             check.lineTo(box.left() + 14.0, box.top() + 5.7)
             p.drawPath(check)
         else:
-            p.fillPath(path, QColor(255, 255, 255, 16 if hover else 8))
-            border = QColor(59, 130, 246, 170) if hover else QColor(255, 255, 255, 62)
+            p.fillPath(path, qcolor(th.text, (16 if hover else 8) if enabled else 4))
+            if not enabled:
+                border = qcolor(th.muted, 120)
+            else:
+                border = qcolor(th.primary, 170) if hover else qcolor(th.text, 62)
             p.setPen(QPen(border, 1.2))
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawPath(path)
         if self.hasFocus():
-            p.setPen(QPen(QColor(59, 130, 246, 150), 1.0))
+            p.setPen(QPen(QColor(th.focus), 1.6))
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawRoundedRect(box.adjusted(-2.0, -2.0, 2.0, 2.0), 7.0, 7.0)
         p.setFont(self.font())
-        p.setPen(QColor(TEXT))
+        p.setPen(QColor(th.text if enabled else th.muted))
         p.drawText(
             QRectF(28.0, 0.0, max(1.0, self.width() - 28.0), float(self.height())),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
@@ -1044,16 +1121,17 @@ class _ComboItemDelegate(QStyledItemDelegate):
         rect = QRectF(option.rect).adjusted(4.0, 1.5, -4.0, -1.5)
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
         hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
+        th = _tk()
         if selected or hovered:
             path = QPainterPath()
             path.addRoundedRect(rect, 7.0, 7.0)
             if selected:
-                painter.fillPath(path, QColor(59, 130, 246, 72))
-                painter.setPen(QPen(QColor(59, 130, 246, 120), 1.0))
+                painter.fillPath(path, qcolor(th.primary, 72))
+                painter.setPen(QPen(qcolor(th.primary, 120), 1.0))
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.drawPath(path)
             else:
-                painter.fillPath(path, QColor(255, 255, 255, 14))
+                painter.fillPath(path, qcolor(th.text, 14))
         icon = index.data(Qt.ItemDataRole.DecorationRole)
         x = rect.left() + 6.0
         cy = rect.center().y()
@@ -1064,7 +1142,7 @@ class _ComboItemDelegate(QStyledItemDelegate):
         text = tr(str(index.data(Qt.ItemDataRole.DisplayRole) or ""))
         text_font = font(13, 600 if selected else 500)
         painter.setFont(text_font)
-        painter.setPen(QColor("#FFFFFF" if selected else TEXT))
+        painter.setPen(QColor(th.selection_text if selected else th.text))
         fm = QFontMetrics(text_font)
         width = max(1.0, rect.right() - x - 6.0)
         elided = fm.elidedText(text, Qt.TextElideMode.ElideRight, int(width))
@@ -1097,27 +1175,36 @@ class ComboBox(QComboBox):
                 | Qt.WindowType.NoDropShadowWindowHint
             )
             container.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+            th = _tk()
             self.view().setStyleSheet(
                 "QListView {"
-                " background-color: #111827;"
-                " border: 1px solid rgba(255,255,255,48);"
+                f" background-color: {th.popup};"
+                f" border: 1px solid {th.border_hover};"
                 " border-radius: 10px;"
                 " padding: 6px;"
                 " outline: 0;"
-                " color: #E8EEF9;"
+                f" color: {th.text};"
+                f" selection-background-color: {th.selection_bg};"
+                f" selection-color: {th.selection_text};"
                 " }"
             )
             # Собственный делегат: мягкая скруглённая подсветка выбранного пункта
-            self.view().setItemDelegate(_ComboItemDelegate(self.view()))
+            if not getattr(self, "_popup_delegate_set", False):
+                self.view().setItemDelegate(_ComboItemDelegate(self.view()))
+                self._popup_delegate_set = True
             self.view().setMouseTracking(True)
         except Exception:
             pass
+
+    def showPopup(self) -> None:  # noqa: N802 - Qt API
+        self._tune_popup()
+        super().showPopup()
 
     def paintEvent(self, event) -> None:
         super().paintEvent(event)
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        color = MUTED if not self.isEnabled() else TEXT2
+        color = _tk().muted if not self.isEnabled() else _tk().text2
         pm = make_pixmap("chevron-down", color, 14)
         x = self.width() - 12 - 14
         y = (self.height() - 14) // 2
@@ -1152,25 +1239,26 @@ class BatteryRing(QWidget):
         h = float(self.height())
         th = float(self._thickness)
         rect = QRectF(th / 2.0 + 1.5, th / 2.0 + 1.5, w - th - 3.0, h - th - 3.0)
+        tk = _tk()
         p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(QPen(QColor(255, 255, 255, 22), th, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        p.setPen(QPen(qcolor(tk.text, 22), th, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         p.drawArc(rect, 0, 360 * 16)
         value = self._value
         if value is None:
             p.setFont(font(max(15, int(w * 0.24)), 700))
-            p.setPen(QColor(TEXT2))
+            p.setPen(QColor(tk.text2))
             p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "—")
             p.end()
             return
         if value > 0.01:
             if self._charging:
-                c1, c2 = CYAN, BLUE
+                c1, c2 = tk.accent, tk.primary
             elif value >= 50:
-                c1, c2 = "#16A34A", CYAN
+                c1, c2 = tk.success, tk.accent
             elif value >= 20:
-                c1, c2 = "#D97706", "#FBBF24"
+                c1, c2 = tk.warning, tk.warn_soft
             else:
-                c1, c2 = DANGER, "#FB7185"
+                c1, c2 = tk.danger, tk.danger_soft
             span = -int(round(360 * 16 * value / 100.0))
             glow = QColor(c2)
             glow.setAlpha(48)
@@ -1184,10 +1272,10 @@ class BatteryRing(QWidget):
         icon_size = max(10, int(w * 0.14)) if self._charging else 0
         text_rect = QRectF(0.0, 0.0, w, h - (h * 0.13 if self._charging else 0.0))
         p.setFont(font(max(15, int(w * 0.215)), 700))
-        p.setPen(QColor(TEXT))
+        p.setPen(QColor(tk.text))
         p.drawText(text_rect, Qt.AlignmentFlag.AlignCenter, f"{int(round(value))}%")
         if self._charging:
-            pm = make_pixmap("bolt", CYAN, icon_size)
+            pm = make_pixmap("bolt", tk.accent, icon_size)
             p.drawPixmap(int((w - icon_size) / 2.0), int(h * 0.65), pm)
         p.end()
 
@@ -1310,11 +1398,12 @@ class MetricTile(QWidget):
     def paintEvent(self, event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        th = _tk()
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         path = QPainterPath()
         path.addRoundedRect(rect, 14.0, 14.0)
-        p.fillPath(path, QColor(255, 255, 255, 9))
-        p.setPen(QPen(QColor(255, 255, 255, 16), 1.0))
+        p.fillPath(path, qcolor(th.text, 9))
+        p.setPen(QPen(qcolor(th.text, 16), 1.0))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawPath(path)
         pm = make_pixmap(self._icon_name, self._color, 15)
@@ -1324,7 +1413,7 @@ class MetricTile(QWidget):
         caption_font = _metric_caption_font(size, spacing)
         caption_w = max(1.0, float(self.width()) - indent - CAPTION_RIGHT_PAD)
         p.setFont(caption_font)
-        p.setPen(QColor(MUTED))
+        p.setPen(QColor(th.muted))
         if fits:
             p.drawText(
                 QRectF(indent, 8.0, caption_w, 20.0),
@@ -1347,7 +1436,7 @@ class MetricTile(QWidget):
         fm = QFontMetrics(value_font)
         text = fm.elidedText(tr(self._value), Qt.TextElideMode.ElideRight, int(max(10.0, rect.width() - 24.0)))
         p.setFont(value_font)
-        p.setPen(QColor(TEXT))
+        p.setPen(QColor(th.text))
         p.drawText(
             QRectF(12.0, 36.0, max(1.0, rect.width() - 24.0), 24.0),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
@@ -1392,10 +1481,11 @@ class ScreenshotPreview(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+        th = _tk()
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         path = QPainterPath()
         path.addRoundedRect(rect, 12.0, 12.0)
-        p.fillPath(path, QColor(255, 255, 255, 8))
+        p.fillPath(path, qcolor(th.text, 8))
         if self._pixmap is not None and not self._pixmap.isNull():
             p.save()
             p.setClipPath(path)
@@ -1411,16 +1501,16 @@ class ScreenshotPreview(QWidget):
             p.restore()
         else:
             icon_size = 26
-            pm = make_pixmap("image", MUTED, icon_size)
+            pm = make_pixmap("image", th.muted, icon_size)
             p.drawPixmap(int((self.width() - icon_size) / 2.0), int(self.height() / 2.0 - 30), pm)
             p.setFont(font(11, 500))
-            p.setPen(QColor(MUTED))
+            p.setPen(QColor(th.muted))
             p.drawText(
                 QRectF(10.0, self.height() / 2.0 - 2.0, self.width() - 20.0, self.height() / 2.0 - 4.0),
                 int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap),
                 tr(self._placeholder),
             )
-        p.setPen(QPen(QColor(255, 255, 255, 18), 1.0))
+        p.setPen(QPen(qcolor(th.text, 18), 1.0))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawPath(path)
         p.end()
@@ -1437,11 +1527,12 @@ class DevicePlaceholder(QWidget):
     def paintEvent(self, event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        th = _tk()
         s = float(self._size)
         center = QPointF(s / 2.0, s / 2.0)
         glow = QRadialGradient(center, s / 2.0)
-        glow.setColorAt(0.0, QColor(59, 130, 246, 72))
-        glow.setColorAt(1.0, QColor(59, 130, 246, 0))
+        glow.setColorAt(0.0, qcolor(th.primary, 72))
+        glow.setColorAt(1.0, qcolor(th.primary, 0))
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QBrush(glow))
         p.drawEllipse(center, s / 2.0, s / 2.0)
@@ -1449,15 +1540,15 @@ class DevicePlaceholder(QWidget):
         path = QPainterPath()
         path.addEllipse(circle)
         grad = QLinearGradient(circle.topLeft(), circle.bottomRight())
-        grad.setColorAt(0.0, QColor(59, 130, 246, 74))
-        grad.setColorAt(0.55, QColor(139, 92, 246, 74))
-        grad.setColorAt(1.0, QColor(236, 72, 153, 58))
+        grad.setColorAt(0.0, qcolor(th.primary, 74))
+        grad.setColorAt(0.55, qcolor(th.violet, 74))
+        grad.setColorAt(1.0, qcolor(th.pink, 58))
         p.fillPath(path, QBrush(grad))
-        p.setPen(QPen(QColor(255, 255, 255, 42), 1.2))
+        p.setPen(QPen(qcolor(th.text, 42), 1.2))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawPath(path)
         icon_size = int(s * 0.36)
-        pm = make_pixmap("deck", TEXT, icon_size)
+        pm = make_pixmap("deck", th.text, icon_size)
         p.drawPixmap(int((s - icon_size) / 2.0), int((s - icon_size) / 2.0), pm)
         p.end()
 
@@ -1478,19 +1569,21 @@ class FileItemDelegate(QStyledItemDelegate):
             name = getattr(entry, "name", "") or ""
             hidden = name.startswith(".")
             is_dir = bool(getattr(entry, "is_dir", False))
+        th = _tk()
         column = index.column()
+        dir_color = _theme_mod.mix_hex(th.accent, th.text, 0.25)
+        hidden_color = _theme_mod.mix_hex(th.muted, th.bg, 0.35)
         if column == 0:
-            color = "#64748B" if hidden else ("#DCE8FF" if is_dir else "#C7D2E4")
+            color = hidden_color if hidden else (dir_color if is_dir else th.text_soft)
         elif column == 1:
-            color = "#526176" if hidden else TEXT2
+            color = hidden_color if hidden else th.text2
         else:
-            color = "#526176" if hidden else MUTED
+            color = hidden_color if hidden else th.muted
         option.palette.setColor(QPalette.ColorRole.Text, QColor(color))
         if option.state & QStyle.StateFlag.State_Selected:
-            option.palette.setColor(
-                QPalette.ColorRole.HighlightedText, QColor("#C9D4E6" if hidden else "#FFFFFF")
-            )
-            option.palette.setColor(QPalette.ColorRole.Text, QColor("#FFFFFF" if not hidden else "#C9D4E6"))
+            sel = _theme_mod.mix_hex(th.selection_text, th.selection_bg, 0.25) if hidden else th.selection_text
+            option.palette.setColor(QPalette.ColorRole.HighlightedText, QColor(sel))
+            option.palette.setColor(QPalette.ColorRole.Text, QColor(sel))
 
 
 # ---------------------------------------------------------------------------
@@ -1672,15 +1765,16 @@ class HBar(QWidget):
     def __init__(
         self,
         value: float = 0.0,
-        color1: str = CYAN,
-        color2: str = BLUE,
+        color1: Optional[str] = None,
+        color2: Optional[str] = None,
         height: int = 8,
         parent: Optional[QWidget] = None,
     ) -> None:
         super().__init__(parent)
+        t = _tk()
         self._value = max(0.0, min(1.0, float(value)))
-        self._c1 = color1
-        self._c2 = color2
+        self._c1 = color1 if color1 is not None else t.accent
+        self._c2 = color2 if color2 is not None else t.primary
         self.setFixedHeight(int(height))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setMinimumWidth(40)
@@ -1707,7 +1801,7 @@ class HBar(QWidget):
         radius = h / 2.0
         track = QPainterPath()
         track.addRoundedRect(QRectF(0.0, 0.0, w, h), radius, radius)
-        p.fillPath(track, QColor(255, 255, 255, 18))
+        p.fillPath(track, qcolor(_tk().text, 18))
         if self._value > 0.001:
             fill_w = max(h, w * self._value)
             fill_w = min(w, fill_w)
@@ -1732,14 +1826,14 @@ class MetricCard(QWidget):
         self,
         caption: str,
         icon_name: str,
-        color: str = BLUE,
+        color: Optional[str] = None,
         parent: Optional[QWidget] = None,
         height: int = 88,
     ) -> None:
         super().__init__(parent)
         self._caption = caption
         self._icon_name = icon_name
-        self._color = color
+        self._color = color if color is not None else _tk().primary
         self._value = "—"
         self._detail = ""
         self._value_color: Optional[str] = None
@@ -1766,20 +1860,21 @@ class MetricCard(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        th = _tk()
         path = QPainterPath()
         path.addRoundedRect(rect, 16.0, 16.0)
         grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
-        grad.setColorAt(0.0, QColor(255, 255, 255, 14))
-        grad.setColorAt(1.0, QColor(255, 255, 255, 7))
+        grad.setColorAt(0.0, qcolor(th.text, 14))
+        grad.setColorAt(1.0, qcolor(th.text, 7))
         p.fillPath(path, QBrush(grad))
-        p.setPen(QPen(QColor(255, 255, 255, 18), 1.0))
+        p.setPen(QPen(qcolor(th.text, 18), 1.0))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawPath(path)
         pm = make_pixmap(self._icon_name, self._color, 16)
         p.drawPixmap(14, 12, pm)
         cap_font = font(10, 700, spacing=0.9)
         p.setFont(cap_font)
-        p.setPen(QColor(MUTED))
+        p.setPen(QColor(th.muted))
         cap_w = max(1.0, rect.width() - 46.0)
         cap_text = QFontMetrics(cap_font).elidedText(
             tr(self._caption), Qt.TextElideMode.ElideRight, int(max(10.0, cap_w))
@@ -1793,7 +1888,7 @@ class MetricCard(QWidget):
         fm = QFontMetrics(value_font)
         value_text = fm.elidedText(tr(self._value), Qt.TextElideMode.ElideRight, int(max(10.0, rect.width() - 28.0)))
         p.setFont(value_font)
-        p.setPen(QColor(self._value_color or TEXT))
+        p.setPen(QColor(self._value_color or th.text))
         p.drawText(
             QRectF(14.0, 31.0, max(1.0, rect.width() - 28.0), 28.0),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
@@ -1803,7 +1898,7 @@ class MetricCard(QWidget):
         fm2 = QFontMetrics(detail_font)
         detail_text = fm2.elidedText(tr(self._detail), Qt.TextElideMode.ElideRight, int(max(10.0, rect.width() - 28.0)))
         p.setFont(detail_font)
-        p.setPen(QColor(TEXT2))
+        p.setPen(QColor(th.text2))
         p.drawText(
             QRectF(14.0, 60.0, max(1.0, rect.width() - 28.0), 18.0),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
@@ -1824,7 +1919,7 @@ class LineChart(QWidget):
         self,
         title: str,
         unit: str = "",
-        series=(("", CYAN),),
+        series=None,
         max_points: int = 90,
         fixed_range: Optional[tuple[float, float]] = None,
         decimals: int = 0,
@@ -1832,6 +1927,8 @@ class LineChart(QWidget):
         parent: Optional[QWidget] = None,
     ) -> None:
         super().__init__(parent)
+        if series is None:
+            series = (("", _tk().accent),)
         self._title = title
         self._unit = unit
         self._series: list[dict] = [
@@ -1879,20 +1976,21 @@ class LineChart(QWidget):
     def paintEvent(self, event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        th = _tk()
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         card = QPainterPath()
         card.addRoundedRect(rect, 16.0, 16.0)
         grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
-        grad.setColorAt(0.0, QColor(255, 255, 255, 13))
-        grad.setColorAt(1.0, QColor(255, 255, 255, 6))
+        grad.setColorAt(0.0, qcolor(th.text, 13))
+        grad.setColorAt(1.0, qcolor(th.text, 6))
         p.fillPath(card, QBrush(grad))
-        p.setPen(QPen(QColor(255, 255, 255, 18), 1.0))
+        p.setPen(QPen(qcolor(th.text, 18), 1.0))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawPath(card)
 
         # Заголовок
         p.setFont(font(10, 700, spacing=1.0))
-        p.setPen(QColor(MUTED))
+        p.setPen(QColor(th.muted))
         p.drawText(
             QRectF(16.0, 11.0, rect.width() * 0.45, 18.0),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
@@ -1917,7 +2015,7 @@ class LineChart(QWidget):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(qcolor(color, 255 if has_value else 110))
             p.drawEllipse(QPointF(x + 3.0, cy), 3.0, 3.0)
-            p.setPen(mix(color, "#FFFFFF", 0.18) if has_value else QColor(MUTED))
+            p.setPen(mix(color, th.text, 0.18) if has_value else QColor(th.muted))
             p.drawText(
                 QRectF(x + 12.0, 11.0, w_item - 10.0, 18.0),
                 Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
@@ -1934,7 +2032,7 @@ class LineChart(QWidget):
         if not all_values:
             empty_font = font(12, 500)
             p.setFont(empty_font)
-            p.setPen(QColor(MUTED))
+            p.setPen(QColor(th.muted))
             empty_text = QFontMetrics(empty_font).elidedText(
                 tr("Нет данных — ожидание первых замеров…"),
                 Qt.TextElideMode.ElideRight,
@@ -1966,7 +2064,7 @@ class LineChart(QWidget):
         p.setClipPath(card)
 
         # Сетка
-        grid_pen = QPen(QColor(255, 255, 255, 14), 1.0)
+        grid_pen = QPen(qcolor(th.text, 14), 1.0)
         p.setPen(grid_pen)
         for k in range(3):
             gy = area.bottom() - area.height() * (k / 2.0)
@@ -2033,13 +2131,13 @@ class LineChart(QWidget):
                 p.drawEllipse(last_pt, 7.0, 7.0)
                 p.setBrush(QColor(color))
                 p.drawEllipse(last_pt, 3.4, 3.4)
-                p.setPen(QPen(QColor("#FFFFFF"), 1.2))
+                p.setPen(QPen(QColor(th.card_top), 1.2))
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.drawEllipse(last_pt, 3.4, 3.4)
 
         # Мин/макс по краям области графика
         p.setFont(font(10, 600))
-        p.setPen(QColor(148, 163, 184, 190))
+        p.setPen(qcolor(th.muted, 190))
         p.drawText(
             QRectF(area.left() + 2.0, area.top() - 1.0, 60.0, 14.0),
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
@@ -2057,7 +2155,7 @@ class LineChart(QWidget):
 
     def _draw_axis_labels(self, p: QPainter, rect: QRectF, area: QRectF, y_min, y_max) -> None:
         p.setFont(font(10, 500))
-        p.setPen(QColor(MUTED))
+        p.setPen(QColor(_tk().muted))
         y = area.bottom() + 6.0
         p.drawText(
             QRectF(area.left(), y, 80.0, 14.0),

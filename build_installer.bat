@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 
-rem Optional argument: build_installer.bat 4.3.0
+rem Optional argument: build_installer.bat 4.6.1
 rem Without it the version is read from installer\DeckDeck.iss.
 set "APP_VERSION=%~1"
 

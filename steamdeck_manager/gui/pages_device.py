@@ -9,11 +9,12 @@ import sys
 import time
 from typing import Optional
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
     QHBoxLayout,
+    QLabel,
     QProgressBar,
     QSizePolicy,
     QVBoxLayout,
@@ -69,6 +70,32 @@ AWAKE_DURATIONS = (
 DEFAULT_AWAKE_INDEX = 3
 
 
+class PowerLink(QLabel):
+    """Кликабельная строка питания в карточке «Батарея» (открывает «Пульт → Зарядка»)."""
+
+    clicked = Signal()
+
+    def __init__(self, text: str = "", parent: Optional[QWidget] = None) -> None:
+        super().__init__(text, parent)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFont(font(11, 600))
+        self.setStyleSheet(f"color: {TEXT2}; background: transparent;")
+        self.setToolTip("Открыть «Пульт Deck» → «Зарядка»: напряжение, ток, мощность и адаптер")
+
+    def enterEvent(self, event) -> None:
+        self.setStyleSheet(f"color: {CYAN}; background: transparent;")
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self.setStyleSheet(f"color: {TEXT2}; background: transparent;")
+        super().leaveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
+            self.clicked.emit()
+        super().mouseReleaseEvent(event)
+
+
 class DevicePage(QWidget):
     def __init__(self, host) -> None:
         super().__init__()
@@ -90,14 +117,20 @@ class DevicePage(QWidget):
         page.setSpacing(10)
 
         grid = QGridLayout()
-        grid.setHorizontalSpacing(10)
-        grid.setVerticalSpacing(10)
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(8)
         for c in range(3):
             grid.setColumnStretch(c, 1)
 
         # ------------------------------------------------------------ Батарея
         bcard = Card(padding=(16, 11, 16, 11), radius=16)
-        self._card_title(bcard, "battery", SUCCESS, "Батарея")
+        brow = self._card_title(bcard, "battery", SUCCESS, "Батарея")
+        self.btn_autonomy = make_button(
+            "Автономность…", "secondary", icon_name="battery", icon_color=SUCCESS, icon_size=13, height=28,
+            tooltip="Калькулятор автономности: сколько часов проживёт Deck при выбранном TDP и заряде",
+        )
+        self.btn_autonomy.clicked.connect(lambda checked=False: self._open_page_tool("autonomy"))
+        brow.addWidget(self.btn_autonomy, 0, Qt.AlignmentFlag.AlignVCenter)
         bbody = QHBoxLayout()
         bbody.setSpacing(12)
         self.batt_ring = BatteryRing(80, 9)
@@ -107,7 +140,8 @@ class DevicePage(QWidget):
         bcol.addStretch(1)
         self.batt_percent = make_label("—", 24, 700, spacing=-0.3)
         self.batt_status = make_label("Нет данных", 12, 600, TEXT2, wrap=True)
-        self.batt_power = make_label("Подключитесь к Deck", 11, 500, MUTED, wrap=True)
+        self.batt_power = PowerLink("Подключитесь к Deck")
+        self.batt_power.clicked.connect(self._open_power_panel)
         bcol.addWidget(self.batt_percent)
         bcol.addWidget(self.batt_status)
         bcol.addWidget(self.batt_power)
@@ -157,6 +191,12 @@ class DevicePage(QWidget):
         # ------------------------------------------------------------ Система
         scard = Card(padding=(16, 11, 16, 11), radius=16)
         srow = self._card_title(scard, "chip", BLUE, "Система")
+        self.btn_deck_settings = make_button(
+            "Настройки Deck…", "secondary", icon_name="settings", icon_color=CYAN, height=30,
+            tooltip="Системные настройки Deck: SSH, имя хоста, часовой пояс, локаль и пароль пользователя deck",
+        )
+        self.btn_deck_settings.clicked.connect(lambda checked=False: self._open_page_tool("deck_settings"))
+        srow.addWidget(self.btn_deck_settings, 0, Qt.AlignmentFlag.AlignVCenter)
         self.btn_refresh_status = make_button(
             "Обновить", "secondary", icon_name="refresh", icon_color=CYAN, height=30
         )
@@ -295,10 +335,42 @@ class DevicePage(QWidget):
         left.addWidget(self.shots_path_label)
         left.addStretch(1)
         sbody.addLayout(left, 1)
-        self.shot_preview = ScreenshotPreview(204, 112)
+        self.shot_preview = ScreenshotPreview(204, 96)
         sbody.addWidget(self.shot_preview, 0, Qt.AlignmentFlag.AlignTop)
         sscard.body.addLayout(sbody)
         grid.addWidget(sscard, 3, 0, 1, 3)
+
+        # ------------------------------------------------------------ Проверка устройства
+        ustrip = Card(padding=(14, 5, 14, 5), radius=14)
+        ustrip.setFixedHeight(46)
+        urow = QHBoxLayout()
+        urow.setSpacing(8)
+        urow.addWidget(IconBadge("gamepad", WARNING, 24, 13), 0, Qt.AlignmentFlag.AlignVCenter)
+        urow.addWidget(make_label("Контроллер и экран", 12, 600, TEXT))
+        self.btn_controller = make_button(
+            "Проверить…", "secondary", icon_name=None, height=28,
+            tooltip="Живой тест кнопок, стиков, триггеров, вибрации, динамиков и битых пикселей",
+        )
+        self.btn_controller.clicked.connect(lambda checked=False: self._open_page_tool("controller_test"))
+        urow.addWidget(self.btn_controller, 0, Qt.AlignmentFlag.AlignVCenter)
+        urow.addStretch(1)
+        div = QFrame()
+        div.setFrameShape(QFrame.Shape.VLine)
+        div.setStyleSheet(f"color: {MUTED}; background: {MUTED}; max-width: 1px;")
+        div.setFixedHeight(22)
+        urow.addWidget(div, 0, Qt.AlignmentFlag.AlignVCenter)
+        urow.addSpacing(4)
+        urow.addWidget(IconBadge("bluetooth", CYAN, 24, 13), 0, Qt.AlignmentFlag.AlignVCenter)
+        urow.addWidget(make_label("Bluetooth", 12, 600, TEXT))
+        self.btn_bluetooth = make_button(
+            "Устройства…", "secondary", icon_name=None, height=28,
+            tooltip="Bluetooth-менеджер Deck: наушники, геймпады и другие устройства",
+        )
+        self.btn_bluetooth.clicked.connect(self._open_bluetooth)
+        urow.addWidget(self.btn_bluetooth, 0, Qt.AlignmentFlag.AlignVCenter)
+        urow.addStretch(1)
+        ustrip.body.addLayout(urow)
+        grid.addWidget(ustrip, 4, 0, 1, 3)
 
         page.addLayout(grid)
         page.addStretch(1)
@@ -317,6 +389,22 @@ class DevicePage(QWidget):
         row.addStretch(1)
         card.body.addLayout(row)
         return row
+
+    # ------------------------------------------------------------------ инструменты устройства
+    def _open_page_tool(self, key: str) -> None:
+        from .pages_tools import open_tool
+
+        open_tool(self.host, key, parent=self)
+
+    def _open_power_panel(self) -> None:
+        from .pages_tools import open_tool
+
+        open_tool(self.host, "remote_panel", parent=self, tab="power")
+
+    def _open_bluetooth(self) -> None:
+        from .pages_tools import open_tool
+
+        open_tool(self.host, "remote_panel", parent=self, tab="bluetooth")
 
     # ------------------------------------------------------------------ hooks из MainWindow
     def set_connected(self, conn: bool) -> None:
@@ -372,7 +460,17 @@ class DevicePage(QWidget):
         else:
             self.batt_percent.setText(f"{pct_i}%")
             self.batt_status.setText(b_ru or "Батарея")
-            self.batt_power.setText(power_ru if ac is not None else "Статус питания неизвестен")
+            power_text = power_ru if ac is not None else "Статус питания неизвестен"
+            if ac is not None and charging:
+                watts = st.get("charge_power_w")
+                if watts is None:
+                    watts = st.get("power_draw_w")
+                try:
+                    if watts is not None:
+                        power_text += f" · зарядка {float(watts):.1f} Вт"
+                except (TypeError, ValueError):
+                    pass
+            self.batt_power.setText(power_text + ("  ›" if ac is not None else ""))
 
         free = st.get("disk_free_gb")
         total = st.get("disk_total_gb")
@@ -453,6 +551,9 @@ class DevicePage(QWidget):
     def _update_enabled(self) -> None:
         conn = bool(getattr(self.host, "connected", False))
         self.btn_refresh_status.setEnabled(conn and not self.host.status_busy())
+        self.btn_deck_settings.setEnabled(conn)
+        self.btn_controller.setEnabled(conn)
+        self.btn_bluetooth.setEnabled(conn)
         self.toggle_awake.setEnabled(conn and not self._awake_busy)
         self.duration_combo.setEnabled(conn and not self._awake_busy)
         for btn in self._power_buttons:

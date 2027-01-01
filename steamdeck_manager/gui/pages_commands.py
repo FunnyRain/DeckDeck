@@ -123,6 +123,12 @@ class CommandsPage(QWidget):
         top.addWidget(self.mode_hint)
         self.target_chip = StatusChip("Не подключено", dot=True, color=TEXT2)
         top.addWidget(self.target_chip, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.btn_automation = make_button(
+            "Автоматизации…", "secondary", icon_name="bolt", icon_color=WARNING, icon_size=15, height=34,
+            tooltip="Автоматизации «триггер → действие»: подключение, заряд, запуск игры, таймер",
+        )
+        self.btn_automation.clicked.connect(self._open_automation)
+        top.addWidget(self.btn_automation, 0, Qt.AlignmentFlag.AlignVCenter)
         root.addLayout(top)
 
         self.mode_stack = QStackedWidget()
@@ -618,6 +624,11 @@ class CommandsPage(QWidget):
         self.host.set_status(f"Сниппет «{snippet.name}» удалён", "ok")
 
     # ================================================================== PTY-терминал
+    def _open_automation(self) -> None:
+        from .pages_tools import open_tool
+
+        open_tool(self.host, "automation", parent=self)
+
     def _on_mode_changed(self, index: int) -> None:
         self.mode_stack.setCurrentIndex(index)
         self.mode_hint.setText(

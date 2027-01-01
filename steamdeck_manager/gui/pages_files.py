@@ -342,9 +342,14 @@ class FilesPage(QWidget):
             tooltip="Скачать выбранный файл Deck во временную папку и открыть в программе по умолчанию",
         )
         self.btn_open_local.clicked.connect(lambda: self._open_locally())
+        self.btn_folder_sync = make_button(
+            "Пары папок…", "ghost", icon_name="sync", icon_color=CYAN, icon_size=15, height=32,
+            tooltip="Синхронизация папок ПК ↔ Deck: пары папок, расписание, исключения, снимки и журнал",
+        )
+        self.btn_folder_sync.clicked.connect(self._open_folder_sync)
         self._ops_buttons = (
-            self.btn_sync_to, self.btn_sync_from, self.btn_extract, self.btn_compress,
-            self.btn_hash, self.btn_edit, self.btn_open_local,
+            self.btn_sync_to, self.btn_sync_from, self.btn_folder_sync, self.btn_extract,
+            self.btn_compress, self.btn_hash, self.btn_edit, self.btn_open_local,
         )
         for btn in self._ops_buttons:
             ops_flow.addWidget(btn)
@@ -630,7 +635,10 @@ class FilesPage(QWidget):
         can_transfer = conn and not self._transfer_active
         self.btn_upload.setEnabled(can_transfer)
         self.btn_download.setEnabled(can_transfer)
-        for btn in (self.btn_sync_to, self.btn_sync_from, self.btn_extract, self.btn_compress, self.btn_hash, self.btn_edit, self.btn_open_local):
+        for btn in (
+            self.btn_sync_to, self.btn_sync_from, self.btn_folder_sync, self.btn_extract,
+            self.btn_compress, self.btn_hash, self.btn_edit, self.btn_open_local,
+        ):
             btn.setEnabled(can_transfer)
         self.btn_cancel_transfer.setEnabled(self._transfer_active and not self._transfer_cancel.is_set())
         self.deck_view.path.setEnabled(conn)
@@ -643,6 +651,11 @@ class FilesPage(QWidget):
         panel = "Этот компьютер" if self._active_panel == "local" else "Steam Deck"
         self.btn_mkdir.setToolTip(f"Новая папка в активной панели «{panel}»")
         self.btn_delete.setToolTip(f"Удалить выбранное в активной панели «{panel}»")
+
+    def _open_folder_sync(self) -> None:
+        from .pages_tools import open_tool
+
+        open_tool(self.host, "folder_sync", parent=self)
 
     # ================================================================== событийный фильтр панелей
     def eventFilter(self, obj, event) -> bool:

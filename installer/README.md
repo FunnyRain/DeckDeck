@@ -1,24 +1,21 @@
 # DeckDeck Installer / Установщик DeckDeck
 
-Исходники Windows-установщика DeckDeck (Inno Setup 6). Установщик кладёт в систему уже собранный `dist\SteamDeckManager.exe` и лицензию.
+Исходники Windows-установщика DeckDeck (Inno Setup 6): упаковывает `dist\SteamDeckManager.exe` и `LICENSE` в `dist\DeckDeck-Setup-<версия>.exe`. / Inno Setup 6 sources that package `dist\SteamDeckManager.exe` and `LICENSE` into `dist\DeckDeck-Setup-<version>.exe`.
 
-Source files for the DeckDeck Windows installer (Inno Setup 6). The installer packages the prebuilt `dist\SteamDeckManager.exe` and the license file.
-
-## Содержимое папки / Folder contents
+## Содержимое / Contents
 
 | Файл / File | Назначение / Purpose |
 | --- | --- |
-| `DeckDeck.iss` | Сценарий Inno Setup / Inno Setup script |
-| `branding\wizard-large.bmp` | Картинка мастера 410×797 (слева, масштабируется Inno до 164×314) / wizard side image |
-| `branding\wizard-small.bmp` | Малая картинка мастера 138×138 (масштабируется до 55×55) / small wizard image |
+| `DeckDeck.iss` | Сценарий Inno Setup; версия по умолчанию `MyAppVersion = "4.6.1"` / Inno Setup script, default version `4.6.1` |
+| `branding\wizard-large.bmp`, `wizard-small.bmp` | Картинки мастера 410×797 и 138×138 (Inno масштабирует до 164×314 и 55×55) / wizard images |
 | `make_branding.py` | Генератор брендинга (Pillow) / branding generator (Pillow) |
 
 ## Требования / Requirements
 
 - Windows 10/11 x64.
-- [Inno Setup 6](https://jrsoftware.org/isdl.php) (компилятор `ISCC.exe`; при установке через `winget install JRSoftware.InnoSetup` кладётся в `%LOCALAPPDATA%\Programs\Inno Setup 6`). Нужны стандартные `Default.isl` и `Languages\Russian.isl` из поставки Inno Setup.
-- Собранное приложение `dist\SteamDeckManager.exe` (см. `build_exe.bat` в корне репозитория).
-- Только для перегенерации брендинга: Python 3.9+, Pillow, шрифты Segoe UI (`segoeuib.ttf`, `seguisb.ttf`, `segoeui.ttf`) и `assets\icon.png`.
+- [Inno Setup 6](https://jrsoftware.org/isdl.php) (`ISCC.exe`; `winget install JRSoftware.InnoSetup` ставит в `%LOCALAPPDATA%\Programs\Inno Setup 6`), стандартные `Default.isl` и `Languages\Russian.isl`. / Inno Setup 6 with standard `Default.isl` and `Languages\Russian.isl`.
+- Собранный `dist\SteamDeckManager.exe` (сначала `build_exe.bat`). / Prebuilt `dist\SteamDeckManager.exe` (run `build_exe.bat` first).
+- Для `make_branding.py`: Python 3.9+, Pillow, шрифты Segoe UI и `assets\icon.png`. / For branding only: Python 3.9+, Pillow, Segoe UI fonts, `assets\icon.png`.
 
 ## Сборка / Building
 
@@ -26,82 +23,56 @@ Source files for the DeckDeck Windows installer (Inno Setup 6). The installer pa
 
 ```bat
 build_installer.bat
+build_installer.bat 4.6.1
 ```
 
-Скрипт проверит наличие `dist\SteamDeckManager.exe`, найдёт `ISCC.exe` (сначала в `%LOCALAPPDATA%\Programs\Inno Setup 6`, затем в `Program Files (x86)`, `Program Files` и `PATH`) и соберёт установщик.
+Скрипт проверяет `dist\SteamDeckManager.exe`, ищет `ISCC.exe` (`%LOCALAPPDATA%\Programs\Inno Setup 6`, `Program Files (x86)`, `Program Files`, `PATH`) и вызывает `ISCC.exe /DMyAppVersion=<версия> installer\DeckDeck.iss`. Версия берётся из аргумента, иначе — из `#define MyAppVersion` в `installer\DeckDeck.iss` (сейчас **4.6.1**). / Uses the argument version or falls back to `MyAppVersion` in `DeckDeck.iss`.
 
-Или напрямую / or directly:
+Напрямую / directly:
 
 ```powershell
-& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "installer\DeckDeck.iss"
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "installer\DeckDeck.iss"                          # версия из .iss / default version
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=4.6.1" "installer\DeckDeck.iss"      # как в CI / as in CI
 ```
 
-Результат / Output:
+Результат / Output: `dist\DeckDeck-Setup-<версия>.exe` (для 4.6.1 — `dist\DeckDeck-Setup-4.6.1.exe`). `MyAppVersion` задаёт имя файла, версию в мастере и PE-ресурсах; другой каталог вывода — ключом `/O"путь"`. / `MyAppVersion` drives the file name and displayed/file versions; use `/O"path"` for another output folder.
 
-```text
-dist\DeckDeck-Setup-4.3.0.exe
-```
-
-### Версия / Version override
-
-Версия по умолчанию задана в начале `DeckDeck.iss` (`#define MyAppVersion "4.3.0"`) и определяет имя файла установщика, отображаемую версию и свойства файла:
+**Брендинг / Branding:**
 
 ```powershell
-# Inno Setup напрямую (так делает CI)
-& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=4.6.0" "installer\DeckDeck.iss"
-
-# Или через bat-файл
-build_installer.bat 4.6.0
+python installer\make_branding.py --version 4.6.1 --preview-dir "$env:TEMP\deckdeck_branding"
 ```
 
-Результат: `dist\DeckDeck-Setup-<версия>.exe`. Для отдельного каталога вывода можно добавить `/O"путь"` (каталог задаётся относительно `installer\` или абсолютным путём).
+`--out-dir` меняет папку BMP (по умолчанию `installer\branding`), `--preview-dir` сохраняет PNG-превью. / `--out-dir` changes the BMP destination, `--preview-dir` saves PNG previews.
 
-### Брендинг / Branding
+## Что устанавливается / What gets installed
 
-Картинки мастера уже лежат в `installer\branding\`. Перегенерировать их (например, с другой версией в подписи):
+- `SteamDeckManager.exe` и `LICENSE` → `{app}`; страница лицензии показывает MIT `LICENSE`. / Files and MIT license page.
+- Ярлык в меню «Пуск» `DeckDeck`; ярлык на рабочем столе — задача `desktopicon` (включена по умолчанию). / Start menu shortcut; desktop shortcut via the `desktopicon` task (on by default).
+- Деинсталлятор `unins000.exe` и запись «DeckDeck 4.6.1» в списке приложений Windows. / Uninstaller and an Apps list entry.
+- Языки мастера: русский (по умолчанию) и английский; после установки предлагается запуск (в тихом режиме пропускается). / Wizard languages: Russian (default) and English; launch prompt is skipped in silent mode.
 
-```powershell
-python installer\make_branding.py --version 4.3.0 --preview-dir "$env:TEMP\deckdeck_branding"
-```
+**Куда ставится / Install location:**
 
-`--preview-dir` необязателен и сохраняет PNG-превью (включая вид в логическом размере 164×314 и 55×55).
+- По умолчанию — для текущего пользователя, без администратора: `%LOCALAPPDATA%\Programs\DeckDeck` (`PrivilegesRequired=lowest`). / Per-user by default.
+- Для всех пользователей (мастер или `/ALLUSERS`) — `C:\Program Files\DeckDeck`, нужны права администратора. / All users via the wizard or `/ALLUSERS` → `C:\Program Files\DeckDeck`.
+- Свой каталог — в мастере или ключом `/DIR="..."`. Обновление ставится поверх старой версии по стабильному `AppId` (не меняйте GUID в `DeckDeck.iss`). / Custom folder via `/DIR="..."`; upgrades reuse the stable `AppId`.
 
-## Что внутри установщика / What gets installed
-
-- `SteamDeckManager.exe` → `{app}\SteamDeckManager.exe`
-- `LICENSE` → `{app}\LICENSE`
-- Ярлык в меню «Пуск»: `DeckDeck` (ярлык на `SteamDeckManager.exe`).
-- Ярлык на рабочий стол `DeckDeck` (задача `desktopicon`, отмечена по умолчанию, можно снять).
-- Деинсталлятор `unins000.exe` в папке установки; запись в «Установка и удаление программ» (`DeckDeck 4.3.0`).
-- Языки мастера: русский (по умолчанию) и английский; при интерактивной установке показывается диалог выбора языка.
-- После установки предлагается запустить DeckDeck (в тихом режиме `/VERYSILENT` не запускается).
-
-Страница лицензии показывает `LICENSE` (MIT) перед установкой.
-
-### Куда ставится / Install location
-
-- По умолчанию — только для текущего пользователя, без прав администратора: `%LOCALAPPDATA%\Programs\DeckDeck` (`{autopf}` = `{userpf}` при `PrivilegesRequired=lowest`).
-- При выборе «Установить для всех пользователей» в диалоге мастера (или с ключом `/ALLUSERS`) — `C:\Program Files\DeckDeck`, потребуются права администратора.
-- Каталог можно изменить в мастере или ключом `/DIR="..."`.
-
-Установка обновляет предыдущую версию с тем же `AppId` (стабильный GUID в `DeckDeck.iss`; не меняйте его между релизами).
-
-### Тихая установка / Silent install
+**Тихая установка / Silent install:**
 
 ```powershell
-dist\DeckDeck-Setup-4.3.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LANG=russian
-# свой каталог, без ярлыка на рабочем столе (ярлык в меню «Пуск» создаётся всегда):
-dist\DeckDeck-Setup-4.3.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /MERGETASKS="!desktopicon" /DIR="C:\Path\To\DeckDeck"
+dist\DeckDeck-Setup-4.6.1.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LANG=russian
+# свой каталог, без ярлыка на рабочем столе (ярлык в «Пуск» создаётся всегда) /
+# custom folder, no desktop shortcut (the Start menu shortcut is always created):
+dist\DeckDeck-Setup-4.6.1.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /MERGETASKS="!desktopicon" /DIR="C:\Path\To\DeckDeck"
 ```
 
 ## Удаление / Uninstalling
 
-- Через «Параметры → Приложения → Установленные приложения» (Windows 10/11) или «Панель управления → Установка и удаление программ» → **DeckDeck 4.3.0** → Удалить.
-- Либо запустить `unins000.exe` из папки установки.
-- Тихая деинсталляция / silent uninstall:
+«Параметры → Приложения → **DeckDeck 4.6.1** → Удалить» или `unins000.exe` в папке установки. / Windows Settings → Apps → **DeckDeck 4.6.1** → Uninstall, or run `unins000.exe`.
 
 ```powershell
 & "$env:LOCALAPPDATA\Programs\DeckDeck\unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 ```
 
-Деинсталлятор удаляет `SteamDeckManager.exe`, `LICENSE`, ярлыки и служебные файлы установки. Пользовательские данные DeckDeck (если приложение создаёт их вне папки установки) установщиком не затрагиваются.
+Деинсталлятор удаляет файлы приложения, ярлыки и служебные данные установки; пользовательские данные DeckDeck (`%APPDATA%\SteamDeckManager\`, `Документы\SteamDeckManager\`) не затрагиваются. / Removes app files, shortcuts, and installer metadata; DeckDeck user data is left untouched.

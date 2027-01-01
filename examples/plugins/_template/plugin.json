@@ -1,0 +1,36 @@
+{
+  "id": "my-plugin",
+  "name": "Мой плагин",
+  "version": "1.0.0",
+  "description": "Мой плагин DeckDeck — опишите, что он делает.",
+  "author": "",
+  "actions": [
+    {
+      "id": "hello-deck",
+      "title": "Привет с Deck",
+      "description": "Пример команды на Steam Deck (замените на свою).",
+      "kind": "deck_command",
+      "command": "echo \"Hello from Deck!\"",
+      "confirm": false,
+      "needs_connection": true
+    },
+    {
+      "id": "hello-pc",
+      "title": "Привет с ПК",
+      "description": "Пример команды на ПК (замените на свою).",
+      "kind": "pc_command",
+      "command": "echo Hello from PC!",
+      "confirm": false,
+      "needs_connection": false
+    },
+    {
+      "id": "open-site",
+      "title": "Открыть сайт",
+      "description": "Пример ссылки http/https (замените на свою).",
+      "kind": "url",
+      "url": "https://example.com",
+      "confirm": true,
+      "needs_connection": false
+    }
+  ]
+}

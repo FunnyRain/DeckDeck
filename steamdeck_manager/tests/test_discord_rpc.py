@@ -22,6 +22,7 @@ from steamdeck_manager.core.discord_rpc import (
     build_activity,
     build_activity_payload,
     build_handshake,
+    client_id_from_settings,
     pack_frame,
     pipe_paths,
     read_frame,
@@ -192,7 +193,10 @@ class ActivityTests(unittest.TestCase):
             "hostname": "deck",
         }
         act = build_activity(status, "Hades", now=1700000000)
-        self.assertEqual(act["details"], "Играет в Hades")
+        # Сверху «Играет в Hades» (type Playing + name), ниже — другая информация
+        self.assertEqual(act["type"], 0)
+        self.assertEqual(act["name"], "Hades")
+        self.assertEqual(act["details"], "DeckDeck — управление Steam Deck")
         self.assertIn("76%", act["state"])
         self.assertIn("заряжается", act["state"])
         self.assertIn("Игровой режим", act["state"])
@@ -200,6 +204,44 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual(act["assets"]["large_image"], "deckdeck")
         self.assertEqual(act["assets"]["large_text"], "DeckDeck")
         self.assertFalse(act["instance"])
+        # Кнопка «Установить DeckDeck» внизу карточки
+        self.assertEqual(
+            act["buttons"],
+            [{"label": "Установить DeckDeck", "url": "https://github.com/FunnyRain/DeckDeck/releases/latest"}],
+        )
+
+    def test_build_activity_type_and_name_override(self):
+        # Название игры становится именем активности: Discord показывает «Играет в <игра>».
+        act = build_activity({"battery_percent": 80}, "Mixtape", now=1)
+        self.assertEqual(act["type"], 0)
+        self.assertEqual(act["name"], "Mixtape")
+        self.assertEqual(act["details"], "DeckDeck — управление Steam Deck")
+        # Без запущенной игры сверху «Играет в Steam Deck»
+        self.assertEqual(build_activity({}, "", now=1)["name"], "Steam Deck")
+        self.assertEqual(build_activity({}, "", now=1, name_override="   ")["name"], "Steam Deck")
+        # Явный override важнее названия игры
+        self.assertEqual(
+            build_activity({}, "Mixtape", now=1, name_override="Steam Deck")["name"], "Steam Deck"
+        )
+        # Кнопка настраивается; без URL кнопка не отправляется
+        custom = build_activity({}, "", now=1, button_label="Install", button_url="https://example.com/app")
+        self.assertEqual(custom["buttons"], [{"label": "Install", "url": "https://example.com/app"}])
+        self.assertNotIn("buttons", build_activity({}, "", now=1, button_url=""))
+        self.assertNotIn("buttons", build_activity({}, "", now=1, button_url="ftp://bad"))
+        # Внешняя картинка игры (URL Steam CDN) передаётся как large_image;
+        # Discord сам преобразует её в mp:external/... и показывает обложку.
+        cover = "https://cdn.cloudflare.steamstatic.com/steam/apps/2582320/capsule_616x353.jpg"
+        with_cover = build_activity(
+            {"battery_percent": 55}, "Mixtape", now=1, large_image=cover, large_text="Mixtape"
+        )
+        self.assertEqual(with_cover["assets"]["large_image"], cover)
+        self.assertEqual(with_cover["assets"]["large_text"], "Mixtape")
+        self.assertEqual(with_cover["name"], "Mixtape")
+        # допустимые типы: 0, 2, 3, 5; остальное превращается в 0
+        self.assertEqual(build_activity({}, "", now=1, activity_type=2)["type"], 2)
+        self.assertEqual(build_activity({}, "", now=1, activity_type=5)["type"], 5)
+        self.assertEqual(build_activity({}, "", now=1, activity_type=4)["type"], 0)
+        self.assertEqual(build_activity({}, "", now=1, activity_type="bad")["type"], 0)
 
     def test_build_activity_desktop_no_game(self):
         act = build_activity({"battery_percent": 42, "session_mode": "desktop"}, "", now=10)
@@ -233,8 +275,10 @@ class ActivityTests(unittest.TestCase):
             "Игра " * 100,
             now=1,
         )
+        self.assertLessEqual(len(act["name"]), 128)
+        self.assertTrue(act["name"].endswith("…"))
+        self.assertEqual(act["details"], "DeckDeck — управление Steam Deck")
         self.assertLessEqual(len(act["details"]), 128)
-        self.assertTrue(act["details"].endswith("…"))
         self.assertEqual(act["state"], "Steam Deck")
         self.assertLessEqual(len(act["state"]), 128)
         self.assertEqual(build_activity({"battery_percent": 150}, "", now=1)["state"], "Батарея 100%")
@@ -420,7 +464,9 @@ class DiscordRPCTests(unittest.TestCase):
         )
         frames = _written_frames(stream)
         activity = frames[-1][1]["args"]["activity"]
-        self.assertEqual(activity["details"], "Играет в Hades")
+        self.assertEqual(activity["name"], "Hades")
+        self.assertEqual(activity["details"], "DeckDeck — управление Steam Deck")
+        self.assertEqual(activity["buttons"][0]["label"], "Установить DeckDeck")
         self.assertIn("66%", activity["state"])
         self.assertIn("Рабочий стол", activity["state"])
         self.assertEqual(activity["timestamps"], {"start": 900})
@@ -468,9 +514,28 @@ class DiscordRPCTests(unittest.TestCase):
 
 
 class DiscordSettingsTests(unittest.TestCase):
+    def test_builtin_client_id_and_override(self):
+        self.assertEqual(dr.DEFAULT_CLIENT_ID, "1588022426766282754")
+        self.assertTrue(dr.DEFAULT_CLIENT_ID.isdigit())
+        self.assertEqual(client_id_from_settings(None), dr.DEFAULT_CLIENT_ID)
+        self.assertEqual(client_id_from_settings(_MemStore()), dr.DEFAULT_CLIENT_ID)
+        self.assertEqual(client_id_from_settings(_MemStore({dr.CLIENT_ID_SETTING_KEY: "  "})), dr.DEFAULT_CLIENT_ID)
+        self.assertEqual(client_id_from_settings(_MemStore({dr.CLIENT_ID_SETTING_KEY: " 42 "})), "42")
+
+        class Broken:
+            def get(self, key, default=None):
+                raise RuntimeError("boom")
+
+        self.assertEqual(client_id_from_settings(Broken()), dr.DEFAULT_CLIENT_ID)
+        rpc = DiscordRPC()
+        self.assertTrue(rpc.enabled)
+        self.assertEqual(rpc.client_id, dr.DEFAULT_CLIENT_ID)
+
     def test_enabled_default_and_values(self):
         self.assertFalse(rpc_enabled(None))
-        self.assertFalse(rpc_enabled(_MemStore()))
+        # По умолчанию (ключ не задан) Rich Presence включён
+        self.assertTrue(rpc_enabled(_MemStore()))
+        self.assertTrue(rpc_enabled(_MemStore({dr.SETTINGS_KEY: None})))
         self.assertFalse(rpc_enabled(_MemStore({dr.SETTINGS_KEY: False})))
         self.assertFalse(rpc_enabled(_MemStore({dr.SETTINGS_KEY: "off"})))
         for good in (True, 1, "1", "true", "TRUE", "yes", "on", "да"):
@@ -495,12 +560,14 @@ class DiscordSettingsTests(unittest.TestCase):
         self.assertFalse(rpc_enabled(mem))
         with tempfile.TemporaryDirectory() as tmp:
             store = SettingsStore(os.path.join(tmp, "settings.json"))
-            self.assertFalse(rpc_enabled(store))
-            set_rpc_enabled(store, True)
-            self.assertTrue(store.get(dr.SETTINGS_KEY))
-            self.assertTrue(rpc_enabled(SettingsStore(store.path)))
+            # по умолчанию включено, пока пользователь явно не выключил
+            self.assertTrue(rpc_enabled(store))
             set_rpc_enabled(store, False)
+            self.assertFalse(rpc_enabled(store))
+            self.assertIs(store.get(dr.SETTINGS_KEY), False)
             self.assertFalse(rpc_enabled(SettingsStore(store.path)))
+            set_rpc_enabled(store, True)
+            self.assertTrue(rpc_enabled(SettingsStore(store.path)))
 
 
 if __name__ == "__main__":

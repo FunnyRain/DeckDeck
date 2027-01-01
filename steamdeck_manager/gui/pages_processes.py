@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import time
-import traceback
 from typing import Optional
 
 from PySide6.QtCore import QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QPalette
+from PySide6.QtGui import QColor, QPainter, QPalette, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
@@ -22,19 +21,68 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from steamdeck_manager.core import ProcessInfo, ProcessManager
+from steamdeck_manager.core import ProcessInfo, ProcessManager, SettingsStore
+from steamdeck_manager.core.process_tree import ProcessNode, build_process_tree, filter_tree
 
 from ..i18n import tr
 from .common import format_clock, plural_ru, shorten_text
-from .theme import CYAN, DANGER, MUTED, TEXT, TEXT2, WARNING
+from .theme import CYAN, DANGER, DANGER_SOFT, MUTED, TEXT, TEXT2, WARNING, WARN_SOFT
 from .widgets import (
     Card,
     CheckBox,
     EmptyState,
+    SegmentedControl,
+    StatusChip,
     make_button,
     make_label,
     make_search_edit,
 )
+
+#: Ключ SettingsStore с выбранным видом страницы «Процессы» (tree | list).
+VIEW_SETTING_KEY = "processes_view"
+MODE_TREE = "tree"
+MODE_LIST = "list"
+VIEW_TREE_LABEL = "Дерево"
+VIEW_LIST_LABEL = "Список"
+VIEW_SWITCH_TOOLTIP = (
+    "Вид страницы «Процессы»: дерево «родитель → потомки» (по умолчанию) "
+    "или плоский список с сортировкой по столбцам"
+)
+
+
+def normalize_view_mode(value) -> str:
+    """Привести значение настройки к ``tree`` / ``list`` (по умолчанию — дерево)."""
+    return MODE_LIST if str(value or "").strip().lower() == MODE_LIST else MODE_TREE
+
+
+def load_processes_view(settings) -> str:
+    """Прочитать сохранённый вид страницы «Процессы» (по умолчанию — дерево)."""
+    if settings is None:
+        return MODE_TREE
+    try:
+        return normalize_view_mode(settings.get(VIEW_SETTING_KEY, MODE_TREE))
+    except Exception:
+        return MODE_TREE
+
+
+COLUMN_NAMES = ["Имя", "PID", "Пользователь", "CPU %", "Память %", "RSS (МБ)", "Время работы", "Команда"]
+
+
+def filter_tree_processes(procs, show_kernel: bool = False) -> list[ProcessInfo]:
+    """Отфильтровать процессы для дерева: без потоков ядра (kthreadd/ppid=2) и самого ``ps``."""
+    result: list[ProcessInfo] = []
+    for proc in procs or []:
+        pid = int(getattr(proc, "pid", 0) or 0)
+        ppid = int(getattr(proc, "ppid", 0) or 0)
+        if not show_kernel and (pid == 2 or ppid == 2):
+            continue
+        name = str(getattr(proc, "name", "") or "").strip()
+        args = str(getattr(proc, "args", "") or "")
+        # Сам снимок `ps` (запущенный для этого списка) в дереве не нужен.
+        if name == "ps" and "pid,ppid" in args:
+            continue
+        result.append(proc)
+    return result
 
 
 class ProcessItem(QTreeWidgetItem):
@@ -42,8 +90,8 @@ class ProcessItem(QTreeWidgetItem):
         args = (info.args or info.name or "").replace("\n", " ").replace("\r", " ")
         super().__init__(
             [
-                str(info.pid),
                 info.name or "—",
+                str(info.pid),
                 info.user or "—",
                 f"{info.cpu_percent:.1f}",
                 f"{info.mem_percent:.1f}",
@@ -53,11 +101,12 @@ class ProcessItem(QTreeWidgetItem):
             ]
         )
         self.info = info
-        for col in (0, 3, 4, 5, 6):
+        # Первая колонка — «Имя» (в ней строится дерево), поэтому числовые колонки правее
+        for col in (1, 3, 4, 5, 6):
             self.setTextAlignment(col, int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter))
         self.setData(0, Qt.ItemDataRole.UserRole, info)
-        self.setToolTip(0, f"PID {info.pid} · PPID {info.ppid} · состояние {info.state}")
-        self.setToolTip(1, info.name or "")
+        self.setToolTip(0, f"{info.name or '—'} · PID {info.pid} · PPID {info.ppid} · состояние {info.state}")
+        self.setToolTip(1, f"PID {info.pid} · PPID {info.ppid} · состояние {info.state}")
         self.setToolTip(7, args)
 
     def __lt__(self, other) -> bool:
@@ -67,9 +116,9 @@ class ProcessItem(QTreeWidgetItem):
         col = tree.sortColumn() if tree is not None else 0
         a, b = self.info, other.info
         if col == 0:
-            return a.pid < b.pid
-        if col == 1:
             return (a.name or "").casefold() < (b.name or "").casefold()
+        if col == 1:
+            return a.pid < b.pid
         if col == 2:
             return (a.user or "").casefold() < (b.user or "").casefold()
         if col == 3:
@@ -102,26 +151,69 @@ class ProcessDelegate(QStyledItemDelegate):
         elif cpu >= 40.0:
             option.backgroundBrush = QColor(245, 158, 11, 18)
         if col == 0:
-            color = MUTED
+            color = DANGER_SOFT if cpu >= 80.0 else (WARN_SOFT if cpu >= 40.0 else TEXT)
         elif col == 1:
-            color = "#FCA5A5" if cpu >= 80.0 else ("#FDE68A" if cpu >= 40.0 else "#E8EEF9")
+            color = MUTED
+        elif col == 2:
+            color = TEXT2
         elif col == 3:
-            color = DANGER if cpu >= 80.0 else (WARNING if cpu >= 40.0 else TEXT)
+            color = DANGER_SOFT if cpu >= 80.0 else (WARN_SOFT if cpu >= 40.0 else TEXT)
         elif col == 4:
-            color = WARNING if mem >= 25.0 else TEXT2
-        elif col in (5, 6):
-            color = TEXT2
-        elif col == 7:
-            color = TEXT2
+            color = WARN_SOFT if mem >= 25.0 else TEXT2
         else:
-            color = TEXT
+            color = TEXT2
         option.palette.setColor(QPalette.ColorRole.Text, QColor(color))
 
 
+class ProcessTree(QTreeWidget):
+    """QTreeWidget с вертикальными линиями-проводниками для наглядной иерархии."""
+
+    def drawRow(self, painter: QPainter, option, index) -> None:
+        try:
+            if self.rootIsDecorated():
+                depth = 0
+                parent = index.parent()
+                while parent.isValid():
+                    depth += 1
+                    parent = parent.parent()
+                # Глубина текущего ряда (у корня 0): рисуем проводники предков.
+                levels = depth
+                if levels > 0:
+                    ind = int(self.indentation())
+                    rect = option.rect
+                    pen = QPen(QColor(MUTED))
+                    pen.setWidth(1)
+                    pen.setColor(QColor(129, 148, 172, 64))
+                    painter.save()
+                    painter.setPen(pen)
+                    top = rect.top()
+                    bottom = rect.bottom()
+                    for lvl in range(levels):
+                        x = ind * (lvl + 1) - max(4, ind // 2)
+                        if x > 2:
+                            painter.drawLine(x, top, x, bottom)
+                    painter.restore()
+        except Exception:
+            pass
+        super().drawRow(painter, option, index)
+
+
 class ProcessesPage(QWidget):
-    def __init__(self, host) -> None:
+    def __init__(self, host, settings=None) -> None:
         super().__init__()
         self.host = host
+        if settings is not None:
+            self._settings = settings
+        else:
+            try:
+                self._settings = SettingsStore()
+            except Exception:
+                self._settings = None
+        # Вид по умолчанию — дерево процессов; «Список» — переключателем, выбор запоминается.
+        self._view_mode = load_processes_view(self._settings)
+        self._list_sort = (3, Qt.SortOrder.DescendingOrder)
+        self._collapsed_pids: set[int] = set()
+        self._rebuilding = False
         self._procs: list[ProcessInfo] = []
         self._busy = False
         self._pending_auto = False
@@ -160,17 +252,16 @@ class ProcessesPage(QWidget):
         self.search.setMaximumWidth(330)
         self.search.textChanged.connect(lambda _t: self._rebuild())
         row1.addWidget(self.search)
-        row1.addStretch(1)
-        self.btn_tree = make_button(
-            "Дерево процессов",
-            "secondary",
-            icon_name="cpu",
-            icon_color=CYAN,
-            height=36,
-            tooltip="Показать процессы в виде дерева «родитель → потомки»",
+        self.view_switch = SegmentedControl(
+            [VIEW_TREE_LABEL, VIEW_LIST_LABEL],
+            self,
+            current=(1 if self._view_mode == MODE_LIST else 0),
         )
-        self.btn_tree.clicked.connect(self._open_tree)
-        row1.addWidget(self.btn_tree)
+        self.view_switch.setFixedWidth(184)
+        self.view_switch.setToolTip(tr(VIEW_SWITCH_TOOLTIP))
+        self.view_switch.changed.connect(self._on_view_changed)
+        row1.addWidget(self.view_switch)
+        row1.addStretch(1)
         self.chk_auto = CheckBox("Автообновление (2 с)")
         self.chk_auto.setToolTip("Автоматически обновлять список процессов каждые 2 секунды (выделение сохраняется)")
         self.chk_auto.toggled.connect(lambda _c: self._on_auto_toggled())
@@ -187,20 +278,25 @@ class ProcessesPage(QWidget):
         self.summary.setWordWrap(True)
         self.summary.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         row2.addWidget(self.summary, 1)
+        self.kernel_chip = StatusChip("", dot=True, color=TEXT2, font_size=11, pad_h=8, pad_v=4)
+        self.kernel_chip.setToolTip("В виде «Список» видны все процессы")
+        self.kernel_chip.setVisible(False)
+        row2.addWidget(self.kernel_chip, 0, Qt.AlignmentFlag.AlignVCenter)
+        row2.addSpacing(4)
         self.btn_term = make_button(
-            "Завершить (SIGTERM)",
+            "Завершить",
             "danger",
             icon_name="x-circle",
-            icon_color="#FCA5A5",
+            icon_color=DANGER_SOFT,
             height=36,
             tooltip="Отправить выбранному процессу сигнал корректного завершения SIGTERM",
         )
         self.btn_term.clicked.connect(lambda: self._kill_selected(False))
         self.btn_kill = make_button(
-            "Завершить принудительно (SIGKILL)",
+            "Завершить принудительно",
             "danger",
             icon_name="x-circle",
-            icon_color="#FCA5A5",
+            icon_color=DANGER_SOFT,
             height=36,
             tooltip="Принудительно завершить выбранный процесс (SIGKILL) без сохранения данных",
         )
@@ -213,29 +309,43 @@ class ProcessesPage(QWidget):
 
         # --- таблица
         card = Card(padding=(14, 10, 14, 8), radius=16)
-        self.tree = QTreeWidget()
+        self.tree = ProcessTree()
         self.tree.setColumnCount(8)
-        self.tree.setHeaderLabels(["PID", "Имя", "Пользователь", "CPU %", "Память %", "RSS (МБ)", "Время", "Команда"])
-        self.tree.setRootIsDecorated(False)
+        self.tree.setHeaderLabels(COLUMN_NAMES)
+        tree_mode = self._view_mode == MODE_TREE
+        self.tree.setRootIsDecorated(tree_mode)
+        self.tree.setIndentation(12)
         self.tree.setUniformRowHeights(True)
         self.tree.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.tree.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.tree.setMouseTracking(True)
         self.tree.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.tree.setItemDelegate(ProcessDelegate(self.tree))
-        self.tree.setSortingEnabled(True)
+        self.tree.setSortingEnabled(not tree_mode)
         self.tree.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         header = self.tree.header()
         header.setStretchLastSection(False)
-        header.setMinimumSectionSize(48)
-        widths = {0: 62, 1: 128, 2: 92, 3: 68, 4: 78, 5: 76, 6: 74}
+        header.setMinimumSectionSize(44)
+        # Колонка 0 — «Имя»: в ней строится дерево (отступы 12 px на уровень)
+        widths = {0: 246, 1: 52, 2: 76, 3: 58, 4: 64, 5: 64, 6: 88}
         for col, width in widths.items():
             header.setSectionResizeMode(col, QHeaderView.ResizeMode.Interactive)
             self.tree.setColumnWidth(col, width)
         header.setSectionResizeMode(7, QHeaderView.ResizeMode.Stretch)
         header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        self.tree.sortByColumn(3, Qt.SortOrder.DescendingOrder)
+        # Числовые заголовки выравниваем вправо — под значения столбцов
+        header_item = self.tree.headerItem()
+        if header_item is not None:
+            for col in (1, 3, 4, 5, 6):
+                header_item.setTextAlignment(col, int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter))
+        header.setSortIndicatorShown(not tree_mode)
+        if tree_mode:
+            self.tree.setSortingEnabled(False)
+        else:
+            self.tree.sortByColumn(3, Qt.SortOrder.DescendingOrder)
         self.tree.itemSelectionChanged.connect(self._on_selection_changed)
+        self.tree.itemExpanded.connect(self._on_item_expanded)
+        self.tree.itemCollapsed.connect(self._on_item_collapsed)
         card.body.addWidget(self.tree, 1)
         cl.addWidget(card, 1)
 
@@ -257,6 +367,7 @@ class ProcessesPage(QWidget):
         self._killing = None
         self._loaded_once = False
         self._auto_error_state = False
+        self._collapsed_pids = set()
         self.tree.clear()
         self.summary.setText("Загрузка списка процессов…")
         self.btn_refresh.setEnabled(True)
@@ -280,16 +391,71 @@ class ProcessesPage(QWidget):
         self._update_timer()
         self._update_buttons()
 
-    def _open_tree(self) -> None:
-        """Открыть диалог «Дерево процессов» (иерархия PID → потомки)."""
-        if not self.host.require_connection():
-            return
-        try:
-            from .process_tree_dialog import ProcessTreeDialog
+    # ------------------------------------------------------------------ вид: дерево / список
+    def view_mode(self) -> str:
+        """Текущий вид страницы: ``tree`` (по умолчанию) или ``list``."""
+        return self._view_mode
 
-            ProcessTreeDialog(self, self.host).exec()
-        except Exception:
-            traceback.print_exc()
+    def _on_view_changed(self, index: int) -> None:
+        self.set_view_mode(MODE_LIST if int(index) == 1 else MODE_TREE, persist=True)
+
+    def set_view_mode(self, mode: str, persist: bool = False) -> None:
+        """Переключить вид «Дерево» ↔ «Список» (и при желании сохранить выбор)."""
+        normalized = normalize_view_mode(mode)
+        prev_mode = self._view_mode
+        header = self.tree.header()
+        if prev_mode == MODE_LIST and normalized == MODE_TREE:
+            sec = header.sortIndicatorSection()
+            if sec >= 0:
+                self._list_sort = (int(sec), header.sortIndicatorOrder())
+        self._view_mode = normalized
+        idx = 1 if normalized == MODE_LIST else 0
+        if hasattr(self, "view_switch") and self.view_switch.current_index() != idx:
+            self.view_switch.set_index(idx, animate=False)
+        tree_mode = normalized == MODE_TREE
+        self.tree.setRootIsDecorated(tree_mode)
+        header.setSortIndicatorShown(not tree_mode)
+        if tree_mode:
+            self.tree.setSortingEnabled(False)
+        else:
+            self.tree.setSortingEnabled(True)
+            self.tree.sortByColumn(self._list_sort[0], self._list_sort[1])
+        if persist and self._settings is not None:
+            try:
+                self._settings.set(VIEW_SETTING_KEY, normalized)
+            except Exception:
+                pass
+        self._rebuild()
+
+    def _on_item_expanded(self, item) -> None:
+        if self._rebuilding or not isinstance(item, ProcessItem):
+            return
+        self._collapsed_pids.discard(int(item.info.pid))
+
+    def _on_item_collapsed(self, item) -> None:
+        if self._rebuilding or not isinstance(item, ProcessItem):
+            return
+        self._collapsed_pids.add(int(item.info.pid))
+
+    def _all_items(self) -> list["ProcessItem"]:
+        """Все элементы дерева (в порядке сверху вниз, включая вложенные)."""
+        result: list[ProcessItem] = []
+        stack = [self.tree.topLevelItem(i) for i in range(self.tree.topLevelItemCount() - 1, -1, -1)]
+        while stack:
+            item = stack.pop()
+            if item is None:
+                continue
+            if isinstance(item, ProcessItem):
+                result.append(item)
+            for i in range(item.childCount() - 1, -1, -1):
+                stack.append(item.child(i))
+        return result
+
+    def _find_item(self, pid: int) -> Optional["ProcessItem"]:
+        for item in self._all_items():
+            if int(item.info.pid) == int(pid):
+                return item
+        return None
 
     def shutdown(self) -> None:
         self._timer.stop()
@@ -299,6 +465,7 @@ class ProcessesPage(QWidget):
         self._busy = False
         self._killing = None
         self._loaded_once = False
+        self._collapsed_pids = set()
         self.tree.clear()
         self.summary.setText("—")
         self.btn_refresh.setEnabled(False)
@@ -373,53 +540,111 @@ class ProcessesPage(QWidget):
             self.host.set_status("Не удалось получить список процессов", "error")
             self.host.msg_error("Процессы", f"Не удалось получить список процессов:\n{message}")
 
-    # ------------------------------------------------------------------ таблица
+    # ------------------------------------------------------------------ таблица / дерево
     def _rebuild(self, auto: bool = False) -> None:
         current_pid = self._selected_pid()
         scroll = self.tree.verticalScrollBar().value()
         query = self.search.text().strip().casefold()
+        tree_mode = self._view_mode == MODE_TREE
         visible: list[ProcessInfo] = []
-        for proc in self._procs:
-            if query:
-                hay = f"{proc.name}\n{proc.args}\n{proc.user}\n{proc.pid}".casefold()
-                if query not in hay:
-                    continue
-            visible.append(proc)
-        header = self.tree.header()
-        sort_col = header.sortIndicatorSection()
-        sort_order = header.sortIndicatorOrder()
-        self.tree.setSortingEnabled(False)
-        self.tree.clear()
-        items = []
-        for proc in visible:
-            item = ProcessItem(proc)
-            items.append(item)
-        self.tree.addTopLevelItems(items)
-        self.tree.setSortingEnabled(True)
-        self.tree.sortItems(sort_col, sort_order)
-        if current_pid is not None:
-            for i in range(self.tree.topLevelItemCount()):
-                item = self.tree.topLevelItem(i)
-                if isinstance(item, ProcessItem) and item.info.pid == current_pid:
-                    self.tree.setCurrentItem(item)
-                    item.setSelected(True)
-                    break
-        self.tree.verticalScrollBar().setValue(scroll)
-        self._update_summary(visible)
+        summary_total: Optional[int] = None
+        hidden_kernel = 0
+        self._rebuilding = True
+        self.tree.blockSignals(True)
+        try:
+            self.tree.setSortingEnabled(False)
+            self.tree.clear()
+            if tree_mode:
+                # Потоки ядра (kthreadd, ppid=2) и сам снимок ps только засоряют дерево
+                tree_procs = filter_tree_processes(self._procs, show_kernel=False)
+                hidden_kernel = max(0, len(self._procs) - len(tree_procs))
+                summary_total = len(tree_procs)
+                roots = build_process_tree(tree_procs)
+                filtered = filter_tree(roots, query) if query else roots
+
+                def add_node(parent, node: ProcessNode) -> None:
+                    proc = node.info
+                    item = ProcessItem(proc)
+                    if node.descendants:
+                        base_tip = item.toolTip(0)
+                        extra = (
+                            f"Поддерево: {node.descendants} проц. · CPU {node.total_cpu:.1f}% · "
+                            f"RSS {node.total_rss_kb / 1024.0:.1f} МБ"
+                        )
+                        item.setToolTip(0, f"{base_tip}\n{extra}" if base_tip else extra)
+                    if parent is not None:
+                        parent.addChild(item)
+                    else:
+                        self.tree.addTopLevelItem(item)
+                    visible.append(proc)
+                    for child in node.children:
+                        add_node(item, child)
+
+                for root in filtered:
+                    add_node(None, root)
+                # Восстановить свёрнутые пользователем ветки; новые узлы раскрыты.
+                for item in self._all_items():
+                    item.setExpanded(int(item.info.pid) not in self._collapsed_pids)
+            else:
+                for proc in self._procs:
+                    if query:
+                        hay = f"{proc.name}\n{proc.args}\n{proc.user}\n{proc.pid}".casefold()
+                        if query not in hay:
+                            continue
+                    visible.append(proc)
+                items = [ProcessItem(proc) for proc in visible]
+                self.tree.addTopLevelItems(items)
+                header = self.tree.header()
+                sort_col = header.sortIndicatorSection()
+                sort_order = header.sortIndicatorOrder()
+                if sort_col < 0:
+                    sort_col, sort_order = 3, Qt.SortOrder.DescendingOrder
+                self.tree.setSortingEnabled(True)
+                self.tree.sortItems(sort_col, sort_order)
+            if current_pid is not None:
+                target = self._find_item(current_pid)
+                if target is not None:
+                    self.tree.setCurrentItem(target)
+                    target.setSelected(True)
+            self.tree.verticalScrollBar().setValue(scroll)
+        finally:
+            if tree_mode:
+                self.tree.setSortingEnabled(False)
+            self.tree.blockSignals(False)
+            self._rebuilding = False
+        self._update_summary(visible, total=summary_total, hidden_kernel=hidden_kernel)
         self._update_buttons()
 
-    def _update_summary(self, visible: list[ProcessInfo]) -> None:
+    def _update_summary(
+        self,
+        visible: list[ProcessInfo],
+        total: Optional[int] = None,
+        hidden_kernel: int = 0,
+    ) -> None:
         cpu_total = sum(max(0.0, float(p.cpu_percent or 0.0)) for p in visible)
-        total = len(self._procs)
+        total_count = len(self._procs) if total is None else int(total)
         shown = len(visible)
         parts = []
-        if shown != total:
-            parts.append(tr(f"Показано: {shown} из {total}"))
+        if shown != total_count:
+            parts.append(tr(f"Показано: {shown} из {total_count}"))
         else:
-            parts.append(tr(f"Процессов: {total} {plural_ru(total, 'процесс', 'процесса', 'процессов')}"))
+            parts.append(tr(f"Процессов: {total_count} {plural_ru(total_count, 'процесс', 'процесса', 'процессов')}"))
         parts.append(f"CPU: {cpu_total:.0f}%")
         parts.append(tr(f"обновлено {time.strftime('%H:%M:%S')}"))
         self.summary.setText("  ·  ".join(parts))
+        hidden = max(0, int(hidden_kernel or 0))
+        if hidden > 0 and self._view_mode == MODE_TREE:
+            if hidden % 10 == 1 and hidden % 100 != 11:
+                word = "поток"
+            elif hidden % 10 in (2, 3, 4) and hidden % 100 not in (12, 13, 14):
+                word = "потока"
+            else:
+                word = "потоков"
+            self.kernel_chip.set_state(f"скрыто {hidden} {word} ядра", icon_name="eye-off", color=TEXT2)
+            self.kernel_chip.setToolTip("В виде «Список» видны все процессы")
+            self.kernel_chip.setVisible(True)
+        else:
+            self.kernel_chip.setVisible(False)
 
     def _selected_pid(self) -> Optional[int]:
         item = self.tree.currentItem()

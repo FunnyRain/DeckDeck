@@ -1,0 +1,36 @@
+{
+  "id": "pc-tools",
+  "name": "Полезные команды ПК",
+  "version": "1.0.0",
+  "description": "Примеры команд на стороне Windows: открыть папки DeckDeck в Проводнике и показать переменные окружения.",
+  "author": "DeckDeck",
+  "actions": [
+    {
+      "id": "open-saves",
+      "title": "Открыть папку сохранений",
+      "description": "Открывает %USERPROFILE%\\Documents\\SteamDeckManager\\Saves в Проводнике.",
+      "kind": "pc_command",
+      "command": "cmd /c start \"\" \"%USERPROFILE%\\Documents\\SteamDeckManager\\Saves\"",
+      "confirm": false,
+      "needs_connection": false
+    },
+    {
+      "id": "open-plugins",
+      "title": "Открыть папку плагинов",
+      "description": "Открывает %APPDATA%\\SteamDeckManager\\plugins в Проводнике.",
+      "kind": "pc_command",
+      "command": "cmd /c start \"\" \"%APPDATA%\\SteamDeckManager\\plugins\"",
+      "confirm": false,
+      "needs_connection": false
+    },
+    {
+      "id": "env-info",
+      "title": "Показать пути Windows",
+      "description": "Выводит USERPROFILE, APPDATA и TEMP в «Результат выполнения».",
+      "kind": "pc_command",
+      "command": "cmd /c echo USERPROFILE=%USERPROFILE% & echo APPDATA=%APPDATA% & echo TEMP=%TEMP%",
+      "confirm": false,
+      "needs_connection": false
+    }
+  ]
+}

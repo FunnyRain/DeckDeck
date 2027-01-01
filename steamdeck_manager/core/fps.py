@@ -248,23 +248,30 @@ def _pipe_probe_script() -> str:
     (ссылка на ``.../gamescope-stats/stats.pipe`` или ``.../gamescope.*/stats.pipe``),
     а не по имени процесса: ``mangoapp`` в SteamOS запущен всегда с Gaming
     Mode, но не читает pipe, пока оверлей производительности выключен.
+
+    Важно: один ``ls -l /proc/[0-9]*/fd/*`` + ``grep`` выполняется за ~0.2 с,
+    тогда как цикл с ``readlink`` на каждый из ~5000 дескрипторов занимал
+    ~18 с и приводил к таймауту проверки (15 с) при запущенной игре.
     """
     return (
         'P="/run/user/$(id -u)/gamescope-stats/stats.pipe"\n'
         'if [ ! -p "$P" ]; then echo "NOPIPE"; exit 0; fi\n'
         'echo "PIPE=$(readlink -f "$P")"\n'
-        'busy=""\n'
-        "for d in /proc/[0-9]*; do\n"
-        "  pid=${d#/proc/}\n"
-        '  for f in "$d"/fd/*; do\n'
-        '    t=$(readlink "$f" 2>/dev/null) || continue\n'
-        '    case "$t" in */gamescope-stats/stats.pipe|*/gamescope.*/stats.pipe) '
-        'busy="$pid:$(cat "$d/comm" 2>/dev/null)"; break;; esac\n'
-        "  done\n"
-        '  [ -n "$busy" ] && break\n'
-        "done\n"
-        'if [ -n "$busy" ]; then echo "BUSY=$busy"; else echo "FREE"; fi\n'
-        "exit 0\n"
+        "line=$(ls -l /proc/[0-9]*/fd/* 2>/dev/null | "
+        "grep -E 'gamescope-stats/stats\\.pipe|gamescope\\.[^/]*/stats\\.pipe' | head -n 1)\n"
+        'if [ -n "$line" ]; then\n'
+        "  pid=$(printf '%s\\n' \"$line\" | sed -n 's#^.* /proc/\\([0-9][0-9]*\\)/fd/.*#\\1#p')\n"
+        '  if [ -n "$pid" ]; then\n'
+        '    comm=$(cat "/proc/$pid/comm" 2>/dev/null)\n'
+        '    busy="$pid:${comm:-unknown}"\n'
+        '  else\n'
+        '    busy=":unknown"\n'
+        '  fi\n'
+        '  echo "BUSY=$busy"\n'
+        'else\n'
+        '  echo "FREE"\n'
+        'fi\n'
+        'exit 0\n'
     )
 
 

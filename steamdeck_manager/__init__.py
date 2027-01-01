@@ -1,6 +1,6 @@
 """Steam Deck Manager (DeckDeck) — управление Steam Deck по SSH."""
 
-__version__ = "4.6.0"
+__version__ = "4.6.1"
 __repo_url__ = "https://github.com/FunnyRain/DeckDeck"
 __author__ = "FunnyRain"
 __license__ = "MIT"

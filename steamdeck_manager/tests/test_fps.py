@@ -284,7 +284,8 @@ class TestSupportAndPipe(unittest.TestCase):
         cmd = ssh.calls[0]
         self.assertIn("/proc/[0-9]*", cmd)
         self.assertIn("gamescope-stats/stats.pipe", cmd)
-        self.assertIn("gamescope.*/stats.pipe", cmd)
+        self.assertIn("gamescope\\.[^/]*/stats\\.pipe", cmd)
+        self.assertIn("grep -E", cmd)
         self.assertNotIn("pgrep -x mangoapp", cmd)
 
         # запущенный mangoapp без открытого pipe (FREE) → False
@@ -314,9 +315,13 @@ class TestSupportAndPipe(unittest.TestCase):
         self.assertIn("NOPIPE", cmd)
         self.assertIn("/proc/[0-9]*", cmd)
         self.assertIn("fd/*", cmd)
-        self.assertIn("*/gamescope-stats/stats.pipe|*/gamescope.*/stats.pipe", cmd)
+        self.assertIn("grep -E", cmd)
+        self.assertIn("gamescope-stats/stats\\.pipe|gamescope\\.[^/]*/stats\\.pipe", cmd)
         self.assertIn('echo "BUSY=$busy"', cmd)
         self.assertIn('echo "FREE"', cmd)
+        # Быстрый одиночный ls -l по /proc/*/fd (без медленного цикла readlink на каждый fd)
+        self.assertNotIn("for f in", cmd)
+        self.assertNotIn('readlink "$f"', cmd)
         # старый детект по pgrep больше не используется
         self.assertNotIn("pgrep", cmd)
         return cmd

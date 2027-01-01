@@ -1,0 +1,36 @@
+{
+  "id": "deck-report",
+  "name": "Справка о Steam Deck",
+  "version": "1.0.0",
+  "description": "Полезные команды на Steam Deck: сводка (система, аптайм, батарея, диск), температуры и вентилятор, а также ссылка на страницу Steam Deck.",
+  "author": "DeckDeck",
+  "actions": [
+    {
+      "id": "summary",
+      "title": "Сводка о Deck",
+      "description": "Ядро, аптайм, заряд батареи и свободное место в /home.",
+      "kind": "deck_command",
+      "command": "echo '=== Steam Deck ==='; uname -sr; echo; echo 'Uptime:'; uptime; echo; printf 'Battery: '; cat /sys/class/power_supply/BAT1/capacity 2>/dev/null || echo 'n/a'; printf '%%  '; cat /sys/class/power_supply/BAT1/status 2>/dev/null || true; echo; echo 'Disk /home:'; df -h /home | tail -1",
+      "confirm": false,
+      "needs_connection": true
+    },
+    {
+      "id": "thermals",
+      "title": "Температуры и вентилятор",
+      "description": "Читает датчики hwmon (CPU/GPU) и обороты вентилятора из sysfs.",
+      "kind": "deck_command",
+      "command": "for z in /sys/class/hwmon/hwmon*; do n=$(cat \"$z/name\" 2>/dev/null); [ -f \"$z/temp1_input\" ] && echo \"$n: $(( $(cat \"$z/temp1_input\") / 1000 )) C\"; [ -f \"$z/fan1_input\" ] && echo \"fan: $(cat \"$z/fan1_input\") rpm\"; done; echo '---'; head -5 /sys/class/hwmon/hwmon*/temp*_label 2>/dev/null",
+      "confirm": false,
+      "needs_connection": true
+    },
+    {
+      "id": "steam-page",
+      "title": "Открыть страницу Steam Deck",
+      "description": "Открывает https://store.steampowered.com/steamdeck в браузере на ПК.",
+      "kind": "url",
+      "url": "https://store.steampowered.com/steamdeck",
+      "confirm": false,
+      "needs_connection": false
+    }
+  ]
+}

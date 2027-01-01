@@ -30,8 +30,8 @@ body:
     id: app_version
     attributes:
       label: "Версия DeckDeck / DeckDeck version"
-      description: "Указана в футере приложения, например: DeckDeck 4.3.0"
-      placeholder: "4.3.0"
+      description: "Указана в футере приложения, например: DeckDeck 4.6.1"
+      placeholder: "4.6.1"
     validations:
       required: true
 
@@ -95,7 +95,7 @@ body:
       label: "Шаги воспроизведения / Steps to reproduce"
       description: "Пронумерованные шаги, начиная с запуска приложения"
       placeholder: |
-        1. Запустить DeckDeck 4.3.0
+        1. Запустить DeckDeck 4.6.1
         2. Подключиться к Deck
         3. ...
         4. ...

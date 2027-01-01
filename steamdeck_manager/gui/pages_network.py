@@ -88,6 +88,12 @@ class NetworkPage(QWidget):
         self.updated_label = make_label("Данные о сети ещё не загружены", 12, 500, MUTED)
         top.addWidget(self.updated_label)
         top.addStretch(1)
+        self.btn_speed = make_button(
+            "Скорость интернета…", "secondary", icon_name="activity", icon_color=CYAN, height=38,
+            tooltip="Тест скорости интернета и Steam CDN (откроется раздел «Скорость» пульта Deck)",
+        )
+        self.btn_speed.clicked.connect(self._open_speed)
+        top.addWidget(self.btn_speed)
         self.btn_refresh = make_button("Обновить", "secondary", icon_name="refresh", icon_color=CYAN, height=38)
         self.btn_refresh.clicked.connect(self._load_network)
         top.addWidget(self.btn_refresh)
@@ -287,9 +293,15 @@ class NetworkPage(QWidget):
 
     def _update_enabled(self) -> None:
         conn = bool(getattr(self.host, "connected", False))
+        self.btn_speed.setEnabled(conn)
         self.btn_refresh.setEnabled(conn and not self._loading)
         self.btn_ping.setEnabled(conn and not self._ping_busy)
         self.ping_host.setEnabled(conn)
+
+    def _open_speed(self) -> None:
+        from .pages_tools import open_tool
+
+        open_tool(self.host, "remote_panel", parent=self, tab="speed")
 
     def _reset_data(self) -> None:
         self._info = {}

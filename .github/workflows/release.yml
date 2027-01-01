@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Версия для ручной сборки без префикса v (например, 4.3.0). Если пусто — берётся из имени тега/ветки."
+        description: "Версия для ручной сборки без префикса v (например, 4.6.1). Если пусто — берётся из имени тега/ветки."
         required: false
         type: string
 
@@ -56,7 +56,7 @@ jobs:
           $raw = if ($env:INPUT_VERSION) { $env:INPUT_VERSION.Trim() } else { $env:REF_NAME.Trim() }
           $version = $raw.TrimStart("v")
           if ($version -notmatch '^\d+\.\d+\.\d+([-.][0-9A-Za-z.-]+)?$') {
-            Write-Error "Некорректная версия '$raw'. Ожидается тег вида v4.3.0 или ручной ввод 4.3.0."
+            Write-Error "Некорректная версия '$raw'. Ожидается тег вида v4.6.1 или ручной ввод 4.6.1."
             exit 1
           }
           "version=$version" >> $env:GITHUB_OUTPUT

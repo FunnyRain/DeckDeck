@@ -1,0 +1,36 @@
+{
+  "id": "example-hello",
+  "name": "Пример: приветствие",
+  "version": "1.0.0",
+  "description": "Пример плагина DeckDeck: команда на Steam Deck, команда на ПК и открытие сайта. Скопируйте папку как шаблон для своего расширения.",
+  "author": "DeckDeck",
+  "actions": [
+    {
+      "id": "deck-echo",
+      "title": "Поздороваться на Deck",
+      "description": "Выполняет echo на Steam Deck по SSH.",
+      "kind": "deck_command",
+      "command": "echo \"Hello from Steam Deck!\"",
+      "confirm": false,
+      "needs_connection": true
+    },
+    {
+      "id": "pc-echo",
+      "title": "Сообщение на ПК",
+      "description": "Выполняет echo в командной оболочке ПК.",
+      "kind": "pc_command",
+      "command": "echo \"Hello from DeckDeck plugin!\"",
+      "confirm": false,
+      "needs_connection": false
+    },
+    {
+      "id": "open-site",
+      "title": "Открыть сайт Steam Deck",
+      "description": "Открывает https://store.steampowered.com/steamdeck в браузере.",
+      "kind": "url",
+      "url": "https://store.steampowered.com/steamdeck",
+      "confirm": true,
+      "needs_connection": false
+    }
+  ]
+}

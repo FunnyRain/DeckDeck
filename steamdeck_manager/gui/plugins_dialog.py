@@ -3,6 +3,8 @@
 Показывает локальные плагины из папки ``plugins`` (по умолчанию
 ``%APPDATA%\\SteamDeckManager\\plugins``), позволяет включать/выключать их,
 выполнять действия (команда на Deck по SSH, команда на ПК, открытие ссылки),
+создавать плагины в конструкторе без кода, импортировать и экспортировать
+файлы ``.deckplugin``, редактировать и удалять плагины с подтверждением,
 перечитывать папку и открывать её в проводнике.
 """
 
@@ -12,10 +14,13 @@ import os
 import traceback
 from typing import Optional
 
-from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import QEvent, QPoint, QStandardPaths, Qt, QUrl
+from PySide6.QtGui import QDesktopServices, QFontMetrics
 from PySide6.QtWidgets import (
+    QFileDialog,
+    QFrame,
     QHBoxLayout,
+    QMenu,
     QPlainTextEdit,
     QSizePolicy,
     QVBoxLayout,
@@ -24,8 +29,10 @@ from PySide6.QtWidgets import (
 
 from ..core.plugins import (
     PluginAction,
+    PluginError,
     PluginManifest,
     PluginStateStore,
+    create_plugin_template,
     default_plugins_dir,
     ensure_example_plugin,
     run_plugin_action,
@@ -33,7 +40,26 @@ from ..core.plugins import (
 )
 from ..i18n import tr
 from .msgbox import GlassDialog, ask_confirm, make_close_button
-from .theme import CYAN, DANGER, MUTED, SUCCESS, TEXT, TEXT2, VIOLET, WARNING
+from .plugin_constructor_dialog import PluginConstructorDialog
+from .plugin_share_dialog import (
+    DeletePluginDialog,
+    PluginImportDialog,
+    PluginShareDialog,
+    plural_actions,
+)
+from .theme import (
+    CYAN,
+    DANGER,
+    DANGER_SOFT,
+    MUTED,
+    SUCCESS,
+    TEXT,
+    TEXT2,
+    VIOLET,
+    WARNING,
+    font,
+    rgba,
+)
 from .widgets import (
     Card,
     CheckBox,
@@ -47,10 +73,10 @@ from .widgets import (
 PLUG_MARGIN = 12
 PLUG_SHADOW_BLUR = 22.0
 PLUG_SHADOW_OFFSET_Y = 5.0
-PLUG_CONTENT_W = 800
+PLUG_CONTENT_W = 860
 PLUG_CONTENT_H = 660
-PLUG_MIN_W = 640
-PLUG_MIN_H = 520
+PLUG_MIN_W = 720
+PLUG_MIN_H = 540
 
 _KIND_LABELS = {
     "deck_command": "Команда на Deck",
@@ -62,6 +88,64 @@ _KIND_ICONS = {
     "pc_command": "monitor",
     "url": "globe",
 }
+_OVERLAY_STYLE = (
+    "QFrame#PluginsDropOverlay { background-color: rgba(7,11,19,196); border-radius: 16px; }"
+    "QFrame#PluginsDropBox { background-color: rgba(34,211,238,22); border: 2px dashed rgba(34,211,238,200); "
+    "border-radius: 16px; }"
+)
+_EMPTY_STYLE = (
+    "QFrame#PluginsEmptyState { background-color: rgba(255,255,255,7); "
+    "border: 1.5px dashed rgba(255,255,255,38); border-radius: 14px; }"
+)
+
+
+class _DropOverlay(QFrame):
+    """Оверлей drag&drop «Отпустите, чтобы импортировать плагин»."""
+
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.setObjectName("PluginsDropOverlay")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setStyleSheet(_OVERLAY_STYLE)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(24, 24, 24, 24)
+        outer.addStretch(1)
+        box = QFrame(self)
+        box.setObjectName("PluginsDropBox")
+        box.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        box.setStyleSheet(_OVERLAY_STYLE)
+        box.setMaximumWidth(440)
+        bl = QVBoxLayout(box)
+        bl.setContentsMargins(20, 16, 20, 16)
+        bl.setSpacing(5)
+        bl.addWidget(IconBadge("download", CYAN, 40, 22, parent=box), 0, Qt.AlignmentFlag.AlignHCenter)
+        title = make_label("Отпустите, чтобы импортировать плагин", 15, 700, TEXT)
+        title.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        bl.addWidget(title)
+        sub = make_label(
+            "Файл будет проверен, затем откроется предпросмотр с командами.\n"
+            "Ничего не установится без вашего подтверждения.",
+            11,
+            500,
+            TEXT2,
+            wrap=True,
+        )
+        sub.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        bl.addWidget(sub)
+        self.file_label = make_label("", 11, 600, CYAN, mono=True, wrap=True)
+        self.file_label.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        self.file_label.setVisible(False)
+        bl.addWidget(self.file_label)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        row.addWidget(box)
+        row.addStretch(1)
+        outer.addLayout(row)
+        outer.addStretch(1)
+
+    def set_file(self, name: str) -> None:
+        self.file_label.setText(name or "")
+        self.file_label.setVisible(bool(name))
 
 
 class PluginsDialog(GlassDialog):
@@ -94,6 +178,9 @@ class PluginsDialog(GlassDialog):
         self._plugins: list[PluginManifest] = []
         self._errors: list[str] = []
         self._rows: dict[str, dict] = {}
+        self._session_created: set[str] = set()
+        self._session_imported: set[str] = set()
+        self._last_import_dir: str = ""
 
         # Первый запуск: если папки плагинов ещё нет — создаём её с примером.
         if not os.path.isdir(self._plugins_dir):
@@ -105,6 +192,7 @@ class PluginsDialog(GlassDialog):
         self.setWindowTitle(tr("Плагины и расширения"))
         self.set_content_minimum(PLUG_MIN_W, PLUG_MIN_H)
         self.set_content_size(PLUG_CONTENT_W, PLUG_CONTENT_H)
+        self.setAcceptDrops(True)
 
         root = self.body
         root.setSpacing(8)
@@ -117,13 +205,14 @@ class PluginsDialog(GlassDialog):
         hcol.setSpacing(1)
         hcol.addWidget(make_label("Плагины и расширения", 16, 600, TEXT))
         subtitle = make_label(
-            "Локальные расширения DeckDeck из папки plugins: команды на Deck и ПК, ссылки. "
-            "Плагины по умолчанию выключены — включайте только те, которым доверяете.",
+            "Локальные расширения DeckDeck: команды на Deck и ПК, ссылки. Создавайте в конструкторе, "
+            "делитесь файлом .deckplugin и импортируйте чужие плагины — всегда с показом команд и "
+            "выключенными по умолчанию.",
             11,
             500,
             MUTED,
+            wrap=True,
         )
-        subtitle.setWordWrap(True)
         hcol.addWidget(subtitle)
         head.addLayout(hcol, 1)
         self.close_btn = make_close_button(self.card)
@@ -133,7 +222,29 @@ class PluginsDialog(GlassDialog):
 
         # --- панель действий
         top = QHBoxLayout()
-        top.setSpacing(8)
+        top.setSpacing(7)
+        self.btn_create = make_button(
+            "Создать плагин",
+            "primary",
+            icon_name="plus",
+            icon_color="#05121D",
+            icon_size=14,
+            height=34,
+        )
+        self.btn_create.setToolTip("Открыть конструктор плагинов без кода")
+        self.btn_create.clicked.connect(lambda checked=False: self._on_create())
+        top.addWidget(self.btn_create)
+        self.btn_import = make_button(
+            "Импортировать…",
+            "secondary",
+            icon_name="download",
+            icon_color=TEXT2,
+            icon_size=14,
+            height=34,
+        )
+        self.btn_import.setToolTip("Импортировать файл .deckplugin или plugin.json с проверкой и предпросмотром")
+        self.btn_import.clicked.connect(lambda checked=False: self._open_import_dialog())
+        top.addWidget(self.btn_import)
         self.btn_reload = make_button(
             "Обновить",
             "ghost",
@@ -156,10 +267,26 @@ class PluginsDialog(GlassDialog):
         self.btn_open_folder.setToolTip("Открыть папку plugins в проводнике")
         self.btn_open_folder.clicked.connect(lambda checked=False: self._open_folder())
         top.addWidget(self.btn_open_folder)
+        self.btn_menu = make_button(
+            "",
+            "ghost",
+            parent=self.card,
+            tooltip="Ещё…",
+            size=32,
+        )
+        self.btn_menu.setText("⋯")
+        self.btn_menu.setStyleSheet("font-size: 16px; font-weight: 700; padding: 0;")
+        self.btn_menu.setAccessibleName("Ещё")
+        self.overflow_menu = QMenu(self)
+        self.act_template = self.overflow_menu.addAction(tr("Пустой шаблон для разработчиков…"))
+        self.act_template.triggered.connect(lambda checked=False: self._create_template())
+        self.btn_menu.clicked.connect(lambda checked=False: self._show_overflow_menu())
+        top.addWidget(self.btn_menu)
         self.status_label = make_label("", 11, 500, TEXT2, wrap=True)
         self.status_label.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
         )
+        self.status_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         top.addWidget(self.status_label, 1)
         root.addLayout(top)
 
@@ -175,6 +302,10 @@ class PluginsDialog(GlassDialog):
         self.plugins_box.setContentsMargins(0, 0, 4, 0)
         self.plugins_box.setSpacing(8)
         self.scroll = wrap_scroll(inner)
+        # drag&drop файлов .deckplugin должен доходить до диалога, а не тонуть в списке
+        self.scroll.setAcceptDrops(False)
+        self.scroll.viewport().setAcceptDrops(False)
+        inner.setAcceptDrops(False)
         root.addWidget(self.scroll, 1)
 
         # --- результат выполнения
@@ -183,13 +314,15 @@ class PluginsDialog(GlassDialog):
         root.addWidget(self.result_title)
         self.result_view = QPlainTextEdit()
         self.result_view.setReadOnly(True)
+        self.result_view.setAcceptDrops(False)
         self.result_view.setMaximumHeight(96)
         self.result_view.setVisible(False)
         root.addWidget(self.result_view)
 
         footer = make_label(
-            "Плагин — это папка с файлом plugin.json. Команды выполняются без песочницы "
-            "(на Deck — по SSH, на ПК — локально), поэтому в диалоге всегда видно, что именно запускается.",
+            "Плагин — папка с plugin.json в %APPDATA%\\SteamDeckManager\\plugins. «Создать плагин» "
+            "собирает его из блоков без кода, «Импортировать…» и перетаскивание .deckplugin "
+            "показывают команды до установки. Команды выполняются без песочницы.",
             11,
             500,
             MUTED,
@@ -197,7 +330,35 @@ class PluginsDialog(GlassDialog):
         )
         root.addWidget(footer)
 
+        # --- оверлей drag&drop поверх карточки
+        self.drop_overlay = _DropOverlay(self.card)
+        self.drop_overlay.setVisible(False)
+        self.card.installEventFilter(self)
+
         self._reload()
+
+    # ------------------------------------------------------------------ оверлей/геометрия
+    def eventFilter(self, obj, event) -> bool:
+        if obj is self.card and event.type() == QEvent.Type.Resize:
+            self._sync_overlay_geometry()
+        return super().eventFilter(obj, event)
+
+    def _sync_overlay_geometry(self) -> None:
+        try:
+            self.drop_overlay.setGeometry(self.card.rect())
+        except RuntimeError:
+            pass
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._sync_overlay_geometry()
+
+    def _show_overflow_menu(self) -> None:
+        try:
+            pos = self.btn_menu.mapToGlobal(QPoint(0, self.btn_menu.height() + 2))
+            self.overflow_menu.exec(pos)
+        except Exception:  # noqa: BLE001
+            pass
 
     # ------------------------------------------------------------------ статус/список
     def _set_status(self, text: str, color: str = TEXT2, tooltip: str = "") -> None:
@@ -224,6 +385,7 @@ class PluginsDialog(GlassDialog):
             item = self.plugins_box.takeAt(0)
             widget = item.widget()
             if widget is not None:
+                widget.setParent(None)
                 widget.deleteLater()
 
     def _reload(self) -> None:
@@ -250,18 +412,17 @@ class PluginsDialog(GlassDialog):
             self.errors_label.setVisible(False)
 
         if not self._plugins:
-            hint = make_label(
-                "Плагинов пока нет. Добавьте папку с plugin.json в папку плагинов и нажмите «Обновить».",
-                12,
-                500,
-                MUTED,
-                wrap=True,
+            self.empty_state_widget = self._build_empty_state()
+            self.plugins_box.addStretch(1)
+            self.plugins_box.addWidget(
+                self.empty_state_widget, 0, Qt.AlignmentFlag.AlignHCenter
             )
-            self.plugins_box.addWidget(hint)
+            self.plugins_box.addStretch(1)
         else:
+            self.empty_state_widget = None
             for plugin in self._plugins:
                 self.plugins_box.addWidget(self._build_plugin_card(plugin))
-        self.plugins_box.addStretch(1)
+            self.plugins_box.addStretch(1)
         for plugin in self._plugins:
             self._update_row(plugin.id)
 
@@ -271,6 +432,70 @@ class PluginsDialog(GlassDialog):
             WARNING if self._errors else TEXT2,
         )
 
+    def _build_empty_state(self) -> QFrame:
+        frame = QFrame()
+        frame.setObjectName("PluginsEmptyState")
+        frame.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        frame.setStyleSheet(_EMPTY_STYLE)
+        frame.setMaximumWidth(620)
+        lay = QVBoxLayout(frame)
+        lay.setContentsMargins(24, 20, 24, 20)
+        lay.setSpacing(6)
+        lay.addWidget(IconBadge("puzzle", VIOLET, 38, 20, parent=frame), 0, Qt.AlignmentFlag.AlignHCenter)
+        title = make_label("Плагинов пока нет", 14, 700, TEXT)
+        title.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        lay.addWidget(title)
+        text = make_label(
+            "Вы удалили последний плагин. Создайте новый из блоков в конструкторе или импортируйте "
+            "файл .deckplugin — он появится здесь выключенным.",
+            11,
+            500,
+            MUTED,
+            wrap=True,
+        )
+        text.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        text.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        lay.addWidget(text)
+        row = QHBoxLayout()
+        row.setSpacing(7)
+        row.addStretch(1)
+        self.btn_empty_create = make_button(
+            "Создать плагин в конструкторе",
+            "primary",
+            icon_name="plus",
+            icon_color="#05121D",
+            icon_size=14,
+            height=34,
+            parent=frame,
+        )
+        self.btn_empty_create.clicked.connect(lambda checked=False: self._on_create())
+        row.addWidget(self.btn_empty_create)
+        self.btn_empty_import = make_button(
+            "Импортировать плагин…",
+            "secondary",
+            icon_name="download",
+            icon_color=TEXT2,
+            icon_size=14,
+            height=34,
+            parent=frame,
+        )
+        self.btn_empty_import.clicked.connect(lambda checked=False: self._open_import_dialog())
+        row.addWidget(self.btn_empty_import)
+        self.btn_empty_folder = make_button(
+            "Открыть папку плагинов",
+            "ghost",
+            icon_name="folder",
+            icon_color=TEXT2,
+            icon_size=14,
+            height=34,
+            parent=frame,
+        )
+        self.btn_empty_folder.clicked.connect(lambda checked=False: self._open_folder())
+        row.addWidget(self.btn_empty_folder)
+        row.addStretch(1)
+        lay.addLayout(row)
+        return frame
+
     def _build_plugin_card(self, plugin: PluginManifest) -> Card:
         try:
             enabled = bool(self._state.is_enabled(plugin.id))
@@ -279,7 +504,7 @@ class PluginsDialog(GlassDialog):
         card = Card(padding=(12, 9, 12, 9), radius=14)
         card.body.setSpacing(4)
         top = QHBoxLayout()
-        top.setSpacing(8)
+        top.setSpacing(6)
         check = CheckBox("Включён")
         check.setChecked(enabled)
         check.toggled.connect(
@@ -287,7 +512,8 @@ class PluginsDialog(GlassDialog):
         )
         top.addWidget(check, 0, Qt.AlignmentFlag.AlignVCenter)
         name_lbl = make_label(plugin.name, 14, 600, TEXT, wrap=True)
-        name_lbl.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        name_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        name_lbl.setMinimumWidth(90)
         top.addWidget(name_lbl, 1, Qt.AlignmentFlag.AlignVCenter)
         version_chip = StatusChip(
             f"v{plugin.version}", dot=False, color=CYAN, font_size=11, pad_h=8, pad_v=2
@@ -295,7 +521,60 @@ class PluginsDialog(GlassDialog):
         top.addWidget(version_chip, 0, Qt.AlignmentFlag.AlignVCenter)
         chip = StatusChip("", dot=True, color=MUTED, font_size=11, pad_h=8, pad_v=2)
         top.addWidget(chip, 0, Qt.AlignmentFlag.AlignVCenter)
+        extra_chips: list[StatusChip] = []
+        if plugin.id in self._session_imported:
+            imported_chip = StatusChip(
+                "импортирован", dot=False, color=VIOLET, font_size=11, pad_h=8, pad_v=2
+            )
+            top.addWidget(imported_chip, 0, Qt.AlignmentFlag.AlignVCenter)
+            extra_chips.append(imported_chip)
+        if plugin.id in self._session_created:
+            created_chip = StatusChip(
+                "сохранён конструктором", dot=False, color=VIOLET, font_size=11, pad_h=8, pad_v=2
+            )
+            top.addWidget(created_chip, 0, Qt.AlignmentFlag.AlignVCenter)
+            extra_chips.append(created_chip)
         card.body.addLayout(top)
+
+        btn_share = make_button(
+            "Поделиться…",
+            "ghost",
+            icon_name="upload",
+            icon_color=TEXT2,
+            icon_size=12,
+            height=26,
+            tooltip="Экспортировать плагин в файл .deckplugin",
+        )
+        btn_share.clicked.connect(lambda checked=False, pid=plugin.id: self._on_share(pid))
+        btn_edit = make_button(
+            "Редактировать",
+            "ghost",
+            icon_name="edit",
+            icon_color=TEXT2,
+            icon_size=12,
+            height=26,
+            tooltip="Открыть плагин в конструкторе",
+        )
+        btn_edit.clicked.connect(lambda checked=False, pid=plugin.id: self._on_edit(pid))
+        btn_delete = make_button(
+            "",
+            "ghost",
+            icon_name="trash",
+            icon_color=DANGER_SOFT,
+            icon_size=13,
+            tooltip="Удалить плагин…",
+            size=26,
+        )
+        btn_delete.setObjectName("DeletePluginButton")
+        btn_delete.setStyleSheet(
+            f"QPushButton#DeletePluginButton {{ background-color: {rgba(DANGER, 26)}; "
+            f"border: 1px solid {rgba(DANGER, 88)}; border-radius: 10px; padding: 0; }}"
+            f"QPushButton#DeletePluginButton:hover {{ background-color: {rgba(DANGER, 54)}; "
+            f"border-color: {rgba(DANGER, 150)}; }}"
+            f"QPushButton#DeletePluginButton:pressed {{ background-color: {rgba(DANGER, 80)}; }}"
+            f"QPushButton#DeletePluginButton:focus {{ border: 1px solid {CYAN}; }}"
+        )
+        btn_delete.clicked.connect(lambda checked=False, pid=plugin.id: self._on_delete(pid))
 
         meta_parts = []
         if plugin.author:
@@ -304,7 +583,18 @@ class PluginsDialog(GlassDialog):
             meta_parts.append(plugin.description)
         meta_text = " · ".join(meta_parts) if meta_parts else "Без описания"
         meta = make_label(meta_text, 11, 500, MUTED, wrap=True)
-        card.body.addWidget(meta)
+        meta.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        meta.setMinimumWidth(0)
+        meta.setToolTip(meta_text)
+        # мета-строка и компактные кнопки управления в одном ряду: длинные описания
+        # сжимаются, а «Поделиться…» / «Редактировать» / корзина всегда помещаются
+        meta_row = QHBoxLayout()
+        meta_row.setSpacing(6)
+        meta_row.addWidget(meta, 1, Qt.AlignmentFlag.AlignVCenter)
+        meta_row.addWidget(btn_share, 0, Qt.AlignmentFlag.AlignVCenter)
+        meta_row.addWidget(btn_edit, 0, Qt.AlignmentFlag.AlignVCenter)
+        meta_row.addWidget(btn_delete, 0, Qt.AlignmentFlag.AlignVCenter)
+        card.body.addLayout(meta_row)
 
         buttons: dict[str, object] = {}
         for action in plugin.actions:
@@ -315,15 +605,19 @@ class PluginsDialog(GlassDialog):
 
             btn_row = QHBoxLayout()
             btn_row.setSpacing(6)
+            # длинный заголовок (до 80 символов) эллипсируется, полный текст — в тултипе
+            btn_text = QFontMetrics(font(13, 600)).elidedText(
+                action.title, Qt.TextElideMode.ElideRight, 360
+            )
             btn = make_button(
-                action.title,
+                btn_text,
                 "secondary",
                 icon_name=_KIND_ICONS.get(action.kind, "play"),
                 icon_color=TEXT2,
                 icon_size=13,
                 height=30,
             )
-            tip_parts = [_KIND_LABELS.get(action.kind, action.kind)]
+            tip_parts = [action.title, _KIND_LABELS.get(action.kind, action.kind)]
             if action.description:
                 tip_parts.append(action.description)
             tip_parts.append(action.display_target())
@@ -337,6 +631,9 @@ class PluginsDialog(GlassDialog):
 
             target_text = f"{_KIND_LABELS.get(action.kind, action.kind)}: {action.display_target()}"
             target_lbl = make_label(target_text, 11, 400, TEXT2, mono=True, wrap=True, selectable=True)
+            # длинные команды (до 4000 символов) переносятся, не распирая карточку и окно
+            target_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            target_lbl.setMinimumWidth(0)
             target_lbl.setToolTip(action.display_target())
             action_lay.addWidget(target_lbl)
             card.body.addWidget(action_box)
@@ -350,6 +647,12 @@ class PluginsDialog(GlassDialog):
             "meta": meta,
             "buttons": buttons,
             "enabled": enabled,
+            "name_label": name_lbl,
+            "version_chip": version_chip,
+            "extra_chips": extra_chips,
+            "btn_share": btn_share,
+            "btn_edit": btn_edit,
+            "btn_delete": btn_delete,
         }
         return card
 
@@ -370,22 +673,54 @@ class PluginsDialog(GlassDialog):
             self._update_row(plugin_id)
 
     # ------------------------------------------------------------------ вкл/выкл
+    @staticmethod
+    def _enable_confirm_text(plugin: PluginManifest) -> str:
+        lines = [
+            f"Плагин «{plugin.name}» — {plural_actions(len(plugin.actions))}. "
+            "После включения его кнопки станут активными."
+        ]
+        for index, action in enumerate(plugin.actions, 1):
+            label = _KIND_LABELS.get(action.kind, action.kind)
+            lines.append(f"{index}. {label}: «{action.title}» — {action.display_target()}")
+        lines.append("")
+        lines.append(
+            "Команды выполняются без песочницы: на Deck — по SSH от пользователя deck, "
+            "на ПК — локально в cmd.exe. Ссылки откроются в браузере по умолчанию."
+        )
+        return "\n".join(lines)
+
+    def _revert_toggle(self, row: dict) -> None:
+        try:
+            row["check"].blockSignals(True)
+            row["check"].setChecked(bool(row["enabled"]))
+            row["check"].blockSignals(False)
+        except Exception:  # noqa: BLE001
+            pass
+
     def _on_toggle(self, plugin_id: str, checked: bool) -> None:
         if self._closed:
             return
         row = self._rows.get(plugin_id)
         if row is None:
             return
+        if checked and not row["enabled"]:
+            plugin: PluginManifest = row["plugin"]
+            text = self._enable_confirm_text(plugin)
+            if plugin.id in self._session_imported:
+                text += (
+                    "\nПлагин импортирован из файла — включайте его, только если доверяете источнику."
+                )
+            if not self._confirm(
+                f"Включить плагин «{plugin.name}»?", text, "Включить"
+            ):
+                self._revert_toggle(row)
+                self._set_status("Включение плагина отменено", TEXT2)
+                return
         try:
             self._state.set_enabled(plugin_id, bool(checked))
         except Exception as exc:  # noqa: BLE001
             self._set_status(f"Не удалось сохранить состояние плагина: {exc}", DANGER)
-            try:
-                row["check"].blockSignals(True)
-                row["check"].setChecked(bool(row["enabled"]))
-                row["check"].blockSignals(False)
-            except Exception:  # noqa: BLE001
-                pass
+            self._revert_toggle(row)
             return
         row["enabled"] = bool(checked)
         self._update_row(plugin_id)
@@ -413,16 +748,18 @@ class PluginsDialog(GlassDialog):
         except Exception:  # noqa: BLE001
             return False
 
-    @staticmethod
-    def _confirm_text(plugin: PluginManifest, action: PluginAction) -> str:
+    def _confirm_text(self, plugin: PluginManifest, action: PluginAction) -> str:
         if action.kind == "url":
             body = f"Открыть ссылку?\n\n{action.url}"
         else:
             body = f"Выполнить команду?\n\n{action.command}"
-        return (
+        text = (
             f"Плагин «{plugin.name}» — действие «{action.title}».\n\n{body}\n\n"
             "Команда выполняется без песочницы. Продолжить?"
         )
+        if plugin.id in self._session_imported:
+            text += "\nПлагин импортирован из файла — запускайте его, только если доверяете источнику."
+        return text
 
     # ------------------------------------------------------------------ выполнение действий
     def _begin_busy(self, plugin: PluginManifest, action: PluginAction) -> None:
@@ -589,6 +926,290 @@ class PluginsDialog(GlassDialog):
             f"«{action.title}»: ошибка — {short}", DANGER, tooltip=detail
         )
         self._show_result(detail, False)
+
+    # ------------------------------------------------------------------ конструктор
+    def _on_create(self) -> None:
+        """Открыть конструктор для нового плагина."""
+        if self._closed:
+            return
+        dlg = PluginConstructorDialog(
+            self, self._host, self._plugins_dir, None, state_store=self._state
+        )
+        dlg.saved.connect(self._on_constructor_saved)
+        dlg.plugin_deleted.connect(self._on_constructor_deleted)
+        dlg.exec()
+
+    def _on_edit(self, plugin_id: str) -> None:
+        """Открыть конструктор в режиме редактирования существующего плагина."""
+        if self._closed:
+            return
+        row = self._rows.get(plugin_id)
+        if row is None:
+            return
+        plugin: PluginManifest = row["plugin"]
+        dlg = PluginConstructorDialog(
+            self, self._host, self._plugins_dir, plugin, state_store=self._state
+        )
+        dlg.saved.connect(self._on_constructor_saved)
+        dlg.plugin_deleted.connect(self._on_constructor_deleted)
+        dlg.exec()
+
+    def _on_constructor_saved(self, plugin_id: str, enabled: bool) -> None:
+        """Слот сигнала ``saved(plugin_id, enabled)`` конструктора."""
+        if self._closed:
+            return
+        was_existing = plugin_id in self._rows
+        old_name = self._rows[plugin_id]["plugin"].name if was_existing else ""
+        if not was_existing:
+            self._session_created.add(plugin_id)
+            self._session_imported.discard(plugin_id)
+        self._reload()
+        row = self._rows.get(plugin_id)
+        name = row["plugin"].name if row is not None else (old_name or plugin_id)
+        if was_existing:
+            message = f"Плагин «{name}» сохранён · plugins/{plugin_id}/plugin.json + README.md"
+            if enabled:
+                message += " · плагин включён"
+        else:
+            state_word = "включён" if enabled else "выключен"
+            message = (
+                f"Плагин «{name}» сохранён и {state_word} · "
+                f"plugins/{plugin_id}/plugin.json + README.md"
+            )
+        self._set_status(message, SUCCESS)
+
+    def _on_constructor_deleted(self, plugin_id: str) -> None:
+        if self._closed:
+            return
+        row = self._rows.get(plugin_id)
+        name = row["plugin"].name if row is not None else plugin_id
+        self._finish_delete_success(plugin_id, name)
+
+    # ------------------------------------------------------------------ шаринг
+    def _on_share(self, plugin_id: str) -> None:
+        if self._closed:
+            return
+        row = self._rows.get(plugin_id)
+        if row is None:
+            return
+        dlg = PluginShareDialog(self, self._host, self._plugins_dir, row["plugin"])
+        dlg.exec()
+        if dlg.saved_path:
+            self._set_status(
+                f"Файл плагина сохранён: {os.path.basename(dlg.saved_path)}",
+                SUCCESS,
+                tooltip=dlg.saved_path,
+            )
+        elif getattr(dlg, "last_error", None):
+            message = str(dlg.last_error)
+            if not message.lower().startswith("не удалось сохранить файл"):
+                message = f"Не удалось сохранить файл: {message}"
+            self._set_status(message, DANGER, tooltip=message)
+
+    # ------------------------------------------------------------------ импорт
+    def _default_import_dir(self) -> str:
+        if self._last_import_dir and os.path.isdir(self._last_import_dir):
+            return self._last_import_dir
+        try:
+            location = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
+            if location:
+                return location
+        except Exception:  # noqa: BLE001
+            pass
+        return os.path.dirname(self._plugins_dir) or self._plugins_dir
+
+    def _open_import_dialog(self) -> None:
+        if self._closed:
+            return
+        path, _filter = QFileDialog.getOpenFileName(
+            self,
+            tr("Импортировать плагин"),
+            self._default_import_dir(),
+            tr("Плагины DeckDeck (*.deckplugin);;Манифест plugin.json (*.json);;Все файлы (*)"),
+        )
+        if not path:
+            return
+        self._start_import(path)
+
+    @staticmethod
+    def _is_import_candidate(path: str, *, allow_any_json: bool = False) -> bool:
+        try:
+            if not path or not os.path.isfile(path):
+                return False
+        except OSError:
+            return False
+        name = os.path.basename(path).casefold()
+        if name.endswith(".deckplugin") or name == "plugin.json":
+            return True
+        return bool(allow_any_json and name.endswith(".json"))
+
+    def _start_import(self, path: str) -> None:
+        """Открыть предпросмотр импорта для файла и обработать результат."""
+        if self._closed:
+            return
+        path = os.path.abspath(os.fspath(path)) if path else ""
+        if not self._is_import_candidate(path, allow_any_json=True):
+            self._set_status(
+                "Перетащите файл .deckplugin или plugin.json — папки и прочие файлы не импортируются.",
+                WARNING,
+            )
+            return
+        self._last_import_dir = os.path.dirname(path)
+        dlg = PluginImportDialog(
+            self, self._host, self._plugins_dir, path, state_store=self._state
+        )
+        dlg.exec()
+        self._handle_import_dialog(dlg)
+
+    def _handle_import_dialog(self, dlg: PluginImportDialog) -> None:
+        if self._closed:
+            return
+        if dlg.install_result is not None:
+            result = dlg.install_result
+            self._session_imported.add(result.plugin_id)
+            self._session_created.discard(result.plugin_id)
+            self._reload()
+            message = dlg.result_message or (
+                f"Плагин «{result.name}» установлен и выключен. Включите его, только если доверяете командам."
+            )
+            self._set_status(message, SUCCESS)
+            return
+        if getattr(dlg, "error", None):
+            self._set_status(
+                f"Не удалось импортировать плагин: {dlg.error}", DANGER, tooltip=str(dlg.error)
+            )
+        elif getattr(dlg, "install_error", None):
+            self._set_status(
+                f"Не удалось установить плагин: {dlg.install_error}",
+                DANGER,
+                tooltip=str(dlg.install_error),
+            )
+
+    # ------------------------------------------------------------------ удаление
+    def _on_delete(self, plugin_id: str) -> None:
+        if self._closed:
+            return
+        row = self._rows.get(plugin_id)
+        if row is None:
+            return
+        plugin: PluginManifest = row["plugin"]
+        enabled = bool(row["enabled"])
+        dlg = DeletePluginDialog(
+            self, self._host, self._plugins_dir, plugin, enabled, state_store=self._state
+        )
+        dlg.exec()
+        if dlg.deleted:
+            self._finish_delete_success(plugin_id, plugin.name)
+        elif getattr(dlg, "error", None):
+            self._set_status(
+                f"Не удалось удалить плагин: {dlg.error}. Плагин остался в списке — закройте редактор и повторите.",
+                DANGER,
+                tooltip=str(dlg.error),
+            )
+
+    def _finish_delete_success(self, plugin_id: str, name: str) -> None:
+        self._session_created.discard(plugin_id)
+        self._session_imported.discard(plugin_id)
+        self._reload()
+        self._set_status(
+            f"Плагин «{name}» удалён · Плагинов: {len(self._plugins)} · папка plugins/{plugin_id} "
+            "и запись в plugins_state.json очищены",
+            SUCCESS,
+        )
+
+    # ------------------------------------------------------------------ drag & drop
+    def _drop_paths(self, mime) -> list[str]:
+        if not mime.hasUrls():
+            return []
+        paths: list[str] = []
+        for url in mime.urls():
+            if url.isLocalFile():
+                paths.append(url.toLocalFile())
+        return paths
+
+    def dragEnterEvent(self, event) -> None:
+        paths = self._drop_paths(event.mimeData())
+        valid = [p for p in paths if self._is_import_candidate(p)]
+        if valid:
+            self.drop_overlay.set_file(os.path.basename(valid[0]))
+            self._sync_overlay_geometry()
+            self.drop_overlay.setVisible(True)
+            self.drop_overlay.raise_()
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dragMoveEvent(self, event) -> None:
+        paths = self._drop_paths(event.mimeData())
+        if any(self._is_import_candidate(p) for p in paths):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dragLeaveEvent(self, event) -> None:
+        self.drop_overlay.setVisible(False)
+
+    def dropEvent(self, event) -> None:
+        self.drop_overlay.setVisible(False)
+        paths = self._drop_paths(event.mimeData())
+        valid = [p for p in paths if self._is_import_candidate(p)]
+        if not valid:
+            if paths:
+                self._set_status(
+                    "Перетащите файл .deckplugin или plugin.json — папки и прочие файлы не импортируются.",
+                    WARNING,
+                )
+            event.ignore()
+            return
+        event.acceptProposedAction()
+        self._start_import(valid[0])
+
+    # ------------------------------------------------------------------ шаблон плагина
+    def _create_template(self) -> None:
+        """Создать шаблон нового плагина (plugin.json + README) и перечитать список."""
+        if self._closed:
+            return
+        default_id = "my-plugin"
+        existing = {p.id for p in self._plugins}
+        n = 2
+        while default_id in existing:
+            default_id = f"my-plugin-{n}"
+            n += 1
+        asker = getattr(self._host, "ask_text", None)
+        if callable(asker):
+            try:
+                answer = asker(
+                    "Шаблон плагина",
+                    "ID нового плагина (строчные латинские буквы, цифры, точка, дефис, подчёркивание).\n"
+                    f"Папка: {self._plugins_dir}",
+                    default_id,
+                )
+            except Exception:  # noqa: BLE001
+                traceback.print_exc()
+                answer = None
+            if answer is None:
+                return
+            plugin_id = str(answer).strip()
+        else:
+            plugin_id = default_id
+        if not plugin_id:
+            self._set_status("ID плагина не указан", WARNING)
+            return
+        try:
+            folder = create_plugin_template(self._plugins_dir, plugin_id)
+        except PluginError as exc:
+            self._set_status(f"Шаблон не создан: {exc}", DANGER)
+            return
+        except Exception as exc:  # noqa: BLE001
+            traceback.print_exc()
+            self._set_status(f"Шаблон не создан: {exc}", DANGER)
+            return
+        self._reload()
+        name = os.path.basename(folder)
+        self._set_status(
+            f"Создан шаблон плагина «{name}»: откройте папку, отредактируйте plugin.json и включите плагин",
+            SUCCESS,
+        )
 
     # ------------------------------------------------------------------ папка плагинов
     def _open_folder(self) -> None:

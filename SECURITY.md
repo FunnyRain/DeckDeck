@@ -4,10 +4,10 @@
 
 | Версия | Поддерживается |
 | ------ | -------------- |
-| 4.4.x  | Да             |
-| < 4.4  | Нет (рекомендуется обновиться до 4.4.x) |
+| 4.6.x  | Да             |
+| < 4.6  | Нет (рекомендуется обновиться до 4.6.x) |
 
-Обновления безопасности выпускаются только для актуальной ветки 4.4.x.
+Обновления безопасности выпускаются только для актуальной ветки 4.6.x.
 
 ## Как сообщить об уязвимости
 
@@ -57,6 +57,13 @@ GitHub Security Advisory:
   которые вы открываете сами: GitHub API (обновления, релизы, статистика
   скачиваний, GE-Proton), SteamGridDB (обложки, с вашим API-ключом), Nexus Mods,
   Thunderstore, Deck Verified/ShareDeck и магазин Steam.
+- **Плагины выполняются без песочницы.** Действия `deck_command` идут на Deck
+  от пользователя `deck`, `pc_command` — на ПК от вашей учётной записи; плагин
+  не получает пароли и ключи DeckDeck. Новые и импортированные плагины выключены
+  до включения, при включении показываются их команды. Импорт `.deckplugin` /
+  `plugin.json` проверяет манифест, пути и лимиты до записи (без вложенных
+  архивов, символических ссылок и обхода путей), но не делает чужой плагин
+  безопасным — включайте только те, которым доверяете.
 - Внешние сервисы (SteamGridDB, Thunderstore, Nexus Mods, Cloudflare, GitHub и
   др.) и сама SteamOS не входят в область действия этой политики.
 
@@ -64,7 +71,7 @@ GitHub Security Advisory:
 
 ## English (summary)
 
-**Supported versions:** 4.4.x only; older versions are unsupported — please update.
+**Supported versions:** 4.6.x only; older versions are unsupported — please update.
 
 **Reporting a vulnerability:** do **not** open a public issue. Use the private
 GitHub Security Advisory form:
@@ -78,6 +85,13 @@ repository. App-generated SSH keys stay local in `%APPDATA%\SteamDeckManager\key
 DeckDeck talks to your Steam Deck directly over SSH — **never expose the Deck's
 SSH port 22 to the internet**; use a LAN or a VPN, strong credentials/keys and
 disable password authentication on the Deck where possible.
+
+**Plugins run without a sandbox:** `deck_command` runs on the Deck as `deck`,
+`pc_command` on the PC as your user; a plugin never receives DeckDeck passwords
+or keys. New and imported plugins stay disabled until enabled, and enabling shows
+their commands. `.deckplugin` / `plugin.json` import validates the manifest, paths
+and limits before writing (no nested archives, symlinks or path traversal), but it
+does not make a third-party plugin safe — enable only plugins you trust.
 
 **Anonymous statistics (enabled by default):** used **only for download and
 install statistics**; can be disabled with the "Send anonymous statistics"

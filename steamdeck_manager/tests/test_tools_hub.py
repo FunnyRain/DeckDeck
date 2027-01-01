@@ -44,11 +44,16 @@ class FakeHost:
 
 class HubStructureTests(unittest.TestCase):
     def test_sections_keys_unique_and_modules_exist(self) -> None:
-        from steamdeck_manager.gui.pages_tools import HUB_SECTIONS
+        from steamdeck_manager.gui.pages_tools import HUB_SECTIONS, TOOL_INFO, WHERE_LINKS
 
-        keys = [key for *_head, items in HUB_SECTIONS for (key, *_rest) in items]
+        # После редизайна в хабе осталось 4 плитки: «Расширения» и «Справка».
+        keys = [key for *_head, items in HUB_SECTIONS for key in items]
+        self.assertEqual(keys, ["plugins", "macros", "guide", "report"])
         self.assertEqual(len(keys), len(set(keys)))
-        self.assertGreaterEqual(len(keys), 19)
+        # Все 19 ключей сохранены в реестре инструментов (обработчики open_tool).
+        self.assertEqual(len(TOOL_INFO), 19)
+        self.assertEqual(len(WHERE_LINKS), 12)
+        self.assertTrue(set(keys).issubset(TOOL_INFO))
         mapping = {
             "deck_tools": "deck_tools_dialog:DeckToolsDialog",
             "deck_settings": "deck_settings_dialog:DeckSettingsDialog",
@@ -70,7 +75,7 @@ class HubStructureTests(unittest.TestCase):
             "report": "report_problem_dialog:ReportProblemDialog",
             "preferences": "preferences_dialog:PreferencesDialog",
         }
-        self.assertEqual(set(keys), set(mapping))
+        self.assertEqual(set(TOOL_INFO), set(mapping))
         _app()
         for target in mapping.values():
             module_name, class_name = target.split(":")
@@ -83,11 +88,18 @@ class HubStructureTests(unittest.TestCase):
 
         host = FakeHost(games=["g1", "g2"])
         page = ToolsPage(host)
-        self.assertEqual(len(page.tiles), 19)
+        self.assertEqual(len(page.tiles), 4)
+        self.assertEqual(set(page.tiles), {"plugins", "macros", "guide", "report"})
+        self.assertEqual(len(page.where_rows), 12)
         self.assertEqual(page._games(), ["g1", "g2"])
         page.on_shown()
         self.assertFalse(page.chk_widget.isChecked())
         self.assertFalse(page.chk_discord.isChecked())
+        # Application ID встроен и скрыт: в интерфейсе только галочка включить/выключить RPC
+        self.assertFalse(hasattr(page, "discord_id_edit"))
+        self.assertFalse(hasattr(page, "btn_discord_id"))
+        self.assertIn("галочка", page.integration_hint.text())
+        self.assertEqual(page.chk_discord.text(), "Discord Rich Presence")
         page.deleteLater()
 
 

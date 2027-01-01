@@ -147,7 +147,7 @@ _POWER_STATUS_COLORS = {
 class RemotePanelDialog(GlassDialog):
     """Компактный пульт управления Steam Deck (медиа, звук, буфер, Bluetooth, питание, сеть)."""
 
-    def __init__(self, parent: Optional[QWidget], host) -> None:
+    def __init__(self, parent: Optional[QWidget], host, initial_tab: str = "media") -> None:
         super().__init__(
             parent,
             accent=CYAN,
@@ -262,7 +262,10 @@ class RemotePanelDialog(GlassDialog):
         self._volume_timer.setInterval(350)
         self._volume_timer.timeout.connect(self._apply_volume_now)
 
-        self._switch_tab(0, force=False)
+        start_index = next(
+            (i for i, (key, _t, _ic) in enumerate(PANEL_TABS) if key == str(initial_tab)), 0
+        )
+        self._switch_tab(start_index, force=False)
         self._update_conn_chip()
         self._apply_enabled()
 

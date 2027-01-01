@@ -14,7 +14,7 @@ Requirements: Python 3.9+, Pillow, Windows fonts (Segoe UI family).
 
 Usage:
     python installer/make_branding.py
-    python installer/make_branding.py --version 4.3.0 --preview-dir some/dir
+    python installer/make_branding.py --version 4.6.1 --preview-dir some/dir
 """
 
 from __future__ import annotations
@@ -353,7 +353,7 @@ def save_bmp(img: Image.Image, path: Path) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate DeckDeck installer wizard branding (BMP).")
-    parser.add_argument("--version", default="4.3.0", help="version shown on the large image (default: 4.3.0)")
+    parser.add_argument("--version", default="4.6.1", help="version shown on the large image (default: 4.6.1)")
     parser.add_argument("--out-dir", default=str(OUT_DIR), help="output directory for BMP files")
     parser.add_argument("--preview-dir", default=None, help="optional directory for PNG previews")
     args = parser.parse_args()
